@@ -1,1 +1,259 @@
-"""Application configuration."""
+"""Application configuration.
+
+All runtime configuration is read from environment variables (and an optional
+``.env`` file) through pydantic-settings. Variables use the ``CIRCUIF_`` prefix
+and ``__`` as the nested delimiter, e.g. ``CIRCUIF_DATABASE__URL`` or
+``CIRCUIF_SECURITY__JWT_SECRET``.
+
+The settings object is the single source of truth for every process type
+(API, Celery worker, Celery beat, Alembic, tests).
+"""
+
+from __future__ import annotations
+
+from enum import StrEnum
+from functools import lru_cache
+from typing import Literal
+
+from pydantic import BaseModel, Field, SecretStr, field_validator, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from app.core.geo import MAX_SENSITIVE_H3_RESOLUTION, SRID_WGS84
+
+# Development-only defaults. They are rejected outside development/test so a
+# misconfigured staging/production deployment fails fast at startup.
+_DEV_JWT_SECRET = "dev-only-insecure-jwt-secret-change-me-0123456789"  # noqa: S105
+_DEV_REFRESH_PEPPER = "dev-only-insecure-refresh-pepper-change-me-012345"
+_DEV_STORAGE_ACCESS_KEY = "circuif"
+_DEV_STORAGE_SECRET_KEY = "circuif-dev-secret"  # noqa: S105
+
+_MIN_SECRET_LENGTH = 32
+
+# RFC 7518 section 3.2: an HMAC key must be at least as long as the hash output.
+HMAC_MIN_KEY_BYTES: dict[str, int] = {"HS256": 32, "HS384": 48, "HS512": 64}
+
+
+class Environment(StrEnum):
+    DEVELOPMENT = "development"
+    TEST = "test"
+    STAGING = "staging"
+    PRODUCTION = "production"
+
+
+class DatabaseSettings(BaseModel):
+    """PostgreSQL + PostGIS connection settings (async driver: asyncpg)."""
+
+    url: str = "postgresql+asyncpg://circuif:circuif@localhost:5432/circuif"
+    pool_size: int = Field(default=10, ge=1)
+    max_overflow: int = Field(default=20, ge=0)
+    pool_timeout_seconds: float = Field(default=30.0, gt=0)
+    pool_recycle_seconds: int = Field(default=1800, ge=-1)
+    statement_timeout_ms: int = Field(default=15_000, ge=0)
+    # 0 = wait forever (PostgreSQL default). Alembic overrides it so that a DDL
+    # statement queued behind a long transaction fails fast instead of
+    # blocking every later query on the table.
+    lock_timeout_ms: int = Field(default=0, ge=0)
+    echo: bool = False
+
+    @field_validator("url")
+    @classmethod
+    def _require_asyncpg(cls, value: str) -> str:
+        if not value.startswith("postgresql+asyncpg://"):
+            msg = "database url must use the async driver: postgresql+asyncpg://"
+            raise ValueError(msg)
+        return value
+
+
+class RedisSettings(BaseModel):
+    """Redis: cache, feed timelines, rate limiting, token denylist."""
+
+    url: str = "redis://localhost:6379/0"
+    max_connections: int = Field(default=100, ge=1)
+    # How long a command waits for a free pooled connection before failing.
+    # Bursts above max_connections queue for at most this long (FOG-1).
+    pool_timeout_seconds: float = Field(default=2.0, gt=0)
+    socket_timeout_seconds: float = Field(default=5.0, gt=0)
+    key_prefix: str = "circuif"
+
+
+class BrokerSettings(BaseModel):
+    """Celery broker (RabbitMQ) and result backend (Redis)."""
+
+    url: str = "amqp://circuif:circuif@localhost:5672/circuif"
+    result_backend: str = "redis://localhost:6379/1"
+    result_expires_seconds: int = Field(default=3600, ge=60)
+    heartbeat_interval_seconds: float = Field(default=30.0, gt=0)
+    task_soft_time_limit_seconds: int = Field(default=60, ge=1)
+    task_time_limit_seconds: int = Field(default=90, ge=1)
+
+    @model_validator(mode="after")
+    def _limits_are_ordered(self) -> BrokerSettings:
+        if self.task_time_limit_seconds <= self.task_soft_time_limit_seconds:
+            msg = "task_time_limit_seconds must be greater than task_soft_time_limit_seconds"
+            raise ValueError(msg)
+        return self
+
+
+class StorageSettings(BaseModel):
+    """S3 compatible object storage (RustFS in development, S3/R2 in production).
+
+    ``originals_bucket`` is private: it keeps the uploaded originals, whose EXIF
+    may contain exact GPS coordinates, and the derivatives of non-public
+    content (direct messages, followers-only / private posts). ``public_bucket``
+    only receives EXIF-stripped derivatives of public content (and system
+    assets such as badge icons) and is the origin a CDN fronts.
+
+    ``endpoint_url`` is how the *server* reaches the store (e.g.
+    ``http://rustfs:9000`` inside docker compose); ``presign_endpoint_url`` is
+    how *clients* reach it. Presigned URLs are signed for the latter, because
+    SigV4 signs the host and a rewritten URL would be rejected.
+    """
+
+    endpoint_url: str | None = "http://localhost:9000"
+    presign_endpoint_url: str | None = None
+    public_base_url: str | None = None
+    region: str = "us-east-1"
+    access_key: SecretStr = SecretStr(_DEV_STORAGE_ACCESS_KEY)
+    secret_key: SecretStr = SecretStr(_DEV_STORAGE_SECRET_KEY)
+    originals_bucket: str = "circuif-originals"
+    public_bucket: str = "circuif-public"
+    addressing_style: Literal["path", "virtual", "auto"] = "path"
+    # Lifetime of presigned GET URLs for private derivatives (expert review, DMs,
+    # followers-only/private media). Originals are never served to clients.
+    presign_ttl_seconds: int = Field(default=300, ge=30, le=7 * 24 * 3600)
+    # Lifetime of presigned POST upload forms. A form can be reused until it
+    # expires, so it is kept short and uploads are promoted to a server-only
+    # key before any check runs on them.
+    upload_presign_ttl_seconds: int = Field(default=300, ge=30, le=3600)
+    max_upload_bytes: int = Field(default=15 * 1024 * 1024, ge=1024)
+
+    @property
+    def client_endpoint_url(self) -> str | None:
+        """Endpoint embedded in URLs handed to clients."""
+        return self.presign_endpoint_url or self.endpoint_url
+
+    @model_validator(mode="after")
+    def _buckets_are_distinct(self) -> StorageSettings:
+        if self.originals_bucket == self.public_bucket:
+            msg = "originals_bucket and public_bucket must differ (originals must stay private)"
+            raise ValueError(msg)
+        return self
+
+
+class SecuritySettings(BaseModel):
+    """JWT, refresh-token and password hashing settings."""
+
+    jwt_secret: SecretStr = SecretStr(_DEV_JWT_SECRET)
+    jwt_algorithm: Literal["HS256", "HS384", "HS512"] = "HS256"
+    jwt_issuer: str = "circuif-api"
+    jwt_audience: str = "circuif-clients"
+    access_token_ttl_seconds: int = Field(default=15 * 60, ge=60)
+    refresh_token_ttl_seconds: int = Field(default=30 * 24 * 3600, ge=3600)
+    refresh_token_pepper: SecretStr = SecretStr(_DEV_REFRESH_PEPPER)
+    # Argon2id parameters (RFC 9106 second recommended option).
+    argon2_time_cost: int = Field(default=3, ge=1)
+    argon2_memory_cost_kib: int = Field(default=64 * 1024, ge=8 * 1024)
+    argon2_parallelism: int = Field(default=4, ge=1)
+    password_min_length: int = Field(default=10, ge=8)
+
+    @model_validator(mode="after")
+    def _jwt_secret_fits_algorithm(self) -> SecuritySettings:
+        required = HMAC_MIN_KEY_BYTES[self.jwt_algorithm]
+        if len(self.jwt_secret.get_secret_value().encode()) < required:
+            msg = f"security.jwt_secret must be at least {required} bytes for {self.jwt_algorithm}"
+            raise ValueError(msg)
+        return self
+
+
+class GeoSettings(BaseModel):
+    """Spatial settings for location generalisation (H3) and heatmaps.
+
+    H3 average cell areas: res 5 ~ 253 km^2, res 6 ~ 36 km^2, res 7 ~ 5.2 km^2.
+    """
+
+    srid: int = SRID_WGS84
+    sensitive_h3_resolution: int = Field(default=6, ge=0, le=MAX_SENSITIVE_H3_RESOLUTION)
+    generalized_h3_resolution: int = Field(default=7, ge=0, le=15)
+    heatmap_h3_resolutions: tuple[int, ...] = (4, 5, 6)
+
+    @model_validator(mode="after")
+    def _sensitive_is_coarser(self) -> GeoSettings:
+        if self.sensitive_h3_resolution > self.generalized_h3_resolution:
+            msg = (
+                "sensitive_h3_resolution must be coarser than or equal to "
+                "generalized_h3_resolution (lower number = larger cells)"
+            )
+            raise ValueError(msg)
+        if not self.heatmap_h3_resolutions:
+            msg = "heatmap_h3_resolutions must not be empty"
+            raise ValueError(msg)
+        if max(self.heatmap_h3_resolutions) > self.sensitive_h3_resolution:
+            msg = "heatmap resolutions must not be finer than sensitive_h3_resolution"
+            raise ValueError(msg)
+        return self
+
+
+class Settings(BaseSettings):
+    """Root settings object."""
+
+    model_config = SettingsConfigDict(
+        env_prefix="CIRCUIF_",
+        env_nested_delimiter="__",
+        env_file=("../.env", ".env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    app_name: str = "Circuif API"
+    environment: Environment = Environment.DEVELOPMENT
+    debug: bool = False
+    api_prefix: str = "/api/v1"
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
+    log_json: bool = False
+    cors_origins: list[str] = Field(default_factory=list)
+
+    database: DatabaseSettings = Field(default_factory=DatabaseSettings)
+    redis: RedisSettings = Field(default_factory=RedisSettings)
+    broker: BrokerSettings = Field(default_factory=BrokerSettings)
+    storage: StorageSettings = Field(default_factory=StorageSettings)
+    security: SecuritySettings = Field(default_factory=SecuritySettings)
+    geo: GeoSettings = Field(default_factory=GeoSettings)
+
+    @property
+    def is_production_like(self) -> bool:
+        return self.environment in {Environment.STAGING, Environment.PRODUCTION}
+
+    @model_validator(mode="after")
+    def _reject_insecure_defaults(self) -> Settings:
+        if not self.is_production_like:
+            return self
+        problems: list[str] = []
+        if self.debug:
+            problems.append("debug must be disabled")
+        if self.database.echo:
+            problems.append("database.echo must be disabled (it logs SQL parameters)")
+        jwt_secret = self.security.jwt_secret.get_secret_value()
+        if jwt_secret == _DEV_JWT_SECRET or len(jwt_secret) < _MIN_SECRET_LENGTH:
+            problems.append(
+                f"security.jwt_secret must be a unique value of >= {_MIN_SECRET_LENGTH} chars"
+            )
+        pepper = self.security.refresh_token_pepper.get_secret_value()
+        if pepper == _DEV_REFRESH_PEPPER or len(pepper) < _MIN_SECRET_LENGTH:
+            problems.append(
+                "security.refresh_token_pepper must be a unique value of "
+                f">= {_MIN_SECRET_LENGTH} chars"
+            )
+        if self.storage.secret_key.get_secret_value() == _DEV_STORAGE_SECRET_KEY:
+            problems.append("storage.secret_key must not use the development default")
+        if "*" in self.cors_origins:
+            problems.append("cors_origins must not contain '*'")
+        if problems:
+            msg = f"insecure configuration for {self.environment.value}: " + "; ".join(problems)
+            raise ValueError(msg)
+        return self
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Return the process-wide settings instance (cached)."""
+    return Settings()
