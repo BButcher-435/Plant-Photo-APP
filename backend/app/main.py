@@ -1,1 +1,92 @@
-"""Application entry point."""
+"""ASGI application factory (``uvicorn app.main:app``)."""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator
+from contextlib import AsyncExitStack, asynccontextmanager
+from importlib.metadata import PackageNotFoundError, version
+
+import structlog
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
+from sqlalchemy.orm import configure_mappers
+
+from app.api.health import build_readiness_cache
+from app.api.health import router as health_router
+from app.core.config import Environment, Settings, get_settings
+from app.core.db import db
+from app.core.errors import register_exception_handlers
+from app.core.logging import REQUEST_ID_HEADER, RequestContextMiddleware, configure_logging
+from app.core.redis import redis_manager
+from app.core.storage import object_storage
+
+logger = structlog.get_logger(__name__)
+
+
+def _app_version() -> str:
+    try:
+        return version("circuif-backend")
+    except PackageNotFoundError:
+        return "0.0.0"
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or get_settings()
+
+    # Register every mapped table, then resolve all string based relationships
+    # now, so a broken mapping fails at startup rather than on first query.
+    from app import model_registry  # noqa: F401, PLC0415
+
+    configure_mappers()
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        configure_logging(settings)
+        async with AsyncExitStack() as resources:
+            db.init(settings.database, application_name="circuif-api")
+            resources.push_async_callback(db.dispose)
+            redis_manager.init(settings.redis)
+            resources.push_async_callback(redis_manager.close)
+            await object_storage.init(settings.storage)
+            resources.push_async_callback(object_storage.close)
+            logger.info("api_started", environment=settings.environment.value)
+            yield
+            logger.info("api_stopping")
+
+    expose_docs = settings.environment is not Environment.PRODUCTION
+    # ``debug`` is deliberately not forwarded: Starlette's debug mode answers
+    # with HTML tracebacks and bypasses the problem+json 500 handler (which is
+    # also where unhandled exceptions are logged).
+    app = FastAPI(
+        title=settings.app_name,
+        version=_app_version(),
+        lifespan=lifespan,
+        docs_url="/docs" if expose_docs else None,
+        redoc_url="/redoc" if expose_docs else None,
+        openapi_url="/openapi.json" if expose_docs else None,
+    )
+    app.state.settings = settings
+    app.state.readiness = build_readiness_cache(settings)
+
+    register_exception_handlers(app)
+
+    # Starlette wraps middleware in reverse order of registration: the request
+    # context is outermost so its access log and request id cover everything.
+    app.add_middleware(GZipMiddleware, minimum_size=1024)
+    if settings.cors_origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=settings.cors_origins,
+            allow_credentials=True,
+            allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+            allow_headers=["Authorization", "Content-Type", "Accept-Language", REQUEST_ID_HEADER],
+            expose_headers=[REQUEST_ID_HEADER, "Retry-After"],
+        )
+    app.add_middleware(RequestContextMiddleware)
+
+    app.include_router(health_router)
+    return app
+
+
+app = create_app()
