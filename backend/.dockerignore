@@ -1,0 +1,22 @@
+# Build context hygiene: the image installs dependencies from uv.lock into
+# /opt/venv, so local environments, caches and secrets must never be sent.
+.venv/
+venv/
+**/__pycache__/
+**/*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+build/
+dist/
+*.egg-info/
+celerybeat-schedule*
+dump.rdb
+.env
+.env.*
+Dockerfile
+.dockerignore
