@@ -219,7 +219,7 @@ services:
       - -l
       - INFO
       - -Q
-      - default,verification,fanout,badges,outbox,maintenance,heartbeat
+      - default,verification,fanout,badges,outbox,maintenance,outbox_relay,heartbeat
       - --concurrency
       - "2"
     restart: unless-stopped

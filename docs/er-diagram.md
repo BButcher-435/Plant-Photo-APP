@@ -1,9 +1,15 @@
 # Circuif Veri Modeli ve ER Diyagramları
 
-Bu doküman Faz 1'de oluşturulan veritabanı şemasını anlatır. Diyagramlar ve
-tablolar doğrudan SQLAlchemy modellerinden (`Base.metadata`) çıkarılmıştır;
-şemanın kendisi `backend/alembic/versions/20261215_0001_initial_schema.py`
-migration'ı ile kurulur.
+Bu doküman Faz 1'de oluşturulan ve Faz 2'de genişletilen veritabanı şemasını
+anlatır. Diyagramlar ve tablolar doğrudan SQLAlchemy modellerinden
+(`Base.metadata`) çıkarılmıştır; şemanın kendisi `backend/alembic/versions/`
+altındaki migration'larla kurulur:
+
+| Revizyon | Dosya | İçerik |
+| --- | --- | --- |
+| 0001 | `20261215_0001_initial_schema.py` | Eklentiler, 38 tablo ve kategori tohumu (Faz 1) |
+| 0002 | `20261216_0002_species_media_asset.py` | `species_media.media_id`: referans görselin medya kaydı, `ON DELETE SET NULL` FK ve `uq_species_media_media_id` (Faz 2) |
+| 0003 | `20261216_0003_observations_updated_at_index.py` | `ix_observations_updated_at_id`: reconcile görevinin değişiklik sırası sayfaları için, `CREATE INDEX CONCURRENTLY` ile (Faz 2) |
 
 > Bu dosya `docs/templates/er-diagram.md.in` şablonundan `make docs` ile
 > üretilir; elle düzenlemeyin. Model değiştiğinde şablondaki açıklamaları
@@ -32,7 +38,7 @@ Mimari bağlam (modül sınırları, olay akışı, konum gizliliği, KVKK) içi
 | Veritabanı | PostgreSQL 16 + PostGIS + pgvector |
 | Eklentiler | `postgis` (geometri, GiST), `pg_trgm` (bulanık ad arama), `citext` (büyük/küçük harf duyarsız e-posta ve kullanıcı adı), `vector` (görsel gömmeleri) |
 | Tablo sayısı | 38 (12 iş modülü + olay altyapısı) |
-| Yabancı anahtar sayısı | 80, hepsinde `ON DELETE` davranışı açıkça belirtilmiş |
+| Yabancı anahtar sayısı | 81, hepsinde `ON DELETE` davranışı açıkça belirtilmiş |
 | Erişim | SQLAlchemy 2 (async) + asyncpg, migration'lar Alembic |
 
 Her tablo tek bir modülün sahipliğindedir (bkz. [Tablo kataloğu](#5-tablo-kataloğu)).
@@ -54,7 +60,7 @@ Konvansiyonlar `backend/app/core/db.py`, `backend/app/core/orm.py` ve
 | Enum | `str_enum()`: `VARCHAR(32)` + `CHECK` (`ck_<tablo>_<sütun>`) | Yeni değer eklemek bir kısıt değişimidir; PostgreSQL native enum'larının `ALTER TYPE` kısıtlarından kaçınılır |
 | Geometri | SRID 4326 (WGS84); GiST indeksleri `gist_index()` ile açıkça adlandırılır | Adlandırma konvansiyonuna uyan, kararlı migration farkları |
 | H3 hücreleri | Saklanan her H3 indeksi bildirilen çözünürlüğüne CHECK ile bağlıdır (`h3_cell_at_resolution_sql()`, bkz. [bölüm 7.8](#78-h3-hücre-kısıtı)). Hassas kayıtlarda çözünürlük en fazla 6'dır (`MAX_SENSITIVE_H3_RESOLUTION`) | Daha ince çözünürlükte hesaplanmış bir hücre, daha kaba bir çözünürlük adı altında saklanamaz; gizlilik sınırı yapılandırmadan bağımsız olarak veritabanında korunur |
-| Hassas sütun | `sensitive_column()`: deferred + raiseload + `info["sensitive"]`. Yalnızca `observations.raw_location`, `observations.altitude_m` ve `media_assets.exif` | Varsayılan biçimde yüklenen nesnede değer bulunmaz ve erişim hata verir; değeri okumak için sorguda açıkça `undefer()` gerekir, böylece örtük yükleme yoluyla serileştirilemez (FOG-6). Açık sorgular (`select(Observation.raw_location)`, `undefer()`) bu korumanın dışındadır; şema düzeyindeki ikinci koruma Faz 2'de eklenir |
+| Hassas sütun | `sensitive_column()`: deferred + raiseload + `info["sensitive"]`. Yalnızca `observations.raw_location`, `observations.altitude_m` ve `media_assets.exif` | Varsayılan biçimde yüklenen nesnede değer bulunmaz ve erişim hata verir; değeri okumak için sorguda açıkça `undefer()` gerekir, böylece örtük yükleme yoluyla serileştirilemez (FOG-6). Açık sorgular (`select(Observation.raw_location)`, `undefer()`) bu korumanın dışındadır; ikinci koruma şema düzeyindedir: yanıt modelleri `PublicSchema`'dan türer ve bu adları taşıyamaz (bkz. [yapısal korumalar](architecture.md#72-yapısal-korumalar)) |
 | JSONB ve ARRAY | NOT NULL JSONB sütunlarının varsayılanı `'{}'::jsonb`. Değerler değiştirilemez kabul edilir: değiştirmek için yeni bir değer atanır. `dict[str, Any]` JSONB sütunları ayrıca `MutableDict` ile üst düzey anahtar değişikliklerini izler; iç içe değişiklikler ve ARRAY değerlerinin yerinde değişiklikleri izlenmez (yeni değer atanır ya da `flag_modified(nesne, "sütun")` çağrılır) | Uygulama `None` kontrolü yapmak zorunda kalmaz; yerinde yapılan bir değişiklik commit sırasında sessizce kaybolmaz |
 | Hata metinleri | Motor `hide_parameters=True` ile kurulur; `handle_error` kancası sürücü hatalarından PostgreSQL DETAIL/HINT alanlarını siler | Bağlı parametreler ve `Failing row contains (...)` ayrıntısı ham koordinat içerebilir; loglara, Celery sonuçlarına ve hata sütunlarına ulaşmaz (bkz. [hata ve log gizliliği](architecture.md#86-hata-ve-log-gizliliği)) |
 | Adlandırma | `pk_<tablo>`, `fk_<tablo>_<sütun>_<hedef>`, `uq_<tablo>_<sütunlar>`, `ck_<tablo>_<ad>`, `ix_<tablo>_<...>`; en fazla 63 bayt | Deterministik adlar; Alembic autogenerate gereksiz fark üretmez |
@@ -162,11 +168,18 @@ erDiagram
   `user_profiles`, tercihler `user_settings` tablosundadır.
 - Silinen hesap bir tombstone satırıdır: `status = 'deleted'` iken `email` ve
   `password_hash` NULL olmak zorundadır (bkz. [KVKK kararı](architecture.md#adr-04-hesap-silme-kvkk-anonimleştirmesi)).
-- Refresh token rotasyonunun şeması Faz 1'de hazırdır, davranışı Faz 2'de
-  `auth` modülünde yazılacaktır: her kullanım token'ı `rotated` olarak iptal
-  eder ve aynı `family_id` içinde yenisini üretir (`replaced_by_id`). İptal
-  edilmiş bir token'ın yeniden sunulması tüm aileyi `reuse_detected` ile iptal
-  ettirir.
+- Refresh token'lar katı rotasyonla kullanılır (Faz 2, `auth` modülü): her
+  yenileme token'ı `rotated` olarak iptal eder ve aynı `family_id` içinde
+  yenisini üretir (`replaced_by_id`). `rotated` bir token'ın yeniden sunulması
+  ailenin bütün canlı token'larını `reuse_detected` ile iptal ettirir. Her
+  giriş yeni bir aile başlatır; süresi 30 günden uzun süre önce dolmuş
+  token'lar her gün silinir (bkz.
+  [oturum](architecture.md#83-oturum-access-ve-refresh-tokenları)).
+- `users.token_version` her doğrulanmış istekte token'ın `ver` talebiyle
+  karşılaştırılır; tüm oturumlardan çıkış, rol ve hesap durumu değişikliği
+  değeri artırır.
+- `expert_specialties` uzmanın inceleme kapsamını belirler: uzman kategorisi
+  bu tablodaki kodlardan biri olan veya kategorisi olmayan gözlemleri görür.
 
 ### 4.2 Tür ansiklopedisi, medya, gözlem ve doğrulama (`species`, `media`, `observations`)
 
@@ -216,6 +229,7 @@ erDiagram
     varchar attribution
     bool is_primary
     smallint sort_order
+    uuid media_id FK, UK "referans görselin medya kaydı (kopya tespiti)"
   }
   media_assets {
     uuid id PK
@@ -294,6 +308,7 @@ erDiagram
   }
   taxon_categories ||--o{ species_encyclopedia : "category_code"
   users |o--o{ species_encyclopedia : "created_by_id"
+  media_assets |o--o| species_media : "media_id"
   species_encyclopedia ||--o{ species_media : "species_id"
   users |o--o{ media_assets : "owner_id"
   media_assets ||--o{ media_embeddings : "media_id"
@@ -311,7 +326,18 @@ erDiagram
 
 - `observations.media_id` benzersizdir: her gözlemin tek bir birincil
   fotoğrafı vardır ve fotoğrafın dosya bilgileri, özetleri (`sha256`, `phash`,
-  `dhash`) ve EXIF'i `media_assets` kaydındadır.
+  `dhash`) ve EXIF'i `media_assets` kaydındadır. Kısıt aynı zamanda gözlem
+  gönderiminin idempotency hakemidir: aynı yüklemenin eşzamanlı ikinci
+  gönderimi bu kısıtta kaybeder ve mevcut gözlemi alır.
+- `species_media.media_id` (migration 0002) bir ansiklopedi referans
+  görselini `species_reference` amaçlı medya kaydına bağlar; kaydın özetleri
+  ve gömmesi sayesinde kopya kuralı ansiklopedi veya internet görsellerinin
+  gözlem olarak gönderilmesini yakalar. Sütun NULL olabilir (medya kaydı
+  olmadan derlenmiş görseller geçerlidir), FK `ON DELETE SET NULL`'dur (kaydın
+  silinmesi yalnızca bağlantıyı kaldırır) ve `uq_species_media_media_id` bir
+  medya kaydının en fazla bir referans görsele ait olmasını sağlar;
+  benzersizlik indeksi FK'yı da kapsar (bkz.
+  [ADR-17](architecture.md#adr-17-tür-referans-görselleri-medya-kaydına-bağlı-species_mediamedia_id)).
 - Yükleme onaylandıktan sonra `media_assets.object_key`, orijinalin sunucunun
   yaptığı değişmez `ingested/...` kopyasını gösterir; istemcinin yazabildiği
   `uploads/...` anahtarı hiçbir kontrol veya sunumda kullanılmaz.
@@ -325,22 +351,27 @@ erDiagram
   `location_visibility` uygulanan değerdir; uygulanan değer istenenden hiçbir
   zaman daha az gizli olamaz (`exact < generalized < hidden`).
   `is_location_sensitive`, gözlemin atandığı türün hassasiyetinin anlık
-  görüntüsüdür; servisler onu yüklemede, model tahmininden sonra ve
-  doğrulamada yazar ve tür bilinene kadar gözlemi hassas sayar. `altitude_m`
+  görüntüsüdür: gönderimde önerilen türden (öneri yoksa `true`) yazılır, kesin
+  kararda yalnızca `verified` türün değerini alır, ret ve uzman incelemesi
+  `true` yazar (fail-closed). `altitude_m`
   ham GPS yüksekliğidir ve hassastır (yükseklik eğrisi, genelleştirilmiş
   hücreyi daraltır); başkalarına gösterilebilen yükseklik `public_altitude_m`
   sütunudur ve yalnızca `exact` konumda doludur.
 - `generalized_grid_id` gizli konumlarda da doldurulur (toplama ham noktaya
   hiç ihtiyaç duymasın diye); bu yüzden `location_visibility = 'hidden'` iken
-  ne bu değer ne de ondan türetilen bir hücre hiçbir yanıta yazılır (Faz 2
-  serileştirici kuralı). Şema yalnızca `public_location` alanını NULL ile
-  korur.
+  ne bu değer ne de ondan türetilen bir hücre herkese açık bir yanıta yazılır
+  (serileştirici kuralı, tek istisna uzman panelinin çözünürlük 6 bölgesidir).
+  Şema yalnızca `public_location` alanını NULL ile korur.
 - `verification_logs` hiç güncellenmez; yeniden doğrulama daha yüksek
   `attempt` numarasıyla yeni satırlar ekler. Her satır kuralın adını ve
   sürümünü (`rule_name`, `rule_version`) taşır. Adımların sırası
   `(attempt, seq)`'dir ve benzersizdir: `created_at` bir çalıştırmanın bütün
   satırlarında aynı işlem zamanıdır ve farklı işçilerin kimlikleri sıralı
-  değildir.
+  değildir. Bir denemenin satırları: kural başına bir satır, `aggregate`
+  adımında karar satırı ve (yalnızca fotoğraf işlenemediğinde) bir
+  `media_processing` satırı; uzman kararı `expert_decision` adımında,
+  denemenin en büyük `seq` değerinin bir fazlasıyla eklenir (`actor_id` =
+  uzman). `weight` yalnızca skora katkı veren satırlarda doludur.
 - `media_embeddings` anahtarı `(media_id, model_version)` olduğundan yeni bir
   model sürümü arka planda gömme üretirken arama eski sürümü kullanmaya devam
   edebilir. Her sürümün kendi kısmi HNSW indeksi vardır
@@ -718,12 +749,12 @@ erDiagram
 | `users` | auth | Hesap: e-posta, Argon2id parola özeti, rol, durum, `token_version`. Silinen hesap tombstone olarak kalır |
 | `user_profiles` | auth | Herkese açık profil (1:1): kullanıcı adı, biyografi, avatar ve sayaçlar |
 | `refresh_tokens` | auth | Opak refresh token'ların HMAC özetleri; rotasyon ailesi ve iptal nedeni |
-| `expert_specialties` | auth | Uzmanın doğrulayabileceği kategoriler (inceleme kuyruğunun yönlendirilmesi Faz 2'de) |
+| `expert_specialties` | auth | Uzmanın doğrulayabileceği kategoriler; inceleme kapsamını belirler |
 | `user_settings` | settings | Gizlilik ve tercihler (1:1): profil görünürlüğü, varsayılan konum hassasiyeti, mesaj izni, bildirim tercihleri, dil, tema |
 | `support_tickets` | settings | Yardım talepleri; moderatörler tarafından ele alınır |
 | `taxon_categories` | species | Yüklemede seçilen fotoğraf kategorileri (lookup tablosu, migration ile tohumlanır) |
 | `species_encyclopedia` | species | Tür ansiklopedisi (tür, kayaç, yer şekli): taksonomi, endemik/koruma/IUCN durumu, yayılış alanı, aktif aylar, nadirlik |
-| `species_media` | species | Ansiklopedi kaydının lisans bilgili referans görselleri |
+| `species_media` | species | Ansiklopedi kaydının lisans bilgili referans görselleri; isteğe bağlı medya kaydı bağlantısı (kopya tespiti) |
 | `media_assets` | media | Yüklenen her ikili dosyanın tek kaydı: bucket ve nesne anahtarı (`ingested/`), durum, boyutlar, özetler, türevler (bucket + anahtar), (hassas) EXIF |
 | `media_embeddings` | media | Görsel gömme vektörleri (model sürümü başına, sürüme özel kısmi HNSW indeksiyle), görsel benzerlik araması |
 | `observations` | observations | Gözlem: fotoğraf, ham (hassas) ve genelleştirilmiş konum, istenen ve uygulanan konum görünürlüğü, tür hassasiyetinin anlık görüntüsü, zaman, doğrulama durumu ve kararı |
@@ -782,7 +813,7 @@ kalıcı silmede güvenlik ağıdır.
 | `CASCADE` | `users` (kişisel / sosyal veri) | `user_profiles.user_id`, `user_settings.user_id`, `refresh_tokens.user_id`, `expert_specialties.user_id`, `support_tickets.user_id`, `media_assets.owner_id`, `journal_entries.user_id`, `notifications.user_id`, `follows.follower_id`, `follows.followee_id`, `posts.author_id`, `likes.user_id`, `comments.author_id`, `bookmarks.user_id`, `user_blocks.blocker_id`, `user_blocks.blocked_id`, `dm_conversations.user_low_id`, `dm_conversations.user_high_id`, `dm_participants.user_id`, `direct_messages.sender_id`, `contest_participants.user_id`, `user_badges.user_id` | Satır yalnızca o kullanıcı için anlamlıdır. Fiziksel silmede onunla birlikte gider; anonimleştirmede hesap servisi bu veriyi ADR-04'teki tabloya göre kendisi siler veya temizler |
 | `RESTRICT` + `ON UPDATE CASCADE` | `taxon_categories` | `species_encyclopedia.category_code`, `observations.category_code`, `journal_entries.category_code`, `heatmap_cells.category_code`, `expert_specialties.category_code`, `contest_categories.category_code` | Kullanımdaki referans verisi silinemez (pasifleştirme için `is_active` vardır); kod yeniden adlandırılırsa değişiklik yayılır (sütunlar indekslidir) |
 | `RESTRICT` | Tür, fotoğraf, rozet tanımı | `observations.species_id`, `journal_entries.species_id`, `contest_entries.species_id`, `observations.media_id`, `user_badges.badge_id` | Doğrulanmış bilimsel kaydın türü ve fotoğrafı, verilmiş bir rozetin tanımı silinemez. Tür ve rozet tanımı `is_active` ile pasifleştirilir |
-| `SET NULL` | İsteğe bağlı bağlantılar | `observations.predicted_species_id`, `observations.user_suggested_species_id`, `observations.duplicate_of_id`, `direct_messages.media_id`, `direct_messages.observation_id`, `dm_participants.last_read_message_id`, `refresh_tokens.replaced_by_id`, `contests.prize_badge_id`, `contests.cover_media_id`, `events.contest_id`, `events.cover_media_id`, `announcements.contest_id`, `announcements.event_id`, `user_badges.contest_id` | Hedef silinse de satır anlamlı kalır (ör. fotoğrafı silinen mesaj "içerik artık yok" olarak görünür) |
+| `SET NULL` | İsteğe bağlı bağlantılar | `observations.predicted_species_id`, `observations.user_suggested_species_id`, `observations.duplicate_of_id`, `species_media.media_id`, `direct_messages.media_id`, `direct_messages.observation_id`, `dm_participants.last_read_message_id`, `refresh_tokens.replaced_by_id`, `contests.prize_badge_id`, `contests.cover_media_id`, `events.contest_id`, `events.cover_media_id`, `announcements.contest_id`, `announcements.event_id`, `user_badges.contest_id` | Hedef silinse de satır anlamlı kalır (ör. fotoğrafı silinen mesaj "içerik artık yok" olarak görünür; medya kaydı silinen referans görsel nesne anahtarıyla kalır, yalnızca kopya tespitine katılmaz) |
 | `CASCADE` | Sahip kayıt (bileşim) | `species_media.species_id`, `media_embeddings.media_id`, `verification_logs.observation_id`, `journal_entries.observation_id`, `heatmap_cells.species_id`, `posts.observation_id`, `post_media.post_id`, `post_media.media_id`, `likes.post_id`, `comments.post_id`, `comments.parent_id`, `bookmarks.post_id`, `bookmarks.species_id`, `dm_participants.conversation_id`, `direct_messages.conversation_id`, `contest_categories.contest_id`, `contest_participants.contest_id`, `contest_entries (contest_id, user_id)`, `contest_entries.observation_id`, `event_media.event_id`, `event_media.media_id` | Çocuk satır sahibi olmadan anlamsızdır |
 
 Kuralların birlikte etkisi: `media_assets.owner_id` `CASCADE` olsa da
@@ -842,7 +873,8 @@ düşmesini engeller.
 | `uq_contest_entries_contest_id_observation_id` | Bir gözlem bir yarışmada bir kez sayılır |
 | `pk_contest_categories` (`contest_id`, `category_code`) | Bir kategori bir yarışmada bir kez listelenir |
 | `uq_dm_conversations_user_low_id_user_high_id` | İki kullanıcı arasında tek sohbet |
-| `uq_observations_media_id` | Bir fotoğraf tek bir gözleme aittir |
+| `uq_observations_media_id` | Bir fotoğraf tek bir gözleme aittir; gözlem gönderiminin idempotency hakemi |
+| `uq_species_media_media_id` | Bir medya kaydı en fazla bir referans görsele aittir (NULL'lar sınırlanmaz); indeksi `species_media.media_id` FK'sını da kapsar |
 | `uq_media_assets_bucket_object_key` | Nesne anahtarı tek kayda karşılık gelir |
 | `uq_users_email`, `uq_user_profiles_username` | `citext` ile büyük/küçük harf duyarsız benzersizlik |
 | `uq_refresh_tokens_token_hash` | Token özeti ile doğrudan arama |
@@ -909,6 +941,7 @@ indeks, azınlıktaki bir sürüm için `k`'dan çok daha az sonuç döndürür.
 | `ix_observations_user_id_created_at` | `user_id, created_at` | Kullanıcının gözlemleri |
 | `ix_observations_species_id_observed_at` | `species_id, observed_at` | Türün gözlem geçmişi |
 | `ix_observations_status_created_at` | `status, created_at` | Duruma göre işlem kuyrukları |
+| `ix_observations_updated_at_id` | `updated_at, id` | Reconcile görevi: takılan gözlemlerin kiralanması (en eski) ve fotoğraf görünürlüğü onarımının yakın tarihli sayfaları (en yeni); migration 0003, `CREATE INDEX CONCURRENTLY` |
 | `ix_observations_generalized_grid_id` | `generalized_grid_id` | H3 hücresine göre bölgesel sorgular (ham noktaya gerek kalmadan) |
 | `ix_verification_logs_observation_id_created_at` | `observation_id, created_at` | Bir gözlemin doğrulama geçmişi |
 | `ix_media_assets_sha256`, `ix_media_assets_phash` | `sha256` / `phash` | Birebir aynı (`sha256`) veya aynı algısal özetli (`phash`) kopya adayları |
@@ -940,8 +973,9 @@ kısmi indeksi bu sütunu kullanır.
 Gözlemler ve ısı haritası hücreleri bu değerin anlık görüntüsünü taşır
 (`observations.is_location_sensitive`, `heatmap_cells.is_sensitive`); ikisi de
 CHECK ile sınırlanır ([bölüm 7.1](#71-check-kısıtları)). Bir türün
-hassasiyeti değişirse etkilenen satırlar bir alan olayı ve yeniden
-genelleştirme işçisiyle güncellenir (Faz 2); modüller arası bir veritabanı
+hassasiyeti değişirse etkilenen satırların bir alan olayı ve yeniden
+genelleştirme işçisiyle güncellenmesi tasarlanmıştır (Faz 4; Faz 2'de
+ansiklopediye yazan bir uç nokta yoktur); modüller arası bir veritabanı
 tetikleyicisi kullanılmaz.
 
 ### 7.7 İyimser kilit: `observations.version_id`
@@ -952,7 +986,11 @@ SQLAlchemy her güncellemede `WHERE version_id = <okunan değer>` koşulu ekler
 ve sürümü artırır. Bu sırada başka bir işlem (ör. ikinci uzman) satırı
 değiştirmişse güncelleme hiçbir satırı etkilemez ve `StaleDataError`
 yükseltilir; ilk karar sessizce ezilmez. Sunucu varsayılanı (`1`), ham SQL ile
-eklenen satırları da kapsar.
+eklenen satırları da kapsar. Doğrulama hattının sahiplenmesi ve reconcile
+görevinin kiralaması gibi Core `UPDATE` deyimleri sürümü kendileri artırır;
+yumuşak silme ORM üzerinden yapıldığı için sürümü artırır. Uzman karar
+ekranı `version_id` değerini döndürür ve karar bu değeri geri gönderir
+(uyuşmazlık 409 `stale_version`).
 
 ### 7.8 H3 hücre kısıtı
 
@@ -1041,6 +1079,12 @@ korunur. Test veritabanı her oturumda gerçek migration'larla
 - modeller ile migration arasında fark yoktur (`alembic check` bekleyen işlem
   bulmaz, migration sonrası şema modellerin DDL'iyle aynıdır) ve tablo kümesi
   tam olarak beklenen 38 tablodur;
+- revizyon zinciri 0001 → 0002 → 0003'tür ve 0003 son revizyondur; 0002'nin
+  sütunu, kısıtları ve indeks kümesi tam olarak beklenendir; dolu bir 0001
+  şeması yükseltilebilir; bağlı bir referans görselle aşağı ve yukarı
+  migration'da satır korunur, bağlantı sütunla birlikte kalkar; 0003'ün indeksi
+  `(updated_at, id)` üzerindedir, aşağı ve yukarı migration'dan sağ çıkar ve
+  başarısız bir eşzamanlı kurulumdan kalan geçersiz indeksin yerini alır;
 - migration'lar 5 sn kilit zaman aşımıyla ve deyim zaman aşımı olmadan çalışır;
   `-x lock_timeout_ms` geçersiz değeri reddeder;
 - her kısıt ve indeks adı açıkça tanımlıdır ve 63 bayt sınırına sığar;

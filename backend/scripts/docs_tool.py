@@ -42,7 +42,12 @@ from app.model_registry import metadata  # noqa: E402
 DEFAULT_REPO_ROOT = BACKEND_DIR.parent
 TEMPLATE = Path("docs/templates/er-diagram.md.in")
 ER_DOCUMENT = Path("docs/er-diagram.md")
-CHECKED_DOCUMENTS = (Path("README.md"), Path("docs/architecture.md"), ER_DOCUMENT)
+CHECKED_DOCUMENTS = (
+    Path("README.md"),
+    Path("docs/architecture.md"),
+    Path("docs/api.md"),
+    ER_DOCUMENT,
+)
 
 # Tables of each diagram, in diagram order. Every table appears exactly once.
 DOMAINS: dict[str, tuple[str, ...]] = {
@@ -100,6 +105,7 @@ NOTES: dict[str, str] = {
     "species_encyclopedia.habitat_polygon": "MULTIPOLYGON 4326, GiST",
     "species_encyclopedia.active_months": "1-12",
     "species_encyclopedia.rarity_score": "0-1",
+    "species_media.media_id": "referans görselin medya kaydı (kopya tespiti)",
     "media_assets.object_key": "ingested/ sunucu kopyası",
     "media_assets.exif": "HASSAS: deferred + raiseload",
     "media_assets.sha256": "birebir kopya tespiti",
