@@ -153,6 +153,9 @@ class SpeciesMedia(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
             unique=True,
             postgresql_where=sa.text("is_primary"),
         ),
+        # One encyclopedia image per media asset. UNIQUE admits any number of
+        # NULLs, and its index also covers the foreign key.
+        sa.UniqueConstraint("media_id"),
     )
 
     species_id: Mapped[uuid.UUID] = mapped_column(
@@ -166,6 +169,15 @@ class SpeciesMedia(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     is_primary: Mapped[bool] = mapped_column(default=False, server_default=sa.text("false"))
     sort_order: Mapped[int] = mapped_column(
         sa.SmallInteger(), default=0, server_default=sa.text("0")
+    )
+    # The image's media asset (purpose ``species_reference``): its hashes and
+    # embedding make the duplicate check recognise observation photos copied
+    # from the encyclopedia or the internet. NULL for an image curated without
+    # an asset, or once the asset is deleted. Added by revision 0002, whose
+    # ALTER TABLE appends it after ``created_at``; the sort order keeps
+    # ``metadata.create_all`` in the same column order.
+    media_id: Mapped[uuid.UUID | None] = mapped_column(
+        sa.ForeignKey("media_assets.id", ondelete="SET NULL"), sort_order=200
     )
 
     species: Mapped[Species] = relationship(back_populates="media", lazy="raise")
