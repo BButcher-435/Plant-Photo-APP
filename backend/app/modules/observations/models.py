@@ -128,6 +128,11 @@ class Observation(UUIDPrimaryKeyMixin, TimestampMixin, SoftDeleteMixin, Base):
             "created_at",
             postgresql_where=sa.text("status = 'expert_review' AND deleted_at IS NULL"),
         ),
+        # Keyset pages in change order for the verification reconcile task:
+        # the recent pass of the photo visibility repair and the stuck
+        # observation lease read (updated_at, id) ranges instead of scanning
+        # and sorting the whole table on every run.
+        sa.Index("ix_observations_updated_at_id", "updated_at", "id"),
     )
 
     # RESTRICT: scientific data outlives accounts (KVKK anonymisation keeps the
