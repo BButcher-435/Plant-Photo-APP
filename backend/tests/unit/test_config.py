@@ -14,10 +14,13 @@ from app.core.config import (
     DatabaseSettings,
     Environment,
     GeoSettings,
+    MediaSettings,
+    OutboxSettings,
     RedisSettings,
     SecuritySettings,
     Settings,
     StorageSettings,
+    VerificationSettings,
 )
 from app.core.geo import MAX_SENSITIVE_H3_RESOLUTION
 
@@ -187,3 +190,199 @@ def test_sensitive_resolution_is_capped() -> None:
             generalized_h3_resolution=MAX_SENSITIVE_H3_RESOLUTION + 1,
             heatmap_h3_resolutions=(4,),
         )
+
+
+# --- Phase 2 sections -------------------------------------------------------
+
+
+def test_phase2_sections_have_the_documented_defaults() -> None:
+    settings = _settings()
+
+    security = settings.security
+    assert (security.login_attempts_per_window, security.login_window_seconds) == (10, 300)
+    assert security.login_ip_attempts_per_window == 100
+    assert security.login_account_attempts_per_window == 30
+    assert security.login_account_window_seconds == 900
+    assert (security.registrations_per_window, security.registration_window_seconds) == (5, 3600)
+    assert (security.refresh_attempts_per_window, security.refresh_window_seconds) == (60, 300)
+    assert security.auth_state_cache_seconds == 60
+
+    outbox = settings.outbox
+    assert outbox.relay_interval_seconds == 2.0
+    assert outbox.relay_batch_size == 100
+    assert outbox.max_attempts == 10
+    assert (outbox.retry_base_seconds, outbox.retry_max_seconds) == (2.0, 300.0)
+    assert outbox.kick_on_commit is True
+    assert (outbox.published_retention_days, outbox.processed_retention_days) == (7, 30)
+
+    media = settings.media
+    assert (media.uploads_per_window, media.upload_window_seconds) == (60, 3600)
+    assert media.max_image_pixels == 50_000_000
+    assert media.min_image_side_px == 320
+    assert (media.thumbnail_px, media.display_px) == (256, 1280)
+
+    verification = settings.verification
+    assert verification.classifier == "mock"
+    assert verification.external_reference == "mock"
+    assert verification.moderation_stages == ["integrity", "quality"]
+    assert verification.gbif_base_url == "https://api.gbif.org/v1"
+    assert verification.auto_verify_threshold == 0.80
+    assert verification.min_prediction_confidence == 0.30
+    assert verification.duplicate_phash_max_distance == 6
+    assert verification.duplicate_dhash_max_distance == 8
+    assert verification.duplicate_embedding_min_similarity == 0.97
+    assert verification.max_attempts == 5
+    assert verification.weights == {
+        "visual_recognition": 0.5,
+        "habitat_match": 0.3,
+        "external_reference": 0.2,
+    }
+
+
+def test_mutable_defaults_are_not_shared() -> None:
+    first, second = VerificationSettings(), VerificationSettings()
+
+    first.moderation_stages.append("nsfw")
+    first.weights["visual_recognition"] = 1.0
+
+    assert second.moderation_stages == ["integrity", "quality"]
+    assert second.weights["visual_recognition"] == 0.5
+
+
+def test_phase2_values_are_read_from_prefixed_environment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("CIRCUIF_OUTBOX__RELAY_BATCH_SIZE", "250")
+    monkeypatch.setenv("CIRCUIF_OUTBOX__KICK_ON_COMMIT", "false")
+    monkeypatch.setenv("CIRCUIF_MEDIA__MIN_IMAGE_SIDE_PX", "512")
+    monkeypatch.setenv("CIRCUIF_VERIFICATION__CLASSIFIER", "acme.models:PlantNet")
+    monkeypatch.setenv("CIRCUIF_VERIFICATION__WEIGHTS", '{"visual_recognition": 1}')
+    monkeypatch.setenv("CIRCUIF_SECURITY__LOGIN_ACCOUNT_WINDOW_SECONDS", "60")
+
+    settings = _settings()
+
+    assert settings.outbox.relay_batch_size == 250
+    assert settings.outbox.kick_on_commit is False
+    assert settings.media.min_image_side_px == 512
+    assert settings.verification.classifier == "acme.models:PlantNet"
+    assert settings.verification.weights == {"visual_recognition": 1.0}
+    assert settings.security.login_account_window_seconds == 60
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        "login_attempts_per_window",
+        "login_window_seconds",
+        "login_ip_attempts_per_window",
+        "login_account_attempts_per_window",
+        "login_account_window_seconds",
+        "registrations_per_window",
+        "registration_window_seconds",
+        "refresh_attempts_per_window",
+        "refresh_window_seconds",
+        "auth_state_cache_seconds",
+    ],
+)
+def test_rate_limits_and_cache_lifetime_must_be_positive(field: str) -> None:
+    with pytest.raises(ValidationError, match=field):
+        SecuritySettings.model_validate({field: 0})
+
+
+def test_auth_state_cache_lifetime_is_bounded() -> None:
+    SecuritySettings(auth_state_cache_seconds=900)
+    with pytest.raises(ValidationError, match="auth_state_cache_seconds"):
+        SecuritySettings(auth_state_cache_seconds=901)
+
+
+@pytest.mark.parametrize(
+    ("values", "field"),
+    [
+        ({"relay_interval_seconds": 0}, "relay_interval_seconds"),
+        ({"relay_batch_size": 0}, "relay_batch_size"),
+        ({"relay_batch_size": 1001}, "relay_batch_size"),
+        ({"max_attempts": 0}, "max_attempts"),
+        ({"retry_base_seconds": 0}, "retry_base_seconds"),
+        ({"published_retention_days": 0}, "published_retention_days"),
+        ({"processed_retention_days": 0}, "processed_retention_days"),
+    ],
+)
+def test_outbox_bounds(values: dict[str, Any], field: str) -> None:
+    with pytest.raises(ValidationError, match=field):
+        OutboxSettings.model_validate(values)
+
+
+@pytest.mark.parametrize("section", [OutboxSettings, VerificationSettings])
+def test_retry_base_must_not_exceed_retry_max(
+    section: type[OutboxSettings] | type[VerificationSettings],
+) -> None:
+    section.model_validate({"retry_base_seconds": 5, "retry_max_seconds": 5})
+    with pytest.raises(ValidationError, match="retry_base_seconds must not exceed"):
+        section.model_validate({"retry_base_seconds": 6, "retry_max_seconds": 5})
+
+
+@pytest.mark.parametrize(
+    ("values", "field"),
+    [
+        ({"max_image_pixels": 999_999}, "max_image_pixels"),
+        ({"min_image_side_px": 15}, "min_image_side_px"),
+        ({"uploads_per_window": 0}, "uploads_per_window"),
+        ({"upload_window_seconds": 0}, "upload_window_seconds"),
+        ({"thumbnail_px": 2000}, "thumbnail_px must not exceed"),
+    ],
+)
+def test_media_bounds(values: dict[str, Any], field: str) -> None:
+    with pytest.raises(ValidationError, match=field):
+        MediaSettings.model_validate(values)
+
+
+@pytest.mark.parametrize(
+    ("values", "field"),
+    [
+        ({"mock_classifier_confidence": 1.1}, "mock_classifier_confidence"),
+        ({"auto_verify_threshold": -0.1}, "auto_verify_threshold"),
+        ({"min_prediction_confidence": 2}, "min_prediction_confidence"),
+        ({"duplicate_phash_max_distance": 65}, "duplicate_phash_max_distance"),
+        ({"duplicate_dhash_max_distance": -1}, "duplicate_dhash_max_distance"),
+        ({"duplicate_embedding_min_similarity": 1.5}, "duplicate_embedding_min_similarity"),
+        ({"duplicate_candidate_limit": 201}, "duplicate_candidate_limit"),
+        ({"habitat_max_distance_km": 0}, "habitat_max_distance_km"),
+        ({"external_timeout_seconds": 0}, "external_timeout_seconds"),
+        ({"max_attempts": 0}, "max_attempts"),
+    ],
+)
+def test_verification_bounds(values: dict[str, Any], field: str) -> None:
+    with pytest.raises(ValidationError, match=field):
+        VerificationSettings.model_validate(values)
+
+
+@pytest.mark.parametrize(
+    "weights",
+    [
+        {"visual_recognition": -0.1, "habitat_match": 1.0},
+        {"visual_recognition": float("nan")},
+        {"visual_recognition": float("inf")},
+    ],
+)
+def test_weights_must_be_finite_and_non_negative(weights: dict[str, float]) -> None:
+    with pytest.raises(ValidationError, match="finite and non-negative"):
+        VerificationSettings(weights=weights)
+
+
+@pytest.mark.parametrize("weights", [{}, {"visual_recognition": 0.0, "habitat_match": 0.0}])
+def test_weights_must_have_a_positive_sum(weights: dict[str, float]) -> None:
+    with pytest.raises(ValidationError, match="positive sum"):
+        VerificationSettings(weights=weights)
+
+
+def test_zero_weight_for_a_single_rule_is_allowed() -> None:
+    settings = VerificationSettings(weights={"visual_recognition": 1.0, "habitat_match": 0.0})
+
+    assert settings.weights["habitat_match"] == 0.0
+
+
+@pytest.mark.parametrize("environment", ["staging", "production"])
+def test_mock_classifier_stays_allowed_in_production_like_environments(environment: str) -> None:
+    settings = _settings(**_production_values(environment=environment))
+
+    assert settings.verification.classifier == "mock"

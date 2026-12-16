@@ -330,3 +330,281 @@ async def test_downgrade_drops_every_table_and_upgrade_restores_them(
     assert extensions_after_downgrade >= REQUIRED_EXTENSIONS
     assert tables_after_upgrade == EXPECTED_TABLES | INFRASTRUCTURE_TABLES
     assert seed_after_upgrade == TAXON_CATEGORY_SEED
+
+
+# --- Revision 0002: species reference images linked to media assets ----------------------
+
+SPECIES_MEDIA_ASSET_CONSTRAINTS = {
+    "uq_species_media_media_id": "UNIQUE (media_id)",
+    "fk_species_media_media_id_media_assets": (
+        "FOREIGN KEY (media_id) REFERENCES media_assets(id) ON DELETE SET NULL"
+    ),
+}
+
+
+async def _species_media_asset_link(
+    connection: AsyncConnection,
+) -> tuple[tuple[Any, ...] | None, dict[str, str], set[str]]:
+    """``species_media.media_id`` (type, not null), its constraints and its indexes."""
+    column = (
+        await connection.execute(
+            sa.text(
+                "SELECT format_type(atttypid, atttypmod), attnotnull FROM pg_attribute "
+                "WHERE attrelid = 'species_media'::regclass AND attname = 'media_id' "
+                "AND NOT attisdropped"
+            )
+        )
+    ).first()
+    constraints = await connection.execute(
+        sa.text(
+            "SELECT conname, pg_get_constraintdef(oid) FROM pg_constraint "
+            "WHERE conrelid = 'species_media'::regclass AND conname = ANY (:names)"
+        ),
+        {"names": list(SPECIES_MEDIA_ASSET_CONSTRAINTS)},
+    )
+    indexes = await connection.scalars(
+        sa.text(
+            "SELECT indexname FROM pg_indexes "
+            "WHERE schemaname = 'public' AND tablename = 'species_media' "
+            "AND indexdef LIKE '%media_id%'"
+        )
+    )
+    return (
+        tuple(column) if column is not None else None,
+        {str(name): str(definition) for name, definition in constraints},
+        set(indexes),
+    )
+
+
+def test_revision_0002_follows_0001() -> None:
+    script = ScriptDirectory.from_config(alembic_config())
+
+    revision = script.get_revision("0002")
+    assert revision is not None
+    assert revision.down_revision == "0001"
+
+
+async def test_revision_0002_links_species_images_to_media_assets(engine: AsyncEngine) -> None:
+    async with engine.connect() as connection:
+        column, constraints, indexes = await _species_media_asset_link(connection)
+
+    assert column == ("uuid", False)
+    assert constraints == SPECIES_MEDIA_ASSET_CONSTRAINTS
+    # The unique constraint's index is the only one: it also covers the FK.
+    assert indexes == {"uq_species_media_media_id"}
+
+
+async def _insert_linked_species_image(engine: AsyncEngine) -> dict[str, uuid.UUID]:
+    ids = {"species": uuid.uuid4(), "media": uuid.uuid4(), "image": uuid.uuid4()}
+    async with engine.begin() as connection:
+        await connection.execute(
+            sa.text(
+                "INSERT INTO species_encyclopedia (id, scientific_name, category_code) "
+                "VALUES (:species, 'Migratia roundtripii', 'flower')"
+            ),
+            ids,
+        )
+        await connection.execute(
+            sa.text(
+                "INSERT INTO media_assets (id, purpose, status, bucket, object_key, content_type) "
+                "VALUES (:media, 'species_reference', 'processed', 'public', "
+                "'species/migration/roundtrip.webp', 'image/webp')"
+            ),
+            ids,
+        )
+        await connection.execute(
+            sa.text(
+                "INSERT INTO species_media (id, species_id, object_key, media_id) "
+                "VALUES (:image, :species, 'species/migration/roundtrip.webp', :media)"
+            ),
+            ids,
+        )
+    return ids
+
+
+async def _delete_species_image_rows(engine: AsyncEngine, ids: dict[str, uuid.UUID]) -> None:
+    async with engine.begin() as connection:
+        await connection.execute(sa.text("DELETE FROM species_media WHERE id = :image"), ids)
+        await connection.execute(sa.text("DELETE FROM media_assets WHERE id = :media"), ids)
+        await connection.execute(
+            sa.text("DELETE FROM species_encyclopedia WHERE id = :species"), ids
+        )
+
+
+async def test_revision_0002_downgrade_and_upgrade_keep_the_species_images(
+    engine: AsyncEngine,
+) -> None:
+    ids = await _insert_linked_species_image(engine)
+    try:
+        try:
+            await run_alembic(command.downgrade, "0001")
+            async with engine.connect() as connection:
+                version_after_downgrade = await connection.scalar(
+                    sa.text("SELECT version_num FROM alembic_version")
+                )
+                link_after_downgrade = await _species_media_asset_link(connection)
+                images_after_downgrade = await connection.scalar(
+                    sa.text("SELECT count(*) FROM species_media WHERE id = :image"), ids
+                )
+        finally:
+            await run_alembic(command.upgrade, "head")
+
+        async with engine.connect() as connection:
+            link_after_upgrade = await _species_media_asset_link(connection)
+            media_after_upgrade = (
+                await connection.execute(
+                    sa.text("SELECT media_id FROM species_media WHERE id = :image"), ids
+                )
+            ).all()
+    finally:
+        await _delete_species_image_rows(engine, ids)
+
+    assert version_after_downgrade == "0001"
+    assert link_after_downgrade == (None, {}, set())
+    assert images_after_downgrade == 1
+    assert link_after_upgrade == (
+        ("uuid", False),
+        SPECIES_MEDIA_ASSET_CONSTRAINTS,
+        {"uq_species_media_media_id"},
+    )
+    # The image survives the round trip; its link was dropped with the column.
+    assert media_after_upgrade == [(None,)]
+
+
+async def test_revision_0002_upgrade_runs_on_a_populated_0001_schema(
+    engine: AsyncEngine,
+) -> None:
+    """Upgrading a database at 0001 that already holds reference images."""
+    species_id = uuid.uuid4()
+    try:
+        await run_alembic(command.downgrade, "0001")
+        async with engine.begin() as connection:
+            await connection.execute(
+                sa.text(
+                    "INSERT INTO species_encyclopedia (id, scientific_name, category_code) "
+                    "VALUES (:id, 'Migratia populata', 'flower')"
+                ),
+                {"id": species_id},
+            )
+            await connection.execute(
+                sa.text(
+                    "INSERT INTO species_media (id, species_id, object_key, is_primary) "
+                    "VALUES (:a, :species, 'species/a.webp', true), "
+                    "(:b, :species, 'species/b.webp', false)"
+                ),
+                {"a": uuid.uuid4(), "b": uuid.uuid4(), "species": species_id},
+            )
+    finally:
+        await run_alembic(command.upgrade, "head")
+
+    try:
+        async with engine.connect() as connection:
+            links = (
+                await connection.execute(
+                    sa.text(
+                        "SELECT object_key, media_id FROM species_media "
+                        "WHERE species_id = :id ORDER BY object_key"
+                    ),
+                    {"id": species_id},
+                )
+            ).all()
+    finally:
+        async with engine.begin() as connection:
+            await connection.execute(
+                sa.text("DELETE FROM species_encyclopedia WHERE id = :id"), {"id": species_id}
+            )
+
+    assert links == [("species/a.webp", None), ("species/b.webp", None)]
+
+
+# --- Revision 0003: observations indexed by their last change ------------------------------
+
+UPDATED_AT_INDEX = "ix_observations_updated_at_id"
+UPDATED_AT_INDEX_DEFINITION = (
+    f"CREATE INDEX {UPDATED_AT_INDEX} ON public.observations USING btree (updated_at, id)"
+)
+
+
+async def _updated_at_index(connection: AsyncConnection) -> tuple[str, bool] | None:
+    """Definition and validity of the change-order index (``None`` if absent)."""
+    row = (
+        await connection.execute(
+            sa.text(
+                "SELECT pg_get_indexdef(ind.indexrelid), ind.indisvalid FROM pg_index AS ind "
+                "WHERE ind.indexrelid = to_regclass(:name)"
+            ),
+            {"name": f"public.{UPDATED_AT_INDEX}"},
+        )
+    ).first()
+    return None if row is None else (str(row[0]), bool(row[1]))
+
+
+async def _alembic_version(engine: AsyncEngine) -> str | None:
+    async with engine.connect() as connection:
+        version: str | None = await connection.scalar(
+            sa.text("SELECT version_num FROM alembic_version")
+        )
+    return version
+
+
+def test_revision_0003_follows_0002_and_is_the_head() -> None:
+    script = ScriptDirectory.from_config(alembic_config())
+
+    assert script.get_current_head() == "0003"
+    revision = script.get_revision("0003")
+    assert revision is not None
+    assert revision.down_revision == "0002"
+
+
+async def test_revision_0003_indexes_observations_by_change_order(engine: AsyncEngine) -> None:
+    async with engine.connect() as connection:
+        assert await _updated_at_index(connection) == (UPDATED_AT_INDEX_DEFINITION, True)
+
+
+async def test_revision_0003_downgrade_and_upgrade_round_trip(engine: AsyncEngine) -> None:
+    try:
+        await run_alembic(command.downgrade, "0002")
+        version_after_downgrade = await _alembic_version(engine)
+        async with engine.connect() as connection:
+            index_after_downgrade = await _updated_at_index(connection)
+    finally:
+        await run_alembic(command.upgrade, "head")
+
+    async with engine.connect() as connection:
+        index_after_upgrade = await _updated_at_index(connection)
+
+    assert version_after_downgrade == "0002"
+    assert index_after_downgrade is None
+    assert index_after_upgrade == (UPDATED_AT_INDEX_DEFINITION, True)
+    assert await _alembic_version(engine) == "0003"
+
+
+async def test_revision_0003_replaces_an_index_left_by_a_failed_build(
+    engine: AsyncEngine,
+) -> None:
+    """A failed ``CREATE INDEX CONCURRENTLY`` leaves an INVALID index of the same
+    name behind; rerunning the upgrade must replace it, not stop on it."""
+    try:
+        await run_alembic(command.downgrade, "0002")
+        async with engine.begin() as connection:
+            await connection.execute(
+                sa.text(f"CREATE INDEX {UPDATED_AT_INDEX} ON observations (created_at)")
+            )
+            # What an interrupted concurrent build leaves in the catalog.
+            await connection.execute(
+                sa.text(
+                    "UPDATE pg_index SET indisvalid = false WHERE indexrelid = to_regclass(:name)"
+                ),
+                {"name": f"public.{UPDATED_AT_INDEX}"},
+            )
+        async with engine.connect() as connection:
+            leftover = await _updated_at_index(connection)
+    finally:
+        await run_alembic(command.upgrade, "head")
+
+    async with engine.connect() as connection:
+        index_after_upgrade = await _updated_at_index(connection)
+
+    assert leftover is not None
+    assert leftover[1] is False
+    assert index_after_upgrade == (UPDATED_AT_INDEX_DEFINITION, True)

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import Mock
@@ -16,19 +18,31 @@ from celery.utils.imports import symbol_by_name
 from celery.worker.request import Request
 
 from app.core.config import BrokerSettings, Settings
+from app.workers import celery_app as celery_app_module
 from app.workers.base import CircuifTask, DeadLetterOnTimeoutRequest
 from app.workers.celery_app import (
+    CLEANUP_TASK_NAME,
     DEAD_LETTER_QUEUE,
     HEARTBEAT_QUEUE_NAME,
     HEARTBEAT_TASK_NAME,
+    OUTBOX_CLEANUP_SCHEDULE,
+    OUTBOX_RELAY_QUEUE_NAME,
+    RELAY_TASK_NAME,
+    TASK_QUEUE_NAMES,
     WORKER_QUEUE_NAMES,
     ConsumeHeartbeatQueue,
     DeclareDeadLetterTopology,
+    DeclareOutboxRelayQueue,
     celery_app,
     create_celery_app,
     heartbeat_queue,
+    mock_verification_adapters,
+    outbox_relay_queue,
+    warn_about_mock_adapters,
 )
 from app.workers.heartbeat import heartbeat
+from app.workers.outbox import cleanup_outbox, relay
+from tests.logs import capture_module_logs
 
 _TASK_QUEUES = {"default", "verification", "fanout", "badges", "outbox", "maintenance"}
 
@@ -85,7 +99,7 @@ def test_logging_is_left_to_the_application(app: Celery) -> None:
 def test_task_queues_are_durable_and_dead_lettered(app: Celery) -> None:
     queues = {queue.name: queue for queue in app.conf.task_queues}
 
-    assert set(queues) == {*_TASK_QUEUES, "heartbeat"}
+    assert set(queues) == {*_TASK_QUEUES, "outbox_relay", "heartbeat"}
     for name in _TASK_QUEUES:
         queue = queues[name]
         assert queue.durable is True
@@ -98,9 +112,87 @@ def test_task_queues_are_durable_and_dead_lettered(app: Celery) -> None:
 def test_worker_queue_list_covers_every_declared_queue(app: Celery) -> None:
     # The compose/README ``-Q`` list is this tuple, in this order.
     assert ",".join(WORKER_QUEUE_NAMES) == (
-        "default,verification,fanout,badges,outbox,maintenance,heartbeat"
+        "default,verification,fanout,badges,outbox,maintenance,outbox_relay,heartbeat"
     )
     assert {queue.name for queue in app.conf.task_queues} == set(WORKER_QUEUE_NAMES)
+    # Only real work is dead-lettered; the relay and heartbeat queues are not.
+    assert OUTBOX_RELAY_QUEUE_NAME not in TASK_QUEUE_NAMES
+    assert HEARTBEAT_QUEUE_NAME not in TASK_QUEUE_NAMES
+
+
+def test_outbox_relay_queue_keeps_one_message_and_is_never_dead_lettered(app: Celery) -> None:
+    queue = app.amqp.queues[OUTBOX_RELAY_QUEUE_NAME]
+
+    assert queue.name == "outbox_relay"
+    assert queue.durable is True
+    assert queue.routing_key == "outbox_relay"
+    assert queue.exchange.name == "circuif"
+    # No dead-letter exchange and no TTL: a waiting relay request is only
+    # ever displaced by a newer one.
+    assert queue.queue_arguments == {"x-max-length": 1, "x-overflow": "drop-head"}
+    assert outbox_relay_queue().queue_arguments == queue.queue_arguments
+
+
+def test_outbox_relay_queue_is_reconciled_by_a_worker_bootstep(app: Celery) -> None:
+    assert DeclareOutboxRelayQueue in app.steps["worker"]
+
+
+@pytest.mark.parametrize(
+    ("select", "exclude", "consumed"),
+    [
+        ((), (), set(WORKER_QUEUE_NAMES)),
+        (("verification",), (), {"verification", "outbox_relay", "heartbeat"}),
+        # The -Q list compose and the README used before the relay queue existed.
+        (
+            ("default", "verification", "fanout", "badges", "outbox", "maintenance", "heartbeat"),
+            (),
+            set(WORKER_QUEUE_NAMES),
+        ),
+        ((), ("outbox_relay", "fanout"), set(WORKER_QUEUE_NAMES) - {"fanout"}),
+    ],
+)
+def test_every_worker_consumes_the_outbox_relay_queue(
+    settings: Settings, select: tuple[str, ...], exclude: tuple[str, ...], consumed: set[str]
+) -> None:
+    app = create_celery_app(settings)
+    try:
+        # What the worker does with -Q/-X before its bootsteps are created.
+        app.amqp.queues.select(list(select))
+        app.amqp.queues.deselect(list(exclude))
+
+        ConsumeHeartbeatQueue(SimpleNamespace(app=app))
+        DeclareOutboxRelayQueue(SimpleNamespace(app=app))
+
+        assert set(app.amqp.queues.consume_from) == consumed
+    finally:
+        celery_app.set_current()
+
+
+def test_the_compose_worker_consumes_every_worker_queue() -> None:
+    compose = Path(__file__).resolve().parents[3] / "docker-compose.yml"
+    if not compose.is_file():
+        pytest.skip("docker-compose.yml is not part of this checkout (container run)")
+    lines = [line.strip() for line in compose.read_text(encoding="utf-8").splitlines()]
+    queue_lists = [lines[index + 1] for index, line in enumerate(lines) if line == "- -Q"]
+
+    assert queue_lists == [f"- {','.join(WORKER_QUEUE_NAMES)}"]
+
+
+# A ``-Q`` option followed by a comma-separated queue list, in prose or in a
+# shell snippet.
+_DOCUMENTED_QUEUE_LIST = re.compile(r"(?<![\w-])-Q\s+([a-z_]+(?:,[a-z_]+)+)")
+
+
+@pytest.mark.parametrize("document", ["README.md", "docs/architecture.md"])
+def test_documented_worker_commands_consume_every_worker_queue(document: str) -> None:
+    path = Path(__file__).resolve().parents[3] / document
+    if not path.is_file():
+        pytest.skip(f"{document} is not part of this checkout (container run)")
+
+    queue_lists = _DOCUMENTED_QUEUE_LIST.findall(path.read_text(encoding="utf-8"))
+
+    assert queue_lists, f"{document} documents no worker -Q list"
+    assert set(queue_lists) == {",".join(WORKER_QUEUE_NAMES)}
 
 
 def test_heartbeat_queue_keeps_one_fresh_message_and_is_never_dead_lettered(
@@ -191,7 +283,10 @@ def test_every_worker_consumes_the_heartbeat_queue(
         ("circuif.verification.verify_observation", "verification"),
         ("circuif.fanout.push_to_followers", "fanout"),
         ("circuif.badges.evaluate", "badges"),
-        ("circuif.outbox.relay", "outbox"),
+        ("circuif.outbox.relay", "outbox_relay"),
+        ("circuif.outbox.cleanup", "maintenance"),
+        ("circuif.verification.reconcile", "maintenance"),
+        ("circuif.outbox.something_else", "outbox"),
         ("circuif.maintenance.purge_expired_uploads", "maintenance"),
         (HEARTBEAT_TASK_NAME, "heartbeat"),
         ("circuif.unknown.task", "default"),
@@ -204,16 +299,52 @@ def test_tasks_are_routed_by_name_prefix(app: Celery, task_name: str, queue: str
     assert route["queue"].name == queue
 
 
-def test_beat_only_schedules_the_heartbeat(app: Celery, settings: Settings) -> None:
+def test_beat_schedules_heartbeat_relay_and_cleanup(app: Celery, settings: Settings) -> None:
     schedule = app.conf.beat_schedule
 
-    assert list(schedule) == ["worker-heartbeat"]
+    assert list(schedule) == [
+        "worker-heartbeat",
+        "outbox-relay",
+        "outbox-cleanup",
+        "refresh-token-purge",
+        "verification-reconcile",
+    ]
     entry = schedule["worker-heartbeat"]
     assert entry["task"] == HEARTBEAT_TASK_NAME
     assert entry["schedule"] == settings.broker.heartbeat_interval_seconds
-    # No per-message expiry: an AMQP ``expiration`` on a dead-lettered queue
-    # used to send every expired heartbeat to circuif.dead_letter.
-    assert "options" not in entry
+    relay_entry = schedule["outbox-relay"]
+    assert relay_entry["task"] == RELAY_TASK_NAME
+    assert relay_entry["schedule"] == settings.outbox.relay_interval_seconds
+    cleanup_entry = schedule["outbox-cleanup"]
+    assert cleanup_entry["task"] == CLEANUP_TASK_NAME
+    assert cleanup_entry["schedule"] == OUTBOX_CLEANUP_SCHEDULE
+    assert OUTBOX_CLEANUP_SCHEDULE.remaining_estimate(OUTBOX_CLEANUP_SCHEDULE.now()).days == 0
+    # No per-message expiry anywhere: an AMQP ``expiration`` on a
+    # dead-lettered queue used to send every expired heartbeat to
+    # circuif.dead_letter, and a relay request must never expire unrun.
+    for periodic in schedule.values():
+        assert "options" not in periodic
+
+
+def test_relay_interval_follows_the_settings(settings: Settings) -> None:
+    outbox = settings.outbox.model_copy(update={"relay_interval_seconds": 7.5})
+    app = create_celery_app(settings.model_copy(update={"outbox": outbox}))
+    try:
+        assert app.conf.beat_schedule["outbox-relay"]["schedule"] == 7.5
+    finally:
+        celery_app.set_current()
+
+
+def test_outbox_tasks_are_registered() -> None:
+    assert "app.workers.outbox" in celery_app.conf.include
+    relay_task = celery_app.tasks[RELAY_TASK_NAME]
+    cleanup_task = celery_app.tasks[CLEANUP_TASK_NAME]
+    assert relay_task.name == relay.name
+    assert cleanup_task.name == cleanup_outbox.name == cleanup_outbox.task.name
+    for task in (relay_task, cleanup_task):
+        assert isinstance(task, CircuifTask)
+        assert task.ignore_result is True
+        assert task.acks_late is True
 
 
 def test_heartbeat_task_is_registered_with_the_delivery_policy() -> None:
@@ -320,3 +451,45 @@ def test_soft_time_limit_alone_settles_nothing(memory_app: Celery) -> None:
     on_ack.assert_not_called()
     on_reject.assert_not_called()
     assert request.acknowledged is False
+
+
+def _deployed(environment: str, **verification: str) -> Settings:
+    secret = "x7Rq2vLp9sKd4mWz8nTb3cHy6fGj1aE5"
+    return Settings.model_validate(
+        {
+            "environment": environment,
+            "security": {"jwt_secret": secret, "refresh_token_pepper": secret[::-1]},
+            "storage": {"secret_key": "a-production-storage-secret"},
+            "verification": verification,
+        }
+    )
+
+
+@pytest.mark.parametrize("environment", ["staging", "production"])
+def test_workers_warn_about_mock_verification_adapters_when_deployed(environment: str) -> None:
+    settings = _deployed(environment)
+
+    with capture_module_logs(celery_app_module) as logs:
+        names = warn_about_mock_adapters(settings)
+
+    assert names == ["verification.classifier", "verification.external_reference"]
+    assert [(log["event"], log["setting"], log["log_level"]) for log in logs] == [
+        ("verification_mock_adapter_in_use", "verification.classifier", "warning"),
+        ("verification_mock_adapter_in_use", "verification.external_reference", "warning"),
+    ]
+    assert all(log["environment"] == environment for log in logs)
+
+
+def test_real_adapters_and_development_raise_no_warning(settings: Settings) -> None:
+    real = _deployed("production", classifier="acme.models:Classifier", external_reference="gbif")
+
+    with capture_module_logs(celery_app_module) as logs:
+        assert warn_about_mock_adapters(real) == []
+        # Development and test use the mocks on purpose.
+        assert warn_about_mock_adapters(settings) == []
+
+    assert logs == []
+    assert mock_verification_adapters(settings) == [
+        "verification.classifier",
+        "verification.external_reference",
+    ]

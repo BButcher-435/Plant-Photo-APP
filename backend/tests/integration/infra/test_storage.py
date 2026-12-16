@@ -37,7 +37,7 @@ from app.core.storage import (
     originals_lifecycle,
     public_read_policy,
 )
-from tests.integration.infra.conftest import S3Backend
+from tests.integration.conftest import S3Backend
 
 pytestmark = pytest.mark.integration
 
