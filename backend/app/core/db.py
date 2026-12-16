@@ -7,6 +7,8 @@ asyncpg. This module owns:
   deterministic constraint naming convention (stable Alembic diffs).
 * ``Database`` - lazily initialised engine / session factory, one per process.
 * ``get_db_session`` - FastAPI dependency yielding a unit-of-work session.
+* ``violated_constraint`` - the constraint an ``IntegrityError`` reports, for
+  race-safe uniqueness checks (catch the violation, map it by name).
 
 Transaction policy: a session never auto-commits. Services call
 ``await session.commit()`` explicitly at the end of a use case; any exception
@@ -42,6 +44,7 @@ table and column names stay available on the driver error for diagnostics.
 from __future__ import annotations
 
 import uuid
+from collections import deque
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
 from datetime import datetime
@@ -53,7 +56,7 @@ from sqlalchemy import DateTime, MetaData, event, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.engine.interfaces import ExceptionContext
-from sqlalchemy.exc import EmulatedDBAPIException
+from sqlalchemy.exc import EmulatedDBAPIException, IntegrityError
 from sqlalchemy.ext.asyncio import (
     AsyncAttrs,
     AsyncEngine,
@@ -63,7 +66,7 @@ from sqlalchemy.ext.asyncio import (
 )
 from sqlalchemy.ext.mutable import MutableDict
 from sqlalchemy.orm import DeclarativeBase
-from sqlalchemy.pool import NullPool
+from sqlalchemy.pool import NullPool, Pool
 
 from app.core.config import DatabaseSettings
 from app.core.logging import redact_sensitive_text
@@ -153,6 +156,34 @@ def _strip_driver_error_details(context: ExceptionContext) -> None:
                     error.args = (redacted, *error.args[1:])
 
 
+def violated_constraint(error: IntegrityError) -> str | None:
+    """Name of the constraint an integrity error reports (``None`` if unknown).
+
+    The name lives on the driver's error (asyncpg's ``constraint_name``),
+    which SQLAlchemy's adapter error carries as ``orig`` and, depending on
+    the driver and its version, as the ``__cause__`` or the ``__context__``
+    of the error it raises. The chain from ``orig`` is searched breadth
+    first, causes before contexts, each exception once (a cyclic chain
+    terminates), so the nearest error that names a constraint wins. The name
+    is a schema identifier, never data.
+    """
+    start: BaseException = error.orig if isinstance(error.orig, BaseException) else error
+    pending: deque[BaseException] = deque([start])
+    seen: set[int] = set()
+    while pending:
+        current = pending.popleft()
+        if id(current) in seen:
+            continue
+        seen.add(id(current))
+        name = getattr(current, "constraint_name", None)
+        if isinstance(name, str) and name:
+            return name
+        pending.extend(
+            link for link in (current.__cause__, current.__context__) if link is not None
+        )
+    return None
+
+
 def create_engine(
     settings: DatabaseSettings,
     *,
@@ -212,10 +243,36 @@ class Database:
     def __init__(self) -> None:
         self._engine: AsyncEngine | None = None
         self._sessionmaker: async_sessionmaker[AsyncSession] | None = None
+        # Engines inherited across fork(), and the pools they had (which
+        # dispose(close=False) replaces), kept referenced so that no finalizer
+        # ever touches connections the parent still uses.
+        self._abandoned: list[AsyncEngine] = []
+        self._abandoned_pools: list[Pool] = []
 
     @property
     def is_initialized(self) -> bool:
         return self._engine is not None
+
+    def reset_after_fork(self) -> None:
+        """Forget the engine without closing its connections (forked child).
+
+        The pooled connections' sockets are shared with the parent process;
+        closing them here would terminate the parent's sessions. The pool is
+        replaced without touching them (``dispose(close=False)``) and the
+        engine is kept referenced, then :meth:`init` creates a fresh one.
+
+        The replaced pool is kept referenced as well: ``dispose`` drops the
+        engine's only reference to it, and if the child's garbage collector
+        then finalised its asyncpg connections, their ``terminate()`` would
+        unregister the sockets from the epoll instance the child shares with
+        the parent, which would then wait forever for its next reply.
+        """
+        if self._engine is not None:
+            self._abandoned_pools.append(self._engine.sync_engine.pool)
+            self._engine.sync_engine.dispose(close=False)
+            self._abandoned.append(self._engine)
+        self._engine = None
+        self._sessionmaker = None
 
     def init(
         self,

@@ -11,6 +11,7 @@ The settings object is the single source of truth for every process type
 
 from __future__ import annotations
 
+import math
 from enum import StrEnum
 from functools import lru_cache
 from typing import Literal
@@ -155,6 +156,27 @@ class SecuritySettings(BaseModel):
     argon2_memory_cost_kib: int = Field(default=64 * 1024, ge=8 * 1024)
     argon2_parallelism: int = Field(default=4, ge=1)
     password_min_length: int = Field(default=10, ge=8)
+    # Sliding-window rate limits (app.core.redis.SlidingWindowRateLimiter).
+    # Login is admitted only if three limiters agree: client IP + account
+    # (``login_attempts_per_window`` per ``login_window_seconds``), client IP
+    # alone (``login_ip_attempts_per_window`` per ``login_window_seconds``)
+    # and account alone (``login_account_attempts_per_window`` per
+    # ``login_account_window_seconds``). The account key is a SHA-256 of the
+    # folded e-mail, never the address itself.
+    login_attempts_per_window: int = Field(default=10, ge=1)
+    login_window_seconds: int = Field(default=300, ge=1)
+    login_ip_attempts_per_window: int = Field(default=100, ge=1)
+    login_account_attempts_per_window: int = Field(default=30, ge=1)
+    login_account_window_seconds: int = Field(default=900, ge=1)
+    # Registrations and token refreshes, keyed by client IP.
+    registrations_per_window: int = Field(default=5, ge=1)
+    registration_window_seconds: int = Field(default=3600, ge=1)
+    refresh_attempts_per_window: int = Field(default=60, ge=1)
+    refresh_window_seconds: int = Field(default=300, ge=1)
+    # Lifetime of the cached ``{role, status, token_version}`` of a user that
+    # every authenticated request checks (Redis ``auth:state:<user_id>``).
+    # Bounded so that a missed invalidation heals within minutes.
+    auth_state_cache_seconds: int = Field(default=60, ge=1, le=900)
 
     @model_validator(mode="after")
     def _jwt_secret_fits_algorithm(self) -> SecuritySettings:
@@ -193,6 +215,114 @@ class GeoSettings(BaseModel):
         return self
 
 
+def _check_backoff(base_seconds: float, max_seconds: float, section: str) -> None:
+    if base_seconds > max_seconds:
+        msg = f"{section}.retry_base_seconds must not exceed {section}.retry_max_seconds"
+        raise ValueError(msg)
+
+
+class OutboxSettings(BaseModel):
+    """Transactional outbox relay and retention of delivery bookkeeping.
+
+    The relay runs on every beat tick (``relay_interval_seconds``, the safety
+    net) and right after an API commit that recorded events
+    (``kick_on_commit``). A row whose dispatch fails is retried with full
+    jitter exponential backoff (``retry_base_seconds`` doubling up to
+    ``retry_max_seconds``) and marked ``dead`` after ``max_attempts``.
+    """
+
+    relay_interval_seconds: float = Field(default=2.0, gt=0)
+    relay_batch_size: int = Field(default=100, ge=1, le=1000)
+    max_attempts: int = Field(default=10, ge=1)
+    retry_base_seconds: float = Field(default=2.0, gt=0)
+    retry_max_seconds: float = Field(default=300.0, gt=0)
+    kick_on_commit: bool = True
+    # Daily cleanup: published outbox rows and consumer idempotency markers
+    # older than these are deleted (dead rows are kept for inspection).
+    published_retention_days: int = Field(default=7, ge=1)
+    processed_retention_days: int = Field(default=30, ge=1)
+
+    @model_validator(mode="after")
+    def _backoff_is_ordered(self) -> OutboxSettings:
+        _check_backoff(self.retry_base_seconds, self.retry_max_seconds, "outbox")
+        return self
+
+
+class MediaSettings(BaseModel):
+    """Upload limits and image processing parameters."""
+
+    uploads_per_window: int = Field(default=60, ge=1)
+    upload_window_seconds: int = Field(default=3600, ge=1)
+    # Decompression-bomb guard: images with more pixels are rejected before
+    # their pixel data is decoded.
+    max_image_pixels: int = Field(default=50_000_000, ge=1_000_000)
+    # Shorter images fail the quality stage of content moderation.
+    min_image_side_px: int = Field(default=320, ge=16)
+    # Longest side of the EXIF-free derivatives (thumb_256, display_1280).
+    thumbnail_px: int = Field(default=256, ge=16)
+    display_px: int = Field(default=1280, ge=16)
+
+    @model_validator(mode="after")
+    def _derivative_sizes_are_ordered(self) -> MediaSettings:
+        if self.thumbnail_px > self.display_px:
+            msg = "media.thumbnail_px must not exceed media.display_px"
+            raise ValueError(msg)
+        return self
+
+
+def _default_moderation_stages() -> list[str]:
+    return ["integrity", "quality"]
+
+
+def _default_rule_weights() -> dict[str, float]:
+    return {"visual_recognition": 0.5, "habitat_match": 0.3, "external_reference": 0.2}
+
+
+class VerificationSettings(BaseModel):
+    """Hybrid verification pipeline: adapters, thresholds, weights and retries.
+
+    ``classifier`` and ``external_reference`` name a built-in adapter
+    (``mock``; ``gbif`` and ``disabled`` for the external reference) or an
+    import path ``package.module:ClassName``. The mock classifier is allowed
+    everywhere (there is no trained model yet); workers warn about it at
+    start-up in staging and production.
+    """
+
+    classifier: str = "mock"
+    external_reference: str = "mock"
+    moderation_stages: list[str] = Field(default_factory=_default_moderation_stages)
+    gbif_base_url: str = "https://api.gbif.org/v1"
+    external_timeout_seconds: float = Field(default=3.0, gt=0)
+    mock_classifier_confidence: float = Field(default=0.9, ge=0, le=1)
+    auto_verify_threshold: float = Field(default=0.80, ge=0, le=1)
+    min_prediction_confidence: float = Field(default=0.30, ge=0, le=1)
+    duplicate_phash_max_distance: int = Field(default=6, ge=0, le=64)
+    duplicate_dhash_max_distance: int = Field(default=8, ge=0, le=64)
+    duplicate_embedding_min_similarity: float = Field(default=0.97, ge=0, le=1)
+    duplicate_candidate_limit: int = Field(default=20, ge=1, le=200)
+    habitat_max_distance_km: float = Field(default=50.0, gt=0)
+    max_attempts: int = Field(default=5, ge=1)
+    retry_base_seconds: float = Field(default=10.0, gt=0)
+    retry_max_seconds: float = Field(default=600.0, gt=0)
+    # Weight of each scoring rule in the aggregate (weighted mean); rules
+    # without an entry do not contribute to the score.
+    weights: dict[str, float] = Field(default_factory=_default_rule_weights)
+
+    @model_validator(mode="after")
+    def _weights_and_backoff_are_valid(self) -> VerificationSettings:
+        invalid = sorted(
+            name for name, weight in self.weights.items() if not math.isfinite(weight) or weight < 0
+        )
+        if invalid:
+            msg = f"verification.weights must be finite and non-negative: {', '.join(invalid)}"
+            raise ValueError(msg)
+        if not sum(self.weights.values()) > 0:
+            msg = "verification.weights must have a positive sum"
+            raise ValueError(msg)
+        _check_backoff(self.retry_base_seconds, self.retry_max_seconds, "verification")
+        return self
+
+
 class Settings(BaseSettings):
     """Root settings object."""
 
@@ -218,6 +348,9 @@ class Settings(BaseSettings):
     storage: StorageSettings = Field(default_factory=StorageSettings)
     security: SecuritySettings = Field(default_factory=SecuritySettings)
     geo: GeoSettings = Field(default_factory=GeoSettings)
+    outbox: OutboxSettings = Field(default_factory=OutboxSettings)
+    media: MediaSettings = Field(default_factory=MediaSettings)
+    verification: VerificationSettings = Field(default_factory=VerificationSettings)
 
     @property
     def is_production_like(self) -> bool:

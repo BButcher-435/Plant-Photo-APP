@@ -30,9 +30,22 @@ declared by a consumer bootstep and is intentionally not a task queue, so
 workers never consume (and re-execute) dead letters.
 
 Tasks are routed by name: ``circuif.<queue>.<task>`` goes to ``<queue>``.
+Exceptions are listed in :data:`TASK_ROUTES` by exact name: the outbox relay
+(``circuif.outbox.relay``) has a queue of its own, see
+:func:`outbox_relay_queue`, and the outbox cleanup and the verification
+reconcile (``circuif.verification.reconcile``) run on ``maintenance``.
 
-The worker heartbeat (:mod:`app.workers.heartbeat`) has a queue of its own
-that every worker consumes, see :func:`heartbeat_queue`.
+The worker heartbeat (:mod:`app.workers.heartbeat`) and the outbox relay
+have queues of their own that every worker consumes whatever ``-Q``/``-X``
+select, see :func:`heartbeat_queue` and :func:`outbox_relay_queue`.
+
+Async tasks (:func:`app.workers.runtime.async_task`) need the ``prefork`` or
+``solo`` pool; see :mod:`app.workers.runtime`.
+
+In staging and production a worker warns at start-up about verification
+adapters still configured as the deterministic mock
+(:func:`mock_verification_adapters`): the mock is allowed everywhere, there
+is no trained model yet, but it must never go unnoticed.
 """
 
 from __future__ import annotations
@@ -43,7 +56,8 @@ from typing import Any
 import structlog
 from amqp.exceptions import PreconditionFailed
 from celery import Celery, bootsteps
-from celery.signals import setup_logging, task_postrun, task_prerun
+from celery.schedules import crontab
+from celery.signals import setup_logging, task_postrun, task_prerun, worker_init
 from kombu import Connection, Exchange, Queue
 from kombu.exceptions import OperationalError
 
@@ -54,17 +68,44 @@ from app.workers.base import CircuifTask
 logger = structlog.get_logger(__name__)
 
 DEFAULT_QUEUE = "default"
+MAINTENANCE_QUEUE = "maintenance"
 # Queues of real work: failures in them are dead-lettered.
-TASK_QUEUE_NAMES = (DEFAULT_QUEUE, "verification", "fanout", "badges", "outbox", "maintenance")
+TASK_QUEUE_NAMES = (DEFAULT_QUEUE, "verification", "fanout", "badges", "outbox", MAINTENANCE_QUEUE)
+OUTBOX_RELAY_QUEUE_NAME = "outbox_relay"
 HEARTBEAT_QUEUE_NAME = "heartbeat"
 # Everything a worker consumes (the ``-Q`` list of a worker serving all queues).
-WORKER_QUEUE_NAMES = (*TASK_QUEUE_NAMES, HEARTBEAT_QUEUE_NAME)
+WORKER_QUEUE_NAMES = (*TASK_QUEUE_NAMES, OUTBOX_RELAY_QUEUE_NAME, HEARTBEAT_QUEUE_NAME)
 
 TASK_EXCHANGE = Exchange("circuif", type="direct", durable=True)
 DEAD_LETTER_EXCHANGE = Exchange("circuif.dlx", type="fanout", durable=True)
 DEAD_LETTER_QUEUE = Queue("circuif.dead_letter", DEAD_LETTER_EXCHANGE, durable=True)
 
 HEARTBEAT_TASK_NAME = f"circuif.{HEARTBEAT_QUEUE_NAME}.record"
+RELAY_TASK_NAME = "circuif.outbox.relay"
+CLEANUP_TASK_NAME = "circuif.outbox.cleanup"
+# Daily outbox cleanup, at a quiet time (UTC).
+OUTBOX_CLEANUP_SCHEDULE = crontab(hour=3, minute=17)
+# Daily purge of long-expired refresh tokens (auth module, app.workers.maintenance).
+REFRESH_TOKEN_PURGE_TASK_NAME = "circuif.maintenance.purge_refresh_tokens"  # noqa: S105 - task name
+REFRESH_TOKEN_PURGE_SCHEDULE = crontab(hour=3, minute=47)
+# Observation verification (app.workers.verify): the consumer of
+# observation.submitted, and the recovery of stuck observations, which runs on
+# the maintenance queue every RECONCILE_INTERVAL_SECONDS.
+VERIFY_TASK_NAME = "circuif.verification.verify_observation"
+RECONCILE_TASK_NAME = "circuif.verification.reconcile"
+RECONCILE_INTERVAL_SECONDS = 300.0
+
+# Task modules every worker imports (``--include`` adds more).
+TASK_MODULES = (
+    "app.workers.heartbeat",
+    "app.workers.outbox",
+    "app.workers.maintenance",
+    "app.workers.verify",
+)
+
+# Adapter name (``verification.classifier`` / ``external_reference``) of the
+# deterministic test doubles.
+MOCK_ADAPTER = "mock"
 
 
 def _task_queue(name: str) -> Queue:
@@ -100,9 +141,34 @@ def heartbeat_queue(interval_seconds: float) -> Queue:
     )
 
 
+def outbox_relay_queue() -> Queue:
+    """The outbox relay queue: at most one waiting relay request, never dead-lettered.
+
+    A relay run publishes every due row, so one waiting request covers any
+    number of beat ticks and API kicks: the queue keeps only the newest
+    message (dropping the oldest on overflow). Its messages have no expiry
+    and the queue no dead-letter exchange; relay failures are logged by the
+    task, never sent to ``circuif.dead_letter``. Like the heartbeat queue it is
+    replaced when it exists with other arguments (:class:`DeclareOutboxRelayQueue`).
+    """
+    return Queue(
+        OUTBOX_RELAY_QUEUE_NAME,
+        TASK_EXCHANGE,
+        routing_key=OUTBOX_RELAY_QUEUE_NAME,
+        durable=True,
+        queue_arguments={"x-max-length": 1, "x-overflow": "drop-head"},
+    )
+
+
 TASK_QUEUES = tuple(_task_queue(name) for name in TASK_QUEUE_NAMES)
+# Exact names are matched before the patterns (celery.app.routes.MapRoute).
 TASK_ROUTES = {
-    f"circuif.{name}.*": {"queue": name} for name in WORKER_QUEUE_NAMES if name != DEFAULT_QUEUE
+    RELAY_TASK_NAME: {"queue": OUTBOX_RELAY_QUEUE_NAME},
+    CLEANUP_TASK_NAME: {"queue": MAINTENANCE_QUEUE},
+    RECONCILE_TASK_NAME: {"queue": MAINTENANCE_QUEUE},
+    **{
+        f"circuif.{name}.*": {"queue": name} for name in WORKER_QUEUE_NAMES if name != DEFAULT_QUEUE
+    },
 }
 
 
@@ -180,10 +246,75 @@ class ConsumeHeartbeatQueue(bootsteps.StartStopStep):
                 )
 
 
+class DeclareOutboxRelayQueue(bootsteps.StartStopStep):
+    """Make every worker consume the outbox relay queue, declared with current arguments.
+
+    Every relay request (beat ticks, API kicks, the pipeline's and the
+    reconcile's kicks) goes to this queue, and nothing else publishes the
+    outbox: a worker started with a ``-Q`` list that lacks it would leave
+    every event ``pending``. Like the heartbeat queue it is therefore
+    consumed by every worker whatever ``-Q``/``-X`` select; one waiting
+    message at most and short runs make that cheap.
+
+    Its single waiting message is disposable (the next beat tick sends
+    another), so a queue left with other arguments by an earlier release is
+    replaced instead of making every publish and consumer fail with
+    ``PRECONDITION_FAILED``. Runs once per worker start, before the consumer.
+    """
+
+    def __init__(self, parent: Any, **kwargs: Any) -> None:
+        super().__init__(parent, **kwargs)
+        queues = parent.app.amqp.queues
+        queues.select_add(queues[OUTBOX_RELAY_QUEUE_NAME])
+
+    def start(self, parent: Any) -> None:
+        queue = parent.app.amqp.queues[OUTBOX_RELAY_QUEUE_NAME]
+        with parent.app.connection_for_write() as connection:
+            try:
+                connection.ensure_connection(max_retries=0)
+            except (OperationalError, *connection.connection_errors) as exc:
+                logger.warning("outbox_relay_queue_not_checked", error=str(exc))
+                return
+            if declare_replacing_on_mismatch(connection, queue):
+                logger.warning(
+                    "outbox_relay_queue_replaced",
+                    queue=queue.name,
+                    arguments=queue.queue_arguments,
+                    reason="queue arguments changed",
+                )
+
+
+def beat_schedule(settings: Settings) -> dict[str, dict[str, Any]]:
+    """Periodic tasks. None of them sets a per-message expiry: the heartbeat
+    and relay queues bound their own backlog (one message each)."""
+    return {
+        "worker-heartbeat": {
+            "task": HEARTBEAT_TASK_NAME,
+            "schedule": settings.broker.heartbeat_interval_seconds,
+        },
+        "outbox-relay": {
+            "task": RELAY_TASK_NAME,
+            "schedule": settings.outbox.relay_interval_seconds,
+        },
+        "outbox-cleanup": {
+            "task": CLEANUP_TASK_NAME,
+            "schedule": OUTBOX_CLEANUP_SCHEDULE,
+        },
+        "refresh-token-purge": {
+            "task": REFRESH_TOKEN_PURGE_TASK_NAME,
+            "schedule": REFRESH_TOKEN_PURGE_SCHEDULE,
+        },
+        "verification-reconcile": {
+            "task": RECONCILE_TASK_NAME,
+            "schedule": RECONCILE_INTERVAL_SECONDS,
+        },
+    }
+
+
 def create_celery_app(settings: Settings | None = None) -> Celery[CircuifTask]:
     settings = settings or get_settings()
     broker = settings.broker
-    app = Celery("circuif", include=["app.workers.heartbeat"], task_cls=CircuifTask)
+    app = Celery("circuif", include=list(TASK_MODULES), task_cls=CircuifTask)
     app.conf.update(
         broker_url=broker.url,
         broker_connection_retry_on_startup=True,
@@ -204,7 +335,11 @@ def create_celery_app(settings: Settings | None = None) -> Celery[CircuifTask]:
         task_default_delivery_mode="persistent",
         task_soft_time_limit=broker.task_soft_time_limit_seconds,
         task_time_limit=broker.task_time_limit_seconds,
-        task_queues=(*TASK_QUEUES, heartbeat_queue(broker.heartbeat_interval_seconds)),
+        task_queues=(
+            *TASK_QUEUES,
+            outbox_relay_queue(),
+            heartbeat_queue(broker.heartbeat_interval_seconds),
+        ),
         task_default_queue=DEFAULT_QUEUE,
         task_default_exchange=TASK_EXCHANGE.name,
         task_default_exchange_type=TASK_EXCHANGE.type,
@@ -215,21 +350,44 @@ def create_celery_app(settings: Settings | None = None) -> Celery[CircuifTask]:
         # drops will be redelivered; cancel it instead of running it twice.
         worker_cancel_long_running_tasks_on_connection_loss=True,
         worker_hijack_root_logger=False,
-        # Heartbeats need no per-message expiry: the heartbeat queue's own
-        # TTL drops them without dead-lettering.
-        beat_schedule={
-            "worker-heartbeat": {
-                "task": HEARTBEAT_TASK_NAME,
-                "schedule": broker.heartbeat_interval_seconds,
-            }
-        },
+        beat_schedule=beat_schedule(settings),
     )
     app.steps["consumer"].add(DeclareDeadLetterTopology)
     app.steps["worker"].add(ConsumeHeartbeatQueue)
+    app.steps["worker"].add(DeclareOutboxRelayQueue)
     return app
 
 
 celery_app = create_celery_app()
+
+
+def mock_verification_adapters(settings: Settings) -> list[str]:
+    """The verification adapter settings that select the deterministic mock."""
+    adapters = {
+        "verification.classifier": settings.verification.classifier,
+        "verification.external_reference": settings.verification.external_reference,
+    }
+    return [name for name, value in adapters.items() if value == MOCK_ADAPTER]
+
+
+def warn_about_mock_adapters(settings: Settings) -> list[str]:
+    """Log a warning per mock adapter in staging/production; return their names."""
+    if not settings.is_production_like:
+        return []
+    names = mock_verification_adapters(settings)
+    for name in names:
+        logger.warning(
+            "verification_mock_adapter_in_use",
+            setting=name,
+            environment=settings.environment.value,
+            consequence="results are deterministic test values, not a real assessment",
+        )
+    return names
+
+
+@worker_init.connect
+def _check_verification_adapters(**_: Any) -> None:
+    warn_about_mock_adapters(get_settings())
 
 
 @setup_logging.connect

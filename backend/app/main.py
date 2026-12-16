@@ -14,6 +14,7 @@ from sqlalchemy.orm import configure_mappers
 
 from app.api.health import build_readiness_cache
 from app.api.health import router as health_router
+from app.api.router import api_router
 from app.core.config import Environment, Settings, get_settings
 from app.core.db import db
 from app.core.errors import register_exception_handlers
@@ -86,6 +87,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(RequestContextMiddleware)
 
     app.include_router(health_router)
+    app.include_router(api_router, prefix=settings.api_prefix)
     return app
 
 

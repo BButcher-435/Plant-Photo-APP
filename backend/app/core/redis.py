@@ -46,10 +46,24 @@ class RedisManager:
     def __init__(self) -> None:
         self._client: Redis | None = None
         self._key_prefix: str | None = None
+        # Clients inherited across fork(), kept referenced so that their
+        # finalizers never close connections the parent still uses.
+        self._abandoned: list[Redis] = []
 
     @property
     def is_initialized(self) -> bool:
         return self._client is not None
+
+    def reset_after_fork(self) -> None:
+        """Forget the client without closing its connections (forked child).
+
+        The pooled connections are shared with the parent and bound to its
+        event loop; :meth:`init` then creates a fresh client.
+        """
+        if self._client is not None:
+            self._abandoned.append(self._client)
+        self._client = None
+        self._key_prefix = None
 
     def init(self, settings: RedisSettings) -> None:
         if self._client is not None:

@@ -32,7 +32,7 @@ import uuid
 from collections.abc import Iterator
 from datetime import datetime
 from enum import StrEnum
-from typing import Any
+from typing import Any, Final
 
 import sqlalchemy as sa
 from geoalchemy2 import Geometry
@@ -42,6 +42,13 @@ from app.core.geo import SRID_WGS84
 
 SENSITIVE_INFO_KEY = "sensitive"
 SENSITIVE_COLUMN_INFO: dict[str, Any] = {SENSITIVE_INFO_KEY: True}
+
+# Names of the columns declared with ``sensitive_column`` (raw GPS point, GPS
+# altitude, raw EXIF). A constant rather than a metadata query so that the
+# response-schema guard (``app.core.schemas.PublicSchema``) works at import
+# time, before every model module is registered; a unit test keeps it equal
+# to ``{c.name for c in iter_sensitive_columns(metadata)}``.
+SENSITIVE_COLUMN_NAMES: Final = frozenset({"raw_location", "altitude_m", "exif"})
 
 DEFAULT_SRID = SRID_WGS84
 

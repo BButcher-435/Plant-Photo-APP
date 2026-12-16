@@ -1,1 +1,1 @@
-"""HTTP API layer: cross-cutting routes (health probes); module routers live in their modules."""
+"""HTTP API layer: health probes and the versioned API router (``app.api.router``)."""

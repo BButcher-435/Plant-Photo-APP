@@ -92,6 +92,11 @@ _EXTENSION_PATTERN = "|".join(IMAGE_CONTENT_TYPES.values())
 _DEFAULT_REGION = "us-east-1"
 _NOT_FOUND_STATUS = 404
 _PRECONDITION_FAILED_STATUS = 412
+# Error codes S3 compatible stores use for a missing key.
+_MISSING_KEY_CODES = frozenset({"NoSuchKey", "NotFound", "404"})
+# Server-side downloads are streamed in chunks of this size, so an object
+# larger than the caller's limit is never held in memory as a whole.
+_DOWNLOAD_CHUNK_BYTES = 1024 * 1024
 
 
 class Bucket(StrEnum):
@@ -143,6 +148,14 @@ class UploadChangedError(RuntimeError):
 
 class InvalidUploadError(ValueError):
     """The uploaded object violates the upload policy (type or size)."""
+
+
+class ObjectNotFoundError(LookupError):
+    """The object does not exist (``get_object_bytes``, ``copy_object``)."""
+
+
+class ObjectTooLargeError(ValueError):
+    """The object is larger than the caller allows (``get_object_bytes``)."""
 
 
 def normalize_content_type(content_type: str) -> str:
@@ -357,10 +370,28 @@ class ObjectStorage:
         self._presign_client: Any = None
         self._probe_client: Any = None
         self._settings: StorageSettings | None = None
+        # Client stacks inherited across fork(), kept referenced so that the
+        # HTTP sessions' finalizers never close (or, over TLS, shut down)
+        # connections the parent still uses.
+        self._abandoned: list[AsyncExitStack] = []
 
     @property
     def is_initialized(self) -> bool:
         return self._client is not None
+
+    def reset_after_fork(self) -> None:
+        """Forget the clients without closing them (forked child).
+
+        Their HTTP connections are shared with the parent and bound to its
+        event loop; :meth:`init` then creates fresh clients.
+        """
+        if self._stack is not None:
+            self._abandoned.append(self._stack)
+        self._stack = None
+        self._client = None
+        self._presign_client = None
+        self._probe_client = None
+        self._settings = None
 
     async def init(self, settings: StorageSettings) -> None:
         if self._client is not None:
@@ -671,6 +702,89 @@ class ObjectStorage:
     async def delete_object(self, bucket: Bucket, key: str) -> None:
         """Delete an object; deleting a missing object is not an error."""
         await self.client.delete_object(Bucket=self.bucket_name(bucket), Key=key)
+
+    async def get_object_bytes(self, bucket: Bucket, key: str, *, max_bytes: int) -> bytes:
+        """The whole object, read server-side (image processing reads ``ingested/``).
+
+        Objects larger than ``max_bytes`` raise :class:`ObjectTooLargeError`:
+        the declared ``Content-Length`` is checked before the body is read,
+        and the streamed body is cut off one byte past the limit, so a wrong
+        or missing length cannot make the process buffer more. A missing
+        object raises :class:`ObjectNotFoundError`. Client-writable
+        ``uploads/`` keys are refused: their bytes are never read or trusted
+        (promote the upload first).
+        """
+        if max_bytes < 1:
+            msg = "max_bytes must be >= 1"
+            raise ValueError(msg)
+        if bucket is Bucket.ORIGINALS and key.startswith(f"{KeySpace.UPLOADS}/"):
+            msg = "client-writable upload keys are never read; promote the upload first"
+            raise ValueError(msg)
+        try:
+            response = await self.client.get_object(Bucket=self.bucket_name(bucket), Key=key)
+        except ClientError as exc:
+            if _http_status(exc) == _NOT_FOUND_STATUS or _error_code(exc) in _MISSING_KEY_CODES:
+                raise ObjectNotFoundError(key) from exc
+            raise
+        too_large = f"object {key!r} exceeds the limit of {max_bytes} bytes"
+        stream = response["Body"]
+        # Exiting the context releases the HTTP response (also when cut off early).
+        async with stream:
+            declared = response.get("ContentLength")
+            if declared is not None and int(declared) > max_bytes:
+                raise ObjectTooLargeError(too_large)
+            chunks: list[bytes] = []
+            received = 0
+            while received <= max_bytes:
+                chunk = await stream.read(min(_DOWNLOAD_CHUNK_BYTES, max_bytes + 1 - received))
+                if not chunk:
+                    break
+                chunks.append(chunk)
+                received += len(chunk)
+        if received > max_bytes:
+            raise ObjectTooLargeError(too_large)
+        return b"".join(chunks)
+
+    async def copy_object(
+        self,
+        source: Bucket,
+        key: str,
+        destination: Bucket,
+        *,
+        content_type: str,
+        cache_control: str | None = None,
+    ) -> None:
+        """Server-side copy of a derivative to the other bucket, under the same key.
+
+        A visibility change moves derivatives between buckets (copy, then
+        delete the source once nothing references it). Only ``derived/`` keys
+        are accepted, so an original (EXIF GPS) or a client-writable upload
+        can never be copied into the public bucket. The copy's metadata is
+        replaced: ``content_type`` and ``cache_control`` (e.g. ``public,
+        max-age=3600`` for the public bucket) are set on it. A missing source
+        raises :class:`ObjectNotFoundError`.
+        """
+        if source is destination:
+            msg = "copy_object copies between the two buckets; source and destination are equal"
+            raise ValueError(msg)
+        if not key.startswith(f"{KeySpace.DERIVED}/"):
+            msg = f"only {KeySpace.DERIVED}/ objects are copied between buckets"
+            raise ValueError(msg)
+        params: dict[str, Any] = {
+            "Bucket": self.bucket_name(destination),
+            "Key": key,
+            "CopySource": {"Bucket": self.bucket_name(source), "Key": key},
+            "MetadataDirective": "REPLACE",
+            "ContentType": content_type,
+        }
+        if cache_control is not None:
+            params["CacheControl"] = cache_control
+        try:
+            await self.client.copy_object(**params)
+        except ClientError as exc:
+            if _http_status(exc) == _NOT_FOUND_STATUS or _error_code(exc) in _MISSING_KEY_CODES:
+                raise ObjectNotFoundError(key) from exc
+            raise
 
     async def ping(self) -> None:
         """Check credentials and that both buckets are reachable (fail fast).
