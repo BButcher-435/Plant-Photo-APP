@@ -48,6 +48,44 @@ point and the requested visibility, a ``verification_logs`` row of step
 ``observation.rejected`` outbox event. The router then commits, schedules a
 relay kick and moves the photo's derivatives
 (:func:`app.modules.observations.verification.pipeline.sync_media_visibility`).
+
+Duplicate copies (:func:`settle_duplicate_copies`)
+--------------------------------------------------
+An observation reaches expert review with the reason ``duplicate_conflict``
+when a *later* observation with a copy of its photo had already passed its
+own duplicate check (``verified`` or ``expert_review``) before this photo
+was processed. Approving (or correcting and approving) the earlier one makes
+it the original, so in the same transaction every later copy its latest
+non-error ``duplicate_check`` row names as a conflict (``conflict: true``;
+ignored matches never count) is settled, provided it is still not deleted:
+
+* ``verified`` -> revoked: ``rejected`` with ``rejection_reason =
+  duplicate``, ``duplicate_of_id`` = the original, no species and no
+  ``verified_at`` any more (the state a duplicate rejected by the pipeline
+  has), decided by the expert, and ``observation.verification_revoked``;
+* ``expert_review`` -> rejected the same way with ``observation.rejected``
+  (it was never verified);
+* any other state (already rejected, say) is left alone.
+
+Both write a ``verification_logs`` row of step ``expert_decision``
+(``rule_name = "duplicate_revocation"``, outcome ``failed``, details
+``{"action": "revoke", "original_observation_id", "species_id",
+"previous_status"}``, ``actor_id`` = the expert) and re-generalise the
+location fail closed (sensitive). The copies' events name the original's
+decision event as their causation. A rejection of the original settles
+nothing. The conflict list is read from the latest ``duplicate_check`` row
+rather than gated on the aggregate's reasons, so a copy is also settled
+when a later rule of the last attempt failed and the aggregate recorded
+only ``retries_exhausted``.
+
+Locking: the original is locked first (above), then the copies in one
+``SELECT ... ORDER BY created_at, id FOR UPDATE``, restricted to rows after
+the original in ``(created_at, id)``. The duplicate check orders copies by
+``(created_at, id)`` too, so every decision locks rows in one global order
+(its own row first, then strictly later ones; every other writer locks a
+single observation row) and two decisions can never wait for each other in
+a cycle; a decision on a copy that is in progress simply finishes first,
+and the copy is then settled by its new state.
 """
 
 from __future__ import annotations
@@ -74,7 +112,12 @@ from app.core.geo import MAX_SENSITIVE_H3_RESOLUTION
 from app.core.logging import redact_sensitive_text
 from app.core.orm import SENSITIVE_COLUMN_NAMES
 from app.core.pagination import CursorCodec, keyset_condition, paginate
-from app.events.events import DomainEvent, ObservationRejected, ObservationVerified
+from app.events.events import (
+    DomainEvent,
+    ObservationRejected,
+    ObservationVerificationRevoked,
+    ObservationVerified,
+)
 from app.events.outbox import record_event
 from app.modules.auth import service as auth_service
 from app.modules.media import dedup
@@ -105,6 +148,10 @@ SIMILAR_LIMIT: Final = 3
 COMMENT_MAX_LENGTH: Final = 1000
 EXPERT_DECISION_RULE: Final = "expert_decision"
 EXPERT_DECISION_VERSION: Final = "1"
+# Log rows of later copies settled by the approval of their original.
+DUPLICATE_REVOCATION_RULE: Final = "duplicate_revocation"
+DUPLICATE_REVOCATION_VERSION: Final = "1"
+DUPLICATE_REVOCATION_ACTION: Final = "revoke"
 # Steps the queue summarises (their last non-error row).
 QUEUE_SUMMARY_STEPS: Final = (VerificationStep.AGGREGATE, VerificationStep.VISUAL_RECOGNITION)
 # Keys removed from log details before experts see them (exact match, any
@@ -643,13 +690,34 @@ class DecisionInput:
     comment: str | None = field(default=None, repr=False)
 
 
+class CopyAction(StrEnum):
+    """What the approval of an original did to one of its later copies."""
+
+    REVOKED = "revoked"  # it was verified: observation.verification_revoked
+    REJECTED = "rejected"  # it was waiting in expert review: observation.rejected
+
+
+@dataclass(frozen=True, slots=True)
+class SettledCopy:
+    """A later copy rejected as a duplicate of the approved original, and its event."""
+
+    observation_id: uuid.UUID
+    action: CopyAction
+    event_id: uuid.UUID
+
+
 @dataclass(frozen=True, slots=True)
 class DecisionOutcome:
-    """The decided (flushed, not committed) observation, its species and its event."""
+    """The decided (flushed, not committed) observation, its species and its event.
+
+    ``copies`` are the later copies the decision settled, in locking order
+    (``created_at, id``); empty unless an approval had conflicting copies.
+    """
 
     observation: Observation
     species: species_service.SpeciesBrief | None
     event_id: uuid.UUID
+    copies: tuple[SettledCopy, ...] = ()
 
 
 async def _lock_for_decision(
@@ -767,6 +835,191 @@ def _apply_rejection(
     )
 
 
+# --- Duplicate copies -------------------------------------------------------------
+
+
+def conflicting_copy_ids(duplicate_check: VerificationLog | None) -> frozenset[uuid.UUID]:
+    """The observations a ``duplicate_check`` row names as conflicting later copies.
+
+    The matches of the built-in rule's details
+    (:class:`app.modules.observations.verification.builtin_rules.DuplicateCheckRule`)
+    with ``conflict: true``; counted, ignored (``ignored_reason`` set) and
+    malformed matches never count.
+    """
+    if duplicate_check is None:
+        return frozenset()
+    matches = duplicate_check.details.get("matches")
+    if not isinstance(matches, list):
+        return frozenset()
+    copies: set[uuid.UUID] = set()
+    for match in matches:
+        if (
+            not isinstance(match, Mapping)
+            or match.get("conflict") is not True
+            or match.get("counted") is True
+            or match.get("ignored_reason") is not None
+        ):
+            continue
+        observation_id = _uuid(match.get("observation_id"))
+        if observation_id is not None:
+            copies.add(observation_id)
+    return frozenset(copies)
+
+
+def later_copies_statement(
+    original: Observation, copy_ids: Collection[uuid.UUID]
+) -> sa.Select[Observation]:
+    """``copy_ids`` after ``original`` in ``(created_at, id)``, locked in that order.
+
+    One statement: PostgreSQL sorts the rows first and locks them as it
+    returns them (``LockRows`` above ``Sort``), so the locks are taken in
+    the global order described in the module docstring. Raw columns are
+    loaded for the re-generalisation.
+    """
+    return (
+        sa.select(Observation)
+        .where(
+            Observation.id.in_(sorted(copy_ids)),
+            keyset_condition(
+                (Observation.created_at.expression, Observation.id.expression),
+                (original.created_at, original.id),
+            ),
+        )
+        .order_by(Observation.created_at, Observation.id)
+        .with_for_update()
+        .options(undefer(Observation.raw_location), undefer(Observation.altitude_m))
+        .execution_options(populate_existing=True)
+    )
+
+
+def _revoke_copy(
+    copy: Observation,
+    original: Observation,
+    *,
+    expert_id: uuid.UUID,
+    geo: GeoSettings,
+    now: datetime,
+) -> ObservationVerificationRevoked:
+    species_id = copy.species_id
+    if species_id is None:
+        # ck_observations_verified_has_species makes this impossible.
+        msg = "a verified observation without a species cannot be revoked"
+        raise ValueError(msg)
+    _apply_rejection(copy, RejectionReason.DUPLICATE, expert_id=expert_id, geo=geo)
+    copy.duplicate_of_id = original.id
+    # The state of a duplicate rejected by the pipeline: no identification.
+    copy.species_id = None
+    copy.verified_at = None
+    return ObservationVerificationRevoked(
+        observation_id=copy.id,
+        user_id=copy.user_id,
+        species_id=species_id,
+        reason="duplicate",
+        original_observation_id=original.id,
+        revoked_at=now,
+    )
+
+
+def _reject_copy(
+    copy: Observation, original: Observation, *, expert_id: uuid.UUID, geo: GeoSettings
+) -> ObservationRejected:
+    event = _apply_rejection(copy, RejectionReason.DUPLICATE, expert_id=expert_id, geo=geo)
+    copy.duplicate_of_id = original.id
+    return event
+
+
+async def _copy_log(
+    session: AsyncSession,
+    copy: Observation,
+    original: Observation,
+    *,
+    action: CopyAction,
+    previous: ObservationStatus,
+    species_id: uuid.UUID | None,
+    expert_id: uuid.UUID,
+) -> VerificationLog:
+    attempt = max(copy.verification_attempts, 1)
+    explanation = (
+        "verification revoked: a later copy of an observation an expert approved"
+        if action is CopyAction.REVOKED
+        else "rejected: a later copy of an observation an expert approved"
+    )
+    return VerificationLog(
+        observation_id=copy.id,
+        attempt=attempt,
+        seq=await _next_seq(session, copy.id, attempt),
+        step=VerificationStep.EXPERT_DECISION,
+        rule_name=DUPLICATE_REVOCATION_RULE,
+        rule_version=DUPLICATE_REVOCATION_VERSION,
+        outcome=StepOutcome.FAILED,
+        score=None,
+        weight=None,
+        explanation=explanation,
+        details={
+            "action": DUPLICATE_REVOCATION_ACTION,
+            "original_observation_id": str(original.id),
+            "species_id": _str_or_none(species_id),
+            "previous_status": previous.value,
+        },
+        duration_ms=None,
+        actor_id=expert_id,
+    )
+
+
+async def settle_duplicate_copies(
+    session: AsyncSession,
+    original: Observation,
+    *,
+    expert_id: uuid.UUID,
+    geo: GeoSettings,
+    now: datetime,
+    causation_id: uuid.UUID,
+) -> tuple[SettledCopy, ...]:
+    """Reject the later copies of ``original``, which ``expert_id`` just approved.
+
+    See the module docstring (duplicate copies, locking). ``original`` must
+    already be locked ``FOR UPDATE`` by the caller's transaction;
+    ``causation_id`` is the event id of its decision. Adds the copies' log
+    rows and events to the session (never flushes or commits) and returns
+    what was done, in locking order.
+    """
+    latest = await latest_results_of(session, [original.id], (VerificationStep.DUPLICATE_CHECK,))
+    copy_ids = conflicting_copy_ids(
+        latest.get(original.id, {}).get(VerificationStep.DUPLICATE_CHECK)
+    ) - {original.id}
+    if not copy_ids:
+        return ()
+    copies = list(await session.scalars(later_copies_statement(original, copy_ids)))
+    settled: list[SettledCopy] = []
+    for copy in copies:
+        if copy.deleted_at is not None:
+            continue
+        previous, species_id = copy.status, copy.species_id
+        event: DomainEvent
+        if previous is ObservationStatus.VERIFIED:
+            action = CopyAction.REVOKED
+            event = _revoke_copy(copy, original, expert_id=expert_id, geo=geo, now=now)
+        elif previous is ObservationStatus.EXPERT_REVIEW:
+            action = CopyAction.REJECTED
+            event = _reject_copy(copy, original, expert_id=expert_id, geo=geo)
+        else:
+            continue
+        session.add(
+            await _copy_log(
+                session,
+                copy,
+                original,
+                action=action,
+                previous=previous,
+                species_id=species_id,
+                expert_id=expert_id,
+            )
+        )
+        event_id = record_event(session, event, causation_id=causation_id)
+        settled.append(SettledCopy(copy.id, action, event_id))
+    return tuple(settled)
+
+
 async def decide(
     session: AsyncSession,
     scope: ReviewScope,
@@ -777,6 +1030,9 @@ async def decide(
     now: datetime,
 ) -> DecisionOutcome:
     """Apply an expert decision (module docstring); flushes, never commits.
+
+    An approval also settles the observation's conflicting later copies
+    (:func:`settle_duplicate_copies`, listed in the outcome's ``copies``).
 
     Raises :class:`ObservationNotFoundError` (404), :class:`OwnObservationError`
     (403), :class:`NotReviewableError` / :class:`StaleVersionError` (409),
@@ -843,9 +1099,14 @@ async def decide(
         )
     )
     event_id = record_event(session, event)
+    copies: tuple[SettledCopy, ...] = ()
+    if data.action is not ReviewAction.REJECT:
+        copies = await settle_duplicate_copies(
+            session, observation, expert_id=scope.user_id, geo=geo, now=now, causation_id=event_id
+        )
     try:
         await session.flush()
     except StaleDataError:
         # The UPDATE matched no row of the version read under the lock.
         raise StaleVersionError from None
-    return DecisionOutcome(observation, species, event_id)
+    return DecisionOutcome(observation, species, event_id, copies)
