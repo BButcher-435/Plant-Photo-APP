@@ -18,7 +18,9 @@ from app.api.router import api_router
 from app.core.config import Environment, Settings, get_settings
 from app.core.db import db
 from app.core.errors import register_exception_handlers
+from app.core.gc_tuning import gc_thresholds
 from app.core.logging import REQUEST_ID_HEADER, RequestContextMiddleware, configure_logging
+from app.core.overload import InFlightLimitMiddleware
 from app.core.redis import redis_manager
 from app.core.storage import object_storage
 
@@ -45,6 +47,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         configure_logging(settings)
         async with AsyncExitStack() as resources:
+            resources.enter_context(gc_thresholds(settings.http.gc_thresholds))
             db.init(settings.database, application_name="circuif-api")
             resources.push_async_callback(db.dispose)
             redis_manager.init(settings.redis)
@@ -74,7 +77,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     # Starlette wraps middleware in reverse order of registration: the request
     # context is outermost so its access log and request id cover everything.
-    app.add_middleware(GZipMiddleware, minimum_size=1024)
+    # zlib's fast deflate (level 3): Starlette's default (9) costs three times the CPU
+    # per feed page for bodies about 9% smaller.
+    app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=3)
+    # Inside the request context (shed requests get a request id and an access log
+    # line) and CORS (browsers can read the 503), outside everything else.
+    app.add_middleware(
+        InFlightLimitMiddleware,
+        max_in_flight=settings.http.max_in_flight_requests,
+        retry_after_seconds=settings.http.retry_after_seconds,
+    )
     if settings.cors_origins:
         app.add_middleware(
             CORSMiddleware,

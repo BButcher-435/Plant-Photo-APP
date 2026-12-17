@@ -86,13 +86,8 @@ from typing import Any, Final, Protocol
 
 import sqlalchemy as sa
 import structlog
-from botocore.exceptions import BotoCoreError, ClientError
 from geoalchemy2.shape import to_shape
-from redis.exceptions import ConnectionError as RedisConnectionError
 from redis.exceptions import RedisError
-from redis.exceptions import TimeoutError as RedisTimeoutError
-from sqlalchemy.exc import InterfaceError, OperationalError
-from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import undefer
 
@@ -102,7 +97,13 @@ from app.core.enums import ContentVisibility, LocationVisibility
 from app.core.logging import redact_sensitive_text
 from app.core.redis import RedisNotInitializedError, redis_manager
 from app.core.storage import Bucket, ObjectNotFoundError
-from app.events.consumer import PermanentEventError, claim_event, is_event_claimed, parse_envelope
+from app.events.consumer import (
+    PermanentEventError,
+    claim_event,
+    is_event_claimed,
+    is_transient,
+    parse_envelope,
+)
 from app.events.enums import OutboxStatus
 from app.events.events import (
     DomainEvent,
@@ -223,38 +224,6 @@ _SCORING_OUTCOMES: Final = frozenset(
     {StepOutcome.PASSED, StepOutcome.FAILED, StepOutcome.INCONCLUSIVE}
 )
 _CLAIMABLE_STATUSES: Final = (ObservationStatus.PENDING, ObservationStatus.PROCESSING)
-_HTTP_SERVER_ERROR: Final = 500
-_S3_THROTTLING_CODES: Final = frozenset({"SlowDown", "Throttling", "RequestTimeout"})
-
-# Connection-level failures of the database, object storage and Redis: an
-# outage, not a defect, so they are retried like RuleUnavailableError.
-TRANSIENT_ERRORS: Final[tuple[type[BaseException], ...]] = (
-    OperationalError,
-    InterfaceError,
-    PoolTimeoutError,
-    BotoCoreError,
-    RedisConnectionError,
-    RedisTimeoutError,
-    ConnectionError,
-    TimeoutError,
-)
-
-
-def is_transient(exc: BaseException) -> bool:
-    """Whether ``exc`` is an infrastructure outage worth retrying.
-
-    Database, storage and Redis connection errors and timeouts, plus S3
-    server errors (5xx) and throttling answers.
-    """
-    if isinstance(exc, TRANSIENT_ERRORS):
-        return True
-    if isinstance(exc, ClientError):
-        error = exc.response.get("Error", {})
-        status = exc.response.get("ResponseMetadata", {}).get("HTTPStatusCode")
-        return (isinstance(status, int) and status >= _HTTP_SERVER_ERROR) or (
-            error.get("Code") in _S3_THROTTLING_CODES
-        )
-    return False
 
 
 def _is_unavailable(exc: BaseException) -> bool:

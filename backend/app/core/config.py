@@ -14,12 +14,18 @@ from __future__ import annotations
 import math
 from enum import StrEnum
 from functools import lru_cache
-from typing import Literal
+from typing import Final, Literal
 
 from pydantic import BaseModel, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from app.core.geo import MAX_SENSITIVE_H3_RESOLUTION, SRID_WGS84
+from app.core.geo import (
+    DISCOVERABLE_H3_RESOLUTION,
+    HEATMAP_H3_RESOLUTIONS,
+    MAX_SENSITIVE_H3_RESOLUTION,
+    SRID_WGS84,
+)
+from app.core.plugins import is_import_path
 
 # Development-only defaults. They are rejected outside development/test so a
 # misconfigured staging/production deployment fails fast at startup.
@@ -47,7 +53,10 @@ class DatabaseSettings(BaseModel):
     url: str = "postgresql+asyncpg://circuif:circuif@localhost:5432/circuif"
     pool_size: int = Field(default=10, ge=1)
     max_overflow: int = Field(default=20, ge=0)
-    pool_timeout_seconds: float = Field(default=30.0, gt=0)
+    # How long a request waits for a pooled connection before the API answers 503
+    # (``service_unavailable`` with ``Retry-After``): an overloaded process sheds
+    # load within seconds instead of queueing requests for half a minute.
+    pool_timeout_seconds: float = Field(default=5.0, gt=0)
     pool_recycle_seconds: int = Field(default=1800, ge=-1)
     statement_timeout_ms: int = Field(default=15_000, ge=0)
     # 0 = wait forever (PostgreSQL default). Alembic overrides it so that a DDL
@@ -61,6 +70,39 @@ class DatabaseSettings(BaseModel):
     def _require_asyncpg(cls, value: str) -> str:
         if not value.startswith("postgresql+asyncpg://"):
             msg = "database url must use the async driver: postgresql+asyncpg://"
+            raise ValueError(msg)
+        return value
+
+
+class HttpSettings(BaseModel):
+    """Overload protection and runtime tuning of each API process.
+
+    ``max_in_flight_requests`` caps the requests one process handles at once
+    (health probes excluded; 0 disables the cap): beyond it a request is
+    answered at once with 503 ``overloaded`` and ``Retry-After:
+    retry_after_seconds`` instead of queueing behind the others. The same
+    ``Retry-After`` accompanies the 503 ``service_unavailable`` of a request
+    that found no free database connection within
+    ``database.pool_timeout_seconds``.
+
+    ``gc_thresholds`` are the cyclic garbage collector's thresholds while the
+    process serves (``gc.set_threshold``; ``None`` keeps the interpreter's
+    ``(700, 10, 10)``). An API process holds a large long-lived heap and
+    allocates fast: with the default thresholds its collector runs every few
+    hundred allocations, and each pass over the older generations pauses
+    every request in flight while it scans that heap.
+    """
+
+    max_in_flight_requests: int = Field(default=256, ge=0)
+    retry_after_seconds: int = Field(default=2, ge=1, le=300)
+    gc_thresholds: tuple[int, int, int] | None = (10_000, 20, 20)
+
+    @field_validator("gc_thresholds")
+    @classmethod
+    def _collector_stays_on(cls, value: tuple[int, int, int] | None) -> tuple[int, int, int] | None:
+        # A zero threshold would switch automatic collection off (cyclic garbage leaks).
+        if value is not None and min(value) < 1:
+            msg = "http.gc_thresholds must be positive (0 disables the garbage collector)"
             raise ValueError(msg)
         return value
 
@@ -190,13 +232,28 @@ class SecuritySettings(BaseModel):
 class GeoSettings(BaseModel):
     """Spatial settings for location generalisation (H3) and heatmaps.
 
-    H3 average cell areas: res 5 ~ 253 km^2, res 6 ~ 36 km^2, res 7 ~ 5.2 km^2.
+    H3 average cell areas: res 4 ~ 1,770 km^2, res 5 ~ 253 km^2, res 6 ~ 36 km^2,
+    res 7 ~ 5.2 km^2.
+
+    ``heatmap_h3_resolutions`` are the resolutions the heatmap is aggregated
+    at (sorted, duplicates removed): a non-empty subset of
+    :data:`HEATMAP_H3_RESOLUTIONS` that contains
+    :data:`DISCOVERABLE_H3_RESOLUTION` (the "discoverable here" ranking reads
+    the resolution-5 counts) and nothing finer than
+    ``sensitive_h3_resolution`` (the heatmap mixes sensitive and
+    non-sensitive species). The contribution ledger stores cells at exactly
+    these candidate resolutions, so no other value can be aggregated.
     """
 
     srid: int = SRID_WGS84
     sensitive_h3_resolution: int = Field(default=6, ge=0, le=MAX_SENSITIVE_H3_RESOLUTION)
     generalized_h3_resolution: int = Field(default=7, ge=0, le=15)
-    heatmap_h3_resolutions: tuple[int, ...] = (4, 5, 6)
+    heatmap_h3_resolutions: tuple[int, ...] = HEATMAP_H3_RESOLUTIONS
+
+    @field_validator("heatmap_h3_resolutions")
+    @classmethod
+    def _normalise_heatmap_resolutions(cls, value: tuple[int, ...]) -> tuple[int, ...]:
+        return tuple(sorted(set(value)))
 
     @model_validator(mode="after")
     def _sensitive_is_coarser(self) -> GeoSettings:
@@ -206,10 +263,19 @@ class GeoSettings(BaseModel):
                 "generalized_h3_resolution (lower number = larger cells)"
             )
             raise ValueError(msg)
-        if not self.heatmap_h3_resolutions:
-            msg = "heatmap_h3_resolutions must not be empty"
+        resolutions = set(self.heatmap_h3_resolutions)
+        if (
+            not resolutions
+            or not resolutions <= set(HEATMAP_H3_RESOLUTIONS)
+            or DISCOVERABLE_H3_RESOLUTION not in resolutions
+        ):
+            allowed = ", ".join(str(resolution) for resolution in HEATMAP_H3_RESOLUTIONS)
+            msg = (
+                f"heatmap_h3_resolutions must be a non-empty subset of {{{allowed}}} "
+                f"containing {DISCOVERABLE_H3_RESOLUTION}"
+            )
             raise ValueError(msg)
-        if max(self.heatmap_h3_resolutions) > self.sensitive_h3_resolution:
+        if max(resolutions) > self.sensitive_h3_resolution:
             msg = "heatmap resolutions must not be finer than sensitive_h3_resolution"
             raise ValueError(msg)
         return self
@@ -310,17 +376,187 @@ class VerificationSettings(BaseModel):
 
     @model_validator(mode="after")
     def _weights_and_backoff_are_valid(self) -> VerificationSettings:
-        invalid = sorted(
-            name for name, weight in self.weights.items() if not math.isfinite(weight) or weight < 0
-        )
-        if invalid:
-            msg = f"verification.weights must be finite and non-negative: {', '.join(invalid)}"
-            raise ValueError(msg)
-        if not sum(self.weights.values()) > 0:
-            msg = "verification.weights must have a positive sum"
-            raise ValueError(msg)
+        _check_weights(self.weights, "verification")
         _check_backoff(self.retry_base_seconds, self.retry_max_seconds, "verification")
         return self
+
+
+def _check_weights(weights: dict[str, float], section: str) -> None:
+    invalid = sorted(
+        name for name, weight in weights.items() if not math.isfinite(weight) or weight < 0
+    )
+    if invalid:
+        msg = f"{section}.weights must be finite and non-negative: {', '.join(invalid)}"
+        raise ValueError(msg)
+    if not sum(weights.values()) > 0:
+        msg = f"{section}.weights must have a positive sum"
+        raise ValueError(msg)
+
+
+def _check_import_paths(paths: list[str], field: str) -> list[str]:
+    invalid = [path for path in paths if not is_import_path(path)]
+    if invalid:
+        msg = f"{field} entries must look like 'package.module:Name': {invalid}"
+        raise ValueError(msg)
+    if len(set(paths)) != len(paths):
+        msg = f"{field} must not list an import path twice"
+        raise ValueError(msg)
+    return paths
+
+
+def _default_feed_weights() -> dict[str, float]:
+    return {
+        "recency_decay": 0.35,
+        "affinity": 0.25,
+        "species_rarity_bonus": 0.15,
+        "verification_confidence": 0.10,
+        "engagement_velocity": 0.10,
+        "geo_proximity": 0.05,
+    }
+
+
+class FeedSettings(BaseModel):
+    """Feed ranking (``FeedScorer``), Redis timelines and hybrid fan-out.
+
+    ``weights`` maps score feature names to their weight; the names must be
+    registered features (built-ins or ``feature_plugins``, checked when the
+    scorer is built). Authors with at least ``celebrity_follower_threshold``
+    accepted followers are pulled at read time instead of being pushed to
+    every follower's home timeline.
+    """
+
+    weights: dict[str, float] = Field(default_factory=_default_feed_weights)
+    feature_plugins: list[str] = Field(default_factory=list)
+    recency_half_life_hours: float = Field(default=18.0, gt=0, allow_inf_nan=False)
+    engagement_scale: float = Field(default=0.5, gt=0, allow_inf_nan=False)
+    proximity_scale_km: float = Field(default=50.0, gt=0, allow_inf_nan=False)
+    home_timeline_max: int = Field(default=800, ge=50, le=5000)
+    home_timeline_ttl_seconds: int = Field(default=7 * 24 * 3600, ge=3600)
+    author_timeline_max: int = Field(default=200, ge=20, le=2000)
+    explore_max: int = Field(default=5000, ge=100, le=50_000)
+    rebuild_lookback_days: int = Field(default=30, ge=1, le=365)
+    candidate_limit: int = Field(default=300, ge=20, le=2000)
+    # Newest posts taken from each followed celebrity's author timeline.
+    celebrity_candidates: int = Field(default=50, ge=1, le=500)
+    # Candidate sets smaller than this are topped up from the explore timeline.
+    explore_fill_min: int = Field(default=100, ge=0, le=2000)
+    celebrity_follower_threshold: int = Field(default=10_000, ge=2)
+    fanout_batch_size: int = Field(default=500, ge=50, le=5000)
+    snapshot_ttl_seconds: int = Field(default=900, ge=60, le=7200)
+    # How long an authenticated first page without ``near`` may reuse the viewer's
+    # previous ranking while nothing it was built from changed (0: rank every time).
+    snapshot_reuse_seconds: int = Field(default=30, ge=0, le=300)
+    # How long a process keeps the live post metadata it read for RANKING (the page
+    # check always reads Redis and PostgreSQL again; 0: read Redis every time).
+    ranking_meta_cache_seconds: float = Field(default=5.0, ge=0, le=60, allow_inf_nan=False)
+    # Lifetime of the shared anonymous explore ranking.
+    explore_snapshot_ttl_seconds: int = Field(default=30, ge=5, le=600)
+    post_meta_ttl_seconds: int = Field(default=30 * 24 * 3600, ge=3600)
+    page_size_default: int = Field(default=20, ge=1, le=100)
+    page_size_max: int = Field(default=50, ge=1, le=100)
+
+    @field_validator("feature_plugins")
+    @classmethod
+    def _feature_plugins_are_import_paths(cls, value: list[str]) -> list[str]:
+        return _check_import_paths(value, "feed.feature_plugins")
+
+    @model_validator(mode="after")
+    def _weights_and_pages_are_valid(self) -> FeedSettings:
+        _check_weights(self.weights, "feed")
+        if self.page_size_default > self.page_size_max:
+            msg = "feed.page_size_default must not exceed feed.page_size_max"
+            raise ValueError(msg)
+        if self.snapshot_reuse_seconds >= self.snapshot_ttl_seconds:
+            # A reused ranking must outlive the reuse window by the time its pages need.
+            msg = "feed.snapshot_reuse_seconds must be below feed.snapshot_ttl_seconds"
+            raise ValueError(msg)
+        return self
+
+
+class MapSettings(BaseModel):
+    """Map endpoints: heatmap, points/clusters, "discoverable here", recent nearby.
+
+    The heatmap resolutions are ``geo.heatmap_h3_resolutions``. Zoom to
+    heatmap resolution: zoom <= 6 -> 4, 7..8 -> 5, >= 9 -> 6, clamped into
+    the configured resolutions. ``requests_per_window`` per
+    ``window_seconds`` is the per-client limit shared by every public map and
+    feed read endpoint (``app.core.public_read``).
+    """
+
+    max_cells_per_query: int = Field(default=4000, ge=100, le=20_000)
+    heatmap_cache_seconds: int = Field(default=120, ge=1, le=3600)
+    points_cache_seconds: int = Field(default=60, ge=1, le=3600)
+    # Points returned before switching to clusters.
+    points_max: int = Field(default=500, ge=1, le=5000)
+    # Rows scanned to build clusters.
+    points_scan_max: int = Field(default=5000, ge=1, le=50_000)
+    # At or above this zoom the endpoint always returns points.
+    cluster_max_zoom: int = Field(default=13, ge=0, le=22)
+    # k-ring around the resolution-5 ancestor of ``near``.
+    discoverable_ring: int = Field(default=1, ge=0, le=3)
+    # Months on either side of the requested month.
+    discoverable_month_window: int = Field(default=1, ge=0, le=6)
+    recent_radius_km: float = Field(default=25.0, gt=0, le=500, allow_inf_nan=False)
+    recent_days: int = Field(default=30, ge=1, le=365)
+    requests_per_window: int = Field(default=120, ge=1)
+    window_seconds: int = Field(default=60, ge=1)
+
+    @model_validator(mode="after")
+    def _scan_covers_points(self) -> MapSettings:
+        if self.points_scan_max < self.points_max:
+            msg = "map.points_scan_max must not be smaller than map.points_max"
+            raise ValueError(msg)
+        return self
+
+
+# One H3 cell at resolution 6 covers ~36.13 km^2 on average: a smaller contest
+# region could identify a sensitive observation's cell from its membership.
+MIN_CONTEST_REGION_AREA_KM2: Final = 36.2
+
+
+class ContestSettings(BaseModel):
+    """Contest lifecycle, ranking, leaderboard cache and region validation."""
+
+    # Finished contests are finalised this long after ``ends_at`` so that
+    # observations still in review can count.
+    finalize_grace_hours: int = Field(default=48, ge=0, le=336)
+    winners_count: int = Field(default=3, ge=1, le=50)
+    leaderboard_cache_seconds: int = Field(default=5, ge=1, le=300)
+    leaderboard_max: int = Field(default=100, ge=1, le=1000)
+    region_min_area_km2: float = Field(
+        default=100.0, ge=MIN_CONTEST_REGION_AREA_KM2, allow_inf_nan=False
+    )
+    region_max_area_km2: float = Field(default=200_000.0, gt=0, allow_inf_nan=False)
+    region_max_vertices: int = Field(default=5000, ge=4, le=100_000)
+    # Beat interval of ``circuif.maintenance.contest_lifecycle``.
+    lifecycle_interval_seconds: float = Field(default=60.0, gt=0, allow_inf_nan=False)
+
+    @model_validator(mode="after")
+    def _region_area_bounds_are_ordered(self) -> ContestSettings:
+        if self.region_min_area_km2 > self.region_max_area_km2:
+            msg = "contests.region_min_area_km2 must not exceed contests.region_max_area_km2"
+            raise ValueError(msg)
+        return self
+
+
+class BadgeSettings(BaseModel):
+    """Badge rule engine: extra ``BadgeRule`` classes by import path."""
+
+    rule_plugins: list[str] = Field(default_factory=list)
+
+    @field_validator("rule_plugins")
+    @classmethod
+    def _rule_plugins_are_import_paths(cls, value: list[str]) -> list[str]:
+        return _check_import_paths(value, "badges.rule_plugins")
+
+
+class NotificationSettings(BaseModel):
+    """In-app notifications: retention and contest result batching."""
+
+    # Read notifications older than this are purged nightly.
+    retention_days: int = Field(default=180, ge=1, le=3650)
+    # Contest result notifications per transaction.
+    contest_batch_size: int = Field(default=500, ge=1, le=10_000)
 
 
 class Settings(BaseSettings):
@@ -343,6 +579,7 @@ class Settings(BaseSettings):
     cors_origins: list[str] = Field(default_factory=list)
 
     database: DatabaseSettings = Field(default_factory=DatabaseSettings)
+    http: HttpSettings = Field(default_factory=HttpSettings)
     redis: RedisSettings = Field(default_factory=RedisSettings)
     broker: BrokerSettings = Field(default_factory=BrokerSettings)
     storage: StorageSettings = Field(default_factory=StorageSettings)
@@ -351,6 +588,11 @@ class Settings(BaseSettings):
     outbox: OutboxSettings = Field(default_factory=OutboxSettings)
     media: MediaSettings = Field(default_factory=MediaSettings)
     verification: VerificationSettings = Field(default_factory=VerificationSettings)
+    feed: FeedSettings = Field(default_factory=FeedSettings)
+    map: MapSettings = Field(default_factory=MapSettings)
+    contests: ContestSettings = Field(default_factory=ContestSettings)
+    badges: BadgeSettings = Field(default_factory=BadgeSettings)
+    notifications: NotificationSettings = Field(default_factory=NotificationSettings)
 
     @property
     def is_production_like(self) -> bool:

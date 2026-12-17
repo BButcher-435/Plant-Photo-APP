@@ -23,7 +23,7 @@ import inspect
 import re
 from abc import abstractmethod
 from collections.abc import Mapping
-from typing import Any, ClassVar, Final
+from typing import Any, ClassVar, Final, Literal
 from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
@@ -142,6 +142,77 @@ class ObservationDeleted(_ObservationEvent):
     was_verified: bool
 
 
+class ObservationVerificationRevoked(_ObservationEvent):
+    """A verified observation was revoked: it turned out to be a later copy of
+    ``original_observation_id``, which an expert approved (status now
+    ``rejected`` with ``rejection_reason = duplicate``).
+
+    Projection consumers remove what they hold for the observation, exactly
+    as for ``observation.deleted``.
+    """
+
+    event_type: ClassVar[str] = "observation.verification_revoked"
+
+    species_id: UUID
+    reason: Literal["duplicate"]
+    original_observation_id: UUID
+    revoked_at: AwareDatetime
+
+
+class ContestWinner(BaseModel):
+    """One ranked winner of a finalised contest (``rank`` 1 is first place)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    user_id: UUID
+    rank: int = Field(ge=1)
+    score: float = Field(ge=0, allow_inf_nan=False)
+
+
+class ContestFinalized(DomainEvent):
+    """A contest's final ranking was written (``finalized_at`` set).
+
+    ``winners`` are in rank order, at most ``contests.winners_count`` of
+    them; every participant's rank is in ``contest_participants``.
+    """
+
+    event_type: ClassVar[str] = "contest.finalized"
+    aggregate_type: ClassVar[str] = "contest"
+
+    contest_id: UUID
+    slug: str = Field(min_length=1, max_length=120)
+    prize_badge_id: UUID | None
+    winners: list[ContestWinner]
+    participant_count: int = Field(ge=0)
+    finalized_at: AwareDatetime
+
+    def aggregate_id(self) -> str:
+        return str(self.contest_id)
+
+
+class BadgeAwarded(DomainEvent):
+    """A badge was awarded to a user (a new ``user_badges`` row).
+
+    ``context_key`` is ``''`` for one-off badges and the discriminator of a
+    repeatable one (e.g. the contest id); ``contest_id`` is set for awards
+    earned in a contest.
+    """
+
+    event_type: ClassVar[str] = "badge.awarded"
+    aggregate_type: ClassVar[str] = "user"
+
+    user_badge_id: UUID
+    user_id: UUID
+    badge_id: UUID
+    badge_code: str = Field(min_length=1, max_length=64)
+    context_key: str = Field(max_length=128)
+    contest_id: UUID | None
+    awarded_at: AwareDatetime
+
+    def aggregate_id(self) -> str:
+        return str(self.user_id)
+
+
 class EventEnvelope(BaseModel):
     """What a consumer task receives (``kwargs={"envelope": ...}``), JSON-safe.
 
@@ -210,4 +281,7 @@ EVENT_TYPES: Final[Mapping[str, type[DomainEvent]]] = build_event_registry(
     ObservationRejected,
     ObservationReviewRequested,
     ObservationDeleted,
+    ObservationVerificationRevoked,
+    ContestFinalized,
+    BadgeAwarded,
 )

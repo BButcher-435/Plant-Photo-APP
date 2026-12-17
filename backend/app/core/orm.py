@@ -29,14 +29,16 @@ import secrets
 import threading
 import time
 import uuid
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from datetime import datetime
 from enum import StrEnum
 from typing import Any, Final
 
 import sqlalchemy as sa
 from geoalchemy2 import Geometry
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.dialects.postgresql import UUID as PG_UUID
+from sqlalchemy.orm import Mapped, QueryableAttribute, mapped_column
 
 from app.core.geo import SRID_WGS84
 
@@ -51,6 +53,9 @@ SENSITIVE_COLUMN_INFO: dict[str, Any] = {SENSITIVE_INFO_KEY: True}
 SENSITIVE_COLUMN_NAMES: Final = frozenset({"raw_location", "altitude_m", "exif"})
 
 DEFAULT_SRID = SRID_WGS84
+
+# The ``uuid[]`` parameter type of :func:`uuid_in` and :func:`uuid_array_param`.
+UUID_ARRAY: Final = ARRAY(PG_UUID(as_uuid=True))
 
 _UUID7_VERSION = 0x7
 _UUID_VARIANT_RFC4122 = 0b10
@@ -182,6 +187,32 @@ def h3_cell_at_resolution_sql(index_column: str, resolution_column: str) -> str:
         f"(({index_column} >> {_H3_RESOLUTION_OFFSET}) & {_H3_FIELD_MASK}) = {resolution_column}"
         f" AND (({index_column} >> {_H3_MODE_OFFSET}) & {_H3_FIELD_MASK}) = {_H3_CELL_MODE}"
     )
+
+
+def uuid_in(
+    column: sa.ColumnElement[Any] | QueryableAttribute[Any], ids: Iterable[uuid.UUID]
+) -> sa.ColumnElement[bool]:
+    """``column = ANY(:ids)`` with a single ``uuid[]`` parameter.
+
+    Means the same as ``column IN (...)`` and uses the same indexes, but the
+    statement is compiled (and cached) once whatever the number of ids: an
+    expanding ``IN`` list is re-rendered and bound element by element on every
+    execution, which costs measurable CPU in the batched lookups of the feed
+    and map read paths (hundreds of ids per request).
+    """
+    return column == sa.any_(sa.bindparam(None, list(ids), type_=UUID_ARRAY))
+
+
+def uuid_array_param(name: str) -> sa.BindParameter[Any]:
+    """A named ``uuid[]`` bind parameter without a value, for statements built once
+    at import time (``column == sa.any_(uuid_array_param("ids"))``) and executed
+    with ``{name: [ids...]}``.
+
+    A prebuilt statement skips the construction and the cache key generation
+    (memoized per statement object) that :func:`uuid_in` pays on every call;
+    the hot read paths (feed pages, map points) use it.
+    """
+    return sa.bindparam(name, type_=UUID_ARRAY)
 
 
 def sensitive_column(*args: Any, **kwargs: Any) -> Any:

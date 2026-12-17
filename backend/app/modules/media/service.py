@@ -56,7 +56,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession
 from app.core.config import MediaSettings
 from app.core.enums import ContentVisibility
 from app.core.errors import ConflictError, NotFoundError, RateLimitedError, ValidationError
-from app.core.orm import uuid7
+from app.core.orm import uuid7, uuid_array_param
 from app.core.redis import SlidingWindowRateLimiter, redis_manager
 from app.core.storage import (
     Bucket,
@@ -421,6 +421,31 @@ async def confirm_upload(
 # --- Reading --------------------------------------------------------------------
 
 
+def _media_briefs_statement() -> sa.Select[Any]:
+    return sa.select(
+        MediaAsset.id,
+        MediaAsset.owner_id,
+        MediaAsset.purpose,
+        MediaAsset.status,
+        MediaAsset.content_type,
+        MediaAsset.width,
+        MediaAsset.height,
+        MediaAsset.variants,
+        MediaAsset.sha256,
+        MediaAsset.phash,
+        MediaAsset.dhash,
+    ).where(
+        MediaAsset.id == sa.any_(uuid_array_param("media_ids")),
+        MediaAsset.deleted_at.is_(None),
+        MediaAsset.status != MediaStatus.DELETED,
+    )
+
+
+# Built once and read as plain rows (no ORM entities): the feed and map read
+# paths ask for the photos of every page.
+_MEDIA_BRIEFS: Final = _media_briefs_statement()
+
+
 async def get_media_briefs(
     session: AsyncSession, ids: Iterable[uuid.UUID]
 ) -> dict[uuid.UUID, MediaBrief]:
@@ -428,17 +453,46 @@ async def get_media_briefs(
 
     An empty input runs no query.
     """
-    wanted = set(ids)
+    wanted = list(set(ids))
     if not wanted:
         return {}
-    assets = await session.scalars(
-        sa.select(MediaAsset).where(
-            MediaAsset.id.in_(wanted),
-            MediaAsset.deleted_at.is_(None),
-            MediaAsset.status != MediaStatus.DELETED,
+    rows = await session.execute(_MEDIA_BRIEFS, {"media_ids": wanted})
+    return {
+        row.id: MediaBrief(
+            id=row.id,
+            owner_id=row.owner_id,
+            purpose=MediaPurpose(row.purpose),
+            status=MediaStatus(row.status),
+            content_type=row.content_type,
+            width=row.width,
+            height=row.height,
+            variants=parse_variants(row.variants),
+            sha256=row.sha256,
+            phash=row.phash,
+            dhash=row.dhash,
         )
-    )
-    return {asset.id: _brief(asset) for asset in assets}
+        for row in rows
+    }
+
+
+_MEDIA_VARIANTS: Final = sa.select(MediaAsset.id, MediaAsset.variants).where(
+    MediaAsset.id == sa.any_(uuid_array_param("media_ids")),
+    MediaAsset.deleted_at.is_(None),
+    MediaAsset.status != MediaStatus.DELETED,
+)
+
+
+async def get_media_variants(
+    session: AsyncSession, ids: Iterable[uuid.UUID]
+) -> dict[uuid.UUID, Mapping[str, VariantLocation]]:
+    """The derivative locations (:attr:`MediaBrief.variants`) of the given assets;
+    unknown and deleted assets are absent. One narrow query for pages that only
+    need photo URLs (map points: hundreds per viewport)."""
+    wanted = list(set(ids))
+    if not wanted:
+        return {}
+    rows = await session.execute(_MEDIA_VARIANTS, {"media_ids": wanted})
+    return {row.id: parse_variants(row.variants) for row in rows}
 
 
 async def get_media_brief(session: AsyncSession, media_id: uuid.UUID) -> MediaBrief | None:
