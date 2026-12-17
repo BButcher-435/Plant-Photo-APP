@@ -39,35 +39,62 @@ aggregation only), ``generalized`` the cell centre and the cell, ``exact``
 the point, the public altitude and the cell. Only the public columns are
 read; the raw point and altitude are deferred-with-raiseload columns that
 nothing here loads.
+
+Projection API (Phase 3)
+------------------------
+Other modules' consumers and read paths learn about observations only
+through :class:`ProjectionFacts`, :class:`ObservationCard` and
+:class:`MapPointRow`. They carry the public representation of the location
+(:class:`~app.core.geo.PublicPoint`: the exact public point or the cell
+centre; nothing for hidden locations, whose stored cell is withheld too)
+and never ``raw_location`` or ``altitude_m``. ``category_code`` there is the
+category of the VERIFIED species (resolved through the species service),
+never ``observations.category_code`` (the upload choice). The contest region
+test (:func:`observation_in_region`) also uses the public point.
+:func:`lock_projection_facts` takes ``FOR SHARE`` on the row: a deletion
+locks it ``FOR UPDATE``, so a projection consumer either sees the deletion or
+commits before it (and the deletion's event then removes the projection).
 """
 
 from __future__ import annotations
 
+import math
 import uuid
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import Final
+from typing import Any, Final
 
 import sqlalchemy as sa
 import structlog
+from geoalchemy2 import Geography
 from geoalchemy2.shape import to_shape
+from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import geo as core_geo
 from app.core.config import GeoSettings
 from app.core.db import violated_constraint
 from app.core.enums import ContentVisibility, LocationVisibility
 from app.core.errors import ConflictError, NotFoundError, ValidationError
-from app.core.orm import uuid7
+from app.core.geo import SRID_WGS84
+from app.core.orm import uuid7, uuid_array_param, uuid_in
 from app.core.pagination import CursorCodec, keyset_condition, paginate
 from app.events.events import ObservationDeleted, ObservationSubmitted
 from app.events.outbox import record_event
-from app.modules.observations.enums import LocationSource, ObservationStatus
+from app.modules.observations.enums import (
+    LocationSource,
+    ObservationStatus,
+    VerificationMethod,
+)
 from app.modules.observations.geo import (
     GeneralizedLocation,
     cell_to_str,
     generalize_location,
     point_wkb,
+    validate_coordinates,
 )
 from app.modules.observations.models import Observation
 from app.modules.settings import service as settings_service
@@ -385,20 +412,45 @@ async def list_own_observations(
     )
 
 
-def public_location(observation: Observation) -> PublicLocation:
-    """The public representation of ``observation``'s location (module docstring rule)."""
-    visibility = LocationVisibility(observation.location_visibility)
-    if visibility is LocationVisibility.HIDDEN or observation.public_location is None:
-        return PublicLocation(LocationVisibility.HIDDEN, None, None, None, None, None)
-    point = to_shape(observation.public_location)
-    altitude = observation.public_altitude_m if visibility is LocationVisibility.EXACT else None
+_HIDDEN_LOCATION: Final = PublicLocation(LocationVisibility.HIDDEN, None, None, None, None, None)
+
+
+def _public_location_of(
+    visibility: LocationVisibility,
+    *,
+    latitude: float | None,
+    longitude: float | None,
+    public_altitude_m: float | None,
+    grid_id: int,
+    grid_resolution: int,
+) -> PublicLocation:
+    """The module docstring rule over the public columns of a row."""
+    visibility = LocationVisibility(visibility)
+    if visibility is LocationVisibility.HIDDEN or latitude is None or longitude is None:
+        return _HIDDEN_LOCATION
+    altitude = public_altitude_m if visibility is LocationVisibility.EXACT else None
     return PublicLocation(
         visibility=visibility,
-        latitude=float(point.y),
-        longitude=float(point.x),
+        latitude=float(latitude),
+        longitude=float(longitude),
         public_altitude_m=altitude,
-        cell=cell_to_str(observation.generalized_grid_id),
-        cell_resolution=observation.grid_resolution,
+        cell=cell_to_str(grid_id),
+        cell_resolution=grid_resolution,
+    )
+
+
+def public_location(observation: Observation) -> PublicLocation:
+    """The public representation of ``observation``'s location (module docstring rule)."""
+    point = (
+        to_shape(observation.public_location) if observation.public_location is not None else None
+    )
+    return _public_location_of(
+        observation.location_visibility,
+        latitude=float(point.y) if point is not None else None,
+        longitude=float(point.x) if point is not None else None,
+        public_altitude_m=observation.public_altitude_m,
+        grid_id=observation.generalized_grid_id,
+        grid_resolution=observation.grid_resolution,
     )
 
 
@@ -447,3 +499,545 @@ def soft_delete(session: AsyncSession, observation: Observation, *, now: datetim
         "observation_deleted", observation_id=str(observation.id), was_verified=was_verified
     )
     return True
+
+
+# --- Projection API (Phase 3) ---------------------------------------------------
+
+# The public position types live in app.core.geo (shared with app.core.public_read);
+# re-exported here for the callers of the projection API.
+PublicPoint = core_geo.PublicPoint
+BBox = core_geo.BBox
+
+DEFAULT_BETWEEN_LIMIT: Final = 1000
+# ``recent_public_near`` prefilter: kilometres per degree of longitude at the equator
+# and the clamp of the expanded box (see the function).
+_KM_PER_DEGREE: Final = 111.32
+_MIN_EXPAND_DEGREES: Final = 0.0001
+_MAX_EXPAND_DEGREES: Final = 10.0
+
+
+@dataclass(frozen=True, slots=True)
+class ProjectionFacts:
+    """What a projection consumer needs to know about one observation.
+
+    ``visibility`` is the content visibility, ``location_visibility`` the
+    effective location visibility. ``public_point`` is the exact public
+    point or the generalised cell centre; ``cell``/``cell_resolution`` the
+    stored generalised H3 cell (int64). All three are ``None`` for a hidden
+    location (fail closed: a hidden location feeds no aggregate).
+    ``category_code`` is the verified species' category (``None`` without a
+    species).
+    """
+
+    observation_id: uuid.UUID
+    user_id: uuid.UUID
+    status: ObservationStatus
+    is_deleted: bool
+    visibility: ContentVisibility
+    location_visibility: LocationVisibility
+    species_id: uuid.UUID | None
+    category_code: str | None
+    is_location_sensitive: bool
+    observed_at: datetime
+    verified_at: datetime | None
+    verification_method: VerificationMethod | None
+    confidence_score: float | None
+    media_id: uuid.UUID
+    public_point: core_geo.PublicPoint | None
+    cell: int | None
+    cell_resolution: int | None
+
+
+@dataclass(frozen=True, slots=True)
+class MapPointRow:
+    """A verified, public, non-sensitive observation shown as a map point
+    (public representation of the location; ``category_code`` of the species)."""
+
+    observation_id: uuid.UUID
+    species_id: uuid.UUID
+    category_code: str
+    latitude: float
+    longitude: float
+    observed_at: datetime
+    media_id: uuid.UUID
+
+
+@dataclass(frozen=True, slots=True)
+class ObservationCard:
+    """An observation as feeds and lists render it (any status: callers filter)."""
+
+    observation_id: uuid.UUID
+    user_id: uuid.UUID
+    species_id: uuid.UUID | None
+    category_code: str | None
+    observed_at: datetime
+    verified_at: datetime | None
+    visibility: ContentVisibility
+    location: PublicLocation
+    media_id: uuid.UUID
+    is_deleted: bool
+    status: ObservationStatus
+
+
+def _public_latitude() -> sa.ColumnElement[float]:
+    return sa.func.ST_Y(Observation.public_location).label("public_latitude")
+
+
+def _public_longitude() -> sa.ColumnElement[float]:
+    return sa.func.ST_X(Observation.public_location).label("public_longitude")
+
+
+def _fact_columns() -> tuple[Any, ...]:
+    """Public columns only: never ``raw_location`` or ``altitude_m``."""
+    return (
+        Observation.id,
+        Observation.user_id,
+        Observation.status,
+        Observation.deleted_at,
+        Observation.visibility,
+        Observation.location_visibility,
+        Observation.species_id,
+        Observation.is_location_sensitive,
+        Observation.observed_at,
+        Observation.verified_at,
+        Observation.verification_method,
+        Observation.confidence_score,
+        Observation.media_id,
+        Observation.generalized_grid_id,
+        Observation.grid_resolution,
+        _public_latitude(),
+        _public_longitude(),
+    )
+
+
+async def _categories_of(session: AsyncSession, rows: Iterable[Any]) -> dict[uuid.UUID, str]:
+    species_ids = {row.species_id for row in rows if row.species_id is not None}
+    return await species_service.category_codes(session, species_ids)
+
+
+def _projection_facts(row: Any, categories: dict[uuid.UUID, str]) -> ProjectionFacts:
+    location_visibility = LocationVisibility(row.location_visibility)
+    hidden = location_visibility is LocationVisibility.HIDDEN or row.public_latitude is None
+    return ProjectionFacts(
+        observation_id=row.id,
+        user_id=row.user_id,
+        status=ObservationStatus(row.status),
+        is_deleted=row.deleted_at is not None,
+        visibility=ContentVisibility(row.visibility),
+        location_visibility=location_visibility,
+        species_id=row.species_id,
+        category_code=categories.get(row.species_id) if row.species_id is not None else None,
+        is_location_sensitive=row.is_location_sensitive,
+        observed_at=row.observed_at,
+        verified_at=row.verified_at,
+        verification_method=(
+            VerificationMethod(row.verification_method)
+            if row.verification_method is not None
+            else None
+        ),
+        confidence_score=row.confidence_score,
+        media_id=row.media_id,
+        public_point=(
+            None
+            if hidden
+            else core_geo.PublicPoint(float(row.public_latitude), float(row.public_longitude))
+        ),
+        cell=None if hidden else row.generalized_grid_id,
+        cell_resolution=None if hidden else row.grid_resolution,
+    )
+
+
+async def lock_projection_facts(
+    session: AsyncSession, observation_id: uuid.UUID
+) -> ProjectionFacts | None:
+    """The observation's :class:`ProjectionFacts`, its row locked ``FOR SHARE``
+    until the caller's transaction ends; ``None`` if it does not exist.
+
+    Deletion locks the row ``FOR UPDATE``: the two serialise (module docstring).
+    """
+    row = (
+        await session.execute(
+            sa.select(*_fact_columns())
+            .where(Observation.id == observation_id)
+            .with_for_update(read=True)
+        )
+    ).first()
+    if row is None:
+        return None
+    return _projection_facts(row, await _categories_of(session, [row]))
+
+
+async def get_projection_facts(
+    session: AsyncSession, ids: Iterable[uuid.UUID]
+) -> dict[uuid.UUID, ProjectionFacts]:
+    """:class:`ProjectionFacts` of the existing observations among ``ids`` (no lock)."""
+    wanted = set(ids)
+    if not wanted:
+        return {}
+    rows = (
+        await session.execute(sa.select(*_fact_columns()).where(uuid_in(Observation.id, wanted)))
+    ).all()
+    categories = await _categories_of(session, rows)
+    return {row.id: _projection_facts(row, categories) for row in rows}
+
+
+def _verified_live() -> list[sa.ColumnElement[bool]]:
+    return [Observation.status == ObservationStatus.VERIFIED, Observation.deleted_at.is_(None)]
+
+
+async def verified_species_of_user(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    *,
+    visibility: ContentVisibility | None = None,
+) -> list[tuple[uuid.UUID, int]]:
+    """``(species_id, count)`` of the user's verified, non-deleted observations,
+    by species id (``ix_observations_user_verified``); with ``visibility``, only
+    the observations of that content visibility."""
+    conditions = [Observation.user_id == user_id, *_verified_live()]
+    if visibility is not None:
+        conditions.append(Observation.visibility == visibility)
+    rows = await session.execute(
+        sa.select(Observation.species_id, sa.func.count())
+        .where(*conditions)
+        .group_by(Observation.species_id)
+        .order_by(Observation.species_id)
+    )
+    return [(species_id, int(count)) for species_id, count in rows if species_id is not None]
+
+
+async def verified_observations_between(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    start: datetime,
+    end: datetime,
+    *,
+    limit: int = DEFAULT_BETWEEN_LIMIT,
+) -> list[ProjectionFacts]:
+    """The user's verified, non-deleted observations with ``observed_at`` in
+    ``[start, end)``, oldest first (``observed_at``, id), at most ``limit``."""
+    if limit < 1:
+        return []
+    rows = (
+        await session.execute(
+            sa.select(*_fact_columns())
+            .where(
+                Observation.user_id == user_id,
+                *_verified_live(),
+                Observation.observed_at >= start,
+                Observation.observed_at < end,
+            )
+            .order_by(Observation.observed_at, Observation.id)
+            .limit(limit)
+        )
+    ).all()
+    categories = await _categories_of(session, rows)
+    return [_projection_facts(row, categories) for row in rows]
+
+
+async def observation_in_region(
+    session: AsyncSession, observation_id: uuid.UUID, region_wkb: bytes
+) -> bool:
+    """Whether the region (WKB or EWKB polygon/multipolygon, read as SRID 4326)
+    covers the observation's PUBLIC location.
+
+    False for a hidden location or an unknown observation. ``raw_location``
+    is never read: a contest region can only learn what the public map
+    already shows.
+    """
+    region = sa.func.ST_SetSRID(
+        sa.func.ST_GeomFromEWKB(sa.bindparam(None, bytes(region_wkb), type_=sa.LargeBinary())),
+        SRID_WGS84,
+    )
+    covered = await session.scalar(
+        sa.select(sa.func.ST_Covers(region, Observation.public_location)).where(
+            Observation.id == observation_id,
+            Observation.location_visibility != LocationVisibility.HIDDEN,
+            Observation.public_location.is_not(None),
+        )
+    )
+    return bool(covered)
+
+
+def _public_map_filter() -> list[sa.ColumnElement[bool]]:
+    """Verified, not deleted, content public, species NOT location-sensitive, location shown."""
+    return [
+        *_verified_live(),
+        Observation.visibility == ContentVisibility.PUBLIC,
+        Observation.is_location_sensitive.is_(False),
+        Observation.location_visibility != LocationVisibility.HIDDEN,
+        Observation.public_location.is_not(None),
+        Observation.species_id.is_not(None),
+    ]
+
+
+def _map_point_columns() -> tuple[Any, ...]:
+    return (
+        Observation.id,
+        Observation.species_id,
+        Observation.observed_at,
+        Observation.media_id,
+        _public_latitude(),
+        _public_longitude(),
+    )
+
+
+async def _map_points(
+    session: AsyncSession, query: sa.Select[Any], category_code: str | None
+) -> list[MapPointRow]:
+    rows = (await session.execute(query)).all()
+    categories = (
+        {row.species_id: category_code for row in rows}
+        if category_code is not None
+        else await _categories_of(session, rows)
+    )
+    return [
+        MapPointRow(
+            observation_id=row.id,
+            species_id=row.species_id,
+            category_code=categories[row.species_id],
+            latitude=float(row.public_latitude),
+            longitude=float(row.public_longitude),
+            observed_at=row.observed_at,
+            media_id=row.media_id,
+        )
+        for row in rows
+        if row.species_id in categories
+    ]
+
+
+def _any_species(ids: list[uuid.UUID]) -> sa.ColumnElement[bool]:
+    array = sa.bindparam(None, ids, type_=ARRAY(PG_UUID(as_uuid=True)))
+    return Observation.species_id == sa.any_(array)
+
+
+async def public_points_in_bbox(
+    session: AsyncSession,
+    *,
+    bbox: core_geo.BBox,
+    category_code: str | None,
+    species_id: uuid.UUID | None,
+    limit: int,
+) -> list[MapPointRow]:
+    """Map points inside ``bbox``: verified, not deleted, content public, NOT
+    location-sensitive, location not hidden; newest verification first, at
+    most ``limit``.
+
+    The viewport test is ``public_location && envelope`` (the GiST index on
+    ``public_location``). ``category_code`` filters by the verified species'
+    category (``species_id = ANY(...)`` over the category's species).
+    """
+    if limit < 1:
+        return []
+    query = sa.select(*_map_point_columns()).where(
+        *_public_map_filter(),
+        Observation.public_location.op("&&")(
+            sa.func.ST_MakeEnvelope(
+                bbox.min_lon, bbox.min_lat, bbox.max_lon, bbox.max_lat, SRID_WGS84
+            )
+        ),
+    )
+    if species_id is not None:
+        query = query.where(Observation.species_id == species_id)
+    if category_code is not None:
+        category_species = await species_service.species_ids_in_category(session, category_code)
+        if not category_species:
+            return []
+        query = query.where(_any_species(category_species))
+    query = query.order_by(Observation.verified_at.desc(), Observation.id.desc()).limit(limit)
+    return await _map_points(session, query, category_code)
+
+
+def expand_degrees(latitude: float, radius_km: float) -> float:
+    """Half-width in degrees of a box around a point at ``latitude`` that
+    contains every point within ``radius_km`` (the longitude scale, which is
+    never smaller than the latitude one), clamped to
+    [:data:`_MIN_EXPAND_DEGREES`, :data:`_MAX_EXPAND_DEGREES`]."""
+    cosine = math.cos(math.radians(latitude))
+    degrees = _MAX_EXPAND_DEGREES if cosine <= 0 else radius_km / (_KM_PER_DEGREE * cosine)
+    return min(_MAX_EXPAND_DEGREES, max(_MIN_EXPAND_DEGREES, degrees))
+
+
+def recent_public_near_query(
+    *, latitude: float, longitude: float, radius_km: float, since: datetime, limit: int
+) -> sa.Select[Any]:
+    """The query of :func:`recent_public_near` (exposed for plan tests).
+
+    ``public_location && ST_Expand(point, degrees)`` lets the planner use the
+    geometry GiST index; the exact geodesic ``ST_DWithin`` on ``geography``
+    then keeps the points within ``radius_km``.
+    """
+    validate_coordinates(latitude, longitude)
+    if not (math.isfinite(radius_km) and radius_km > 0):
+        msg = "radius_km must be a finite positive number"
+        raise ValueError(msg)
+    point = sa.func.ST_SetSRID(
+        sa.func.ST_MakePoint(
+            sa.bindparam(None, float(longitude), type_=sa.Double()),
+            sa.bindparam(None, float(latitude), type_=sa.Double()),
+        ),
+        SRID_WGS84,
+    )
+    degrees: sa.BindParameter[float] = sa.bindparam(
+        None, expand_degrees(latitude, radius_km), type_=sa.Double()
+    )
+    radius_m: sa.BindParameter[float] = sa.bindparam(
+        None, float(radius_km) * 1000.0, type_=sa.Double()
+    )
+    return (
+        sa.select(*_map_point_columns())
+        .where(
+            *_public_map_filter(),
+            Observation.public_location.op("&&")(sa.func.ST_Expand(point, degrees)),
+            sa.func.ST_DWithin(
+                sa.cast(Observation.public_location, Geography(srid=SRID_WGS84)),
+                sa.cast(point, Geography(srid=SRID_WGS84)),
+                radius_m,
+            ),
+            Observation.verified_at >= since,
+        )
+        .order_by(Observation.verified_at.desc(), Observation.id.desc())
+        .limit(limit)
+    )
+
+
+async def recent_public_near(
+    session: AsyncSession,
+    *,
+    latitude: float,
+    longitude: float,
+    radius_km: float,
+    since: datetime,
+    limit: int,
+) -> list[MapPointRow]:
+    """Recently verified map points (same filter as :func:`public_points_in_bbox`)
+    within ``radius_km`` of a public point (the centre of a client's ``near``
+    cell), verified at or after ``since``, newest first, at most ``limit``.
+
+    Raises :class:`~app.modules.observations.geo.InvalidCoordinatesError`
+    for an invalid point and :class:`ValueError` for a non-positive radius.
+    """
+    if limit < 1:
+        return []
+    query = recent_public_near_query(
+        latitude=latitude, longitude=longitude, radius_km=radius_km, since=since, limit=limit
+    )
+    return await _map_points(session, query, None)
+
+
+# Built once: every feed page and recent-nearby read runs it (public columns only).
+_OBSERVATION_CARDS: Final = sa.select(
+    Observation.id,
+    Observation.user_id,
+    Observation.species_id,
+    Observation.observed_at,
+    Observation.verified_at,
+    Observation.visibility,
+    Observation.location_visibility,
+    Observation.public_altitude_m,
+    Observation.generalized_grid_id,
+    Observation.grid_resolution,
+    Observation.media_id,
+    Observation.deleted_at,
+    Observation.status,
+    _public_latitude(),
+    _public_longitude(),
+).where(Observation.id == sa.any_(uuid_array_param("observation_ids")))
+
+
+def _observation_card(row: Any, categories: Mapping[uuid.UUID, str]) -> ObservationCard:
+    return ObservationCard(
+        observation_id=row.id,
+        user_id=row.user_id,
+        species_id=row.species_id,
+        category_code=categories.get(row.species_id) if row.species_id is not None else None,
+        observed_at=row.observed_at,
+        verified_at=row.verified_at,
+        visibility=ContentVisibility(row.visibility),
+        location=_public_location_of(
+            row.location_visibility,
+            latitude=row.public_latitude,
+            longitude=row.public_longitude,
+            public_altitude_m=row.public_altitude_m,
+            grid_id=row.generalized_grid_id,
+            grid_resolution=row.grid_resolution,
+        ),
+        media_id=row.media_id,
+        is_deleted=row.deleted_at is not None,
+        status=ObservationStatus(row.status),
+    )
+
+
+async def observation_cards(
+    session: AsyncSession, ids: Iterable[uuid.UUID]
+) -> dict[uuid.UUID, ObservationCard]:
+    """:class:`ObservationCard` of the existing observations among ``ids``
+    (deleted and unverified ones included: callers filter on ``is_deleted``,
+    ``status`` and ``visibility``)."""
+    wanted = list(set(ids))
+    if not wanted:
+        return {}
+    rows = (await session.execute(_OBSERVATION_CARDS, {"observation_ids": wanted})).all()
+    categories = await _categories_of(session, rows)
+    return {row.id: _observation_card(row, categories) for row in rows}
+
+
+SpeciesBriefsLoader = Callable[
+    [AsyncSession, Iterable[uuid.UUID]], Awaitable[Mapping[uuid.UUID, species_service.SpeciesBrief]]
+]
+
+
+async def observation_cards_with_species(
+    session: AsyncSession,
+    ids: Iterable[uuid.UUID],
+    *,
+    species_briefs: SpeciesBriefsLoader = species_service.get_species_briefs,
+) -> tuple[dict[uuid.UUID, ObservationCard], Mapping[uuid.UUID, species_service.SpeciesBrief]]:
+    """:func:`observation_cards` and the species briefs of their species: the
+    cards' categories come from the briefs, so a caller that renders the species
+    too (feed pages) needs no third query. ``species_briefs`` loads the briefs
+    (``species.service.get_species_briefs`` unless the caller keeps its own copies
+    for display)."""
+    wanted = list(set(ids))
+    if not wanted:
+        return {}, {}
+    rows = (await session.execute(_OBSERVATION_CARDS, {"observation_ids": wanted})).all()
+    species = await species_briefs(
+        session, {row.species_id for row in rows if row.species_id is not None}
+    )
+    categories = {species_id: brief.category_code for species_id, brief in species.items()}
+    return {row.id: _observation_card(row, categories) for row in rows}, species
+
+
+def _public_content() -> list[sa.ColumnElement[bool]]:
+    return [*_verified_live(), Observation.visibility == ContentVisibility.PUBLIC]
+
+
+_PUBLIC_OBSERVATION_IDS: Final = sa.select(Observation.id).where(
+    Observation.id == sa.any_(uuid_array_param("observation_ids")), *_public_content()
+)
+
+
+async def public_observation_ids(session: AsyncSession, ids: Iterable[uuid.UUID]) -> set[uuid.UUID]:
+    """The ids among ``ids`` of verified, non-deleted, content-public observations."""
+    wanted = list(set(ids))
+    if not wanted:
+        return set()
+    rows = await session.scalars(_PUBLIC_OBSERVATION_IDS, {"observation_ids": wanted})
+    return set(rows)
+
+
+async def public_observation_media_ids(
+    session: AsyncSession, media_ids: Iterable[uuid.UUID]
+) -> set[uuid.UUID]:
+    """The media ids among ``media_ids`` that are the photo of a verified,
+    non-deleted, content-public observation (covers and galleries)."""
+    wanted = set(media_ids)
+    if not wanted:
+        return set()
+    rows = await session.scalars(
+        sa.select(Observation.media_id).where(
+            uuid_in(Observation.media_id, wanted), *_public_content()
+        )
+    )
+    return set(rows)
