@@ -15,12 +15,15 @@ from app.events.consumer import PermanentEventError, parse_envelope
 from app.events.enums import OutboxStatus
 from app.events.events import (
     EVENT_TYPES,
+    BadgeAwarded,
+    ContestFinalized,
     DomainEvent,
     EventEnvelope,
     ObservationDeleted,
     ObservationRejected,
     ObservationReviewRequested,
     ObservationSubmitted,
+    ObservationVerificationRevoked,
     ObservationVerified,
     build_event_registry,
 )
@@ -70,16 +73,20 @@ def _row(event: DomainEvent, **overrides: Any) -> OutboxEvent:
 # --- Catalog ----------------------------------------------------------------
 
 
-def test_catalog_lists_the_phase2_events() -> None:
+def test_catalog_lists_the_phase2_and_phase3_events() -> None:
     assert dict(EVENT_TYPES) == {
         "observation.submitted": ObservationSubmitted,
         "observation.verified": ObservationVerified,
         "observation.rejected": ObservationRejected,
         "observation.review_requested": ObservationReviewRequested,
         "observation.deleted": ObservationDeleted,
+        "observation.verification_revoked": ObservationVerificationRevoked,
+        "contest.finalized": ContestFinalized,
+        "badge.awarded": BadgeAwarded,
     }
-    for event_class in EVENT_TYPES.values():
-        assert event_class.aggregate_type == "observation"
+    aggregates = {"contest.finalized": "contest", "badge.awarded": "user"}
+    for event_type, event_class in EVENT_TYPES.items():
+        assert event_class.aggregate_type == aggregates.get(event_type, "observation")
         assert event_class.event_version == 1
 
 
@@ -204,7 +211,8 @@ def test_observation_submitted_goes_to_verification() -> None:
 
     assert subscription == Subscription("verification", "circuif.verification.verify_observation")
     assert subscription.queue == "verification"
-    assert subscriptions_for("observation.deleted") == ()
+    # An event type nobody subscribes to has no subscriptions.
+    assert subscriptions_for("observation.exploded") == ()
     validate_subscriptions(SUBSCRIPTIONS)
 
 

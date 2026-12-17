@@ -2,13 +2,15 @@
 
 ``alembic/env.py`` runs every command through ``asyncio.run``, which cannot be
 nested in the running test event loop, so commands are executed in a worker
-thread.
+thread. :func:`migrated_and_declared_catalogs` compares the migrated schema
+with the one ``metadata.create_all`` builds.
 """
 
 from __future__ import annotations
 
 import argparse
 import asyncio
+import uuid
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -19,6 +21,7 @@ from alembic.config import Config
 from alembic.runtime.environment import EnvironmentContext
 from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from app.model_registry import metadata
 
@@ -83,3 +86,75 @@ def _migration_session_settings(names: tuple[str, ...], x_arguments: tuple[str, 
 async def migration_session_settings(*names: str, x_arguments: tuple[str, ...] = ()) -> list[str]:
     """Values of PostgreSQL settings (``SHOW name``) on a migration connection."""
     return await asyncio.to_thread(_migration_session_settings, names, x_arguments)
+
+
+Catalog = dict[str, set[tuple[Any, ...]]]
+
+# Columns are compared by their position among the table's live columns, not
+# by attnum: a dropped column keeps its attnum slot, so a downgrade that drops
+# a column and the upgrade that re-adds it leave the same column order with
+# different attnums.
+_CATALOG_QUERIES = {
+    "columns": """
+        SELECT tbl.relname,
+               row_number() OVER (PARTITION BY att.attrelid ORDER BY att.attnum),
+               att.attname,
+               format_type(att.atttypid, att.atttypmod), att.attnotnull,
+               att.attgenerated, pg_get_expr(def.adbin, def.adrelid)
+        FROM pg_attribute AS att
+        JOIN pg_class AS tbl ON tbl.oid = att.attrelid
+        JOIN pg_namespace AS nsp ON nsp.oid = tbl.relnamespace
+        LEFT JOIN pg_attrdef AS def ON def.adrelid = att.attrelid AND def.adnum = att.attnum
+        WHERE nsp.nspname = :schema AND tbl.relname = ANY (:tables)
+          AND att.attnum > 0 AND NOT att.attisdropped
+    """,
+    "constraints": """
+        SELECT tbl.relname, con.conname, pg_get_constraintdef(con.oid)
+        FROM pg_constraint AS con
+        JOIN pg_class AS tbl ON tbl.oid = con.conrelid
+        JOIN pg_namespace AS nsp ON nsp.oid = tbl.relnamespace
+        WHERE nsp.nspname = :schema AND tbl.relname = ANY (:tables)
+    """,
+    "indexes": """
+        SELECT tablename, indexname, indexdef
+        FROM pg_indexes
+        WHERE schemaname = :schema AND tablename = ANY (:tables)
+    """,
+}
+
+
+async def schema_catalog(connection: AsyncConnection, schema: str) -> Catalog:
+    """Columns, constraints and indexes of the application tables in ``schema``,
+    with schema qualifiers stripped so that two schemas can be compared."""
+    params = {"schema": schema, "tables": sorted(table.name for table in metadata.sorted_tables)}
+    snapshot: Catalog = {}
+    for kind, query in _CATALOG_QUERIES.items():
+        rows = await connection.execute(sa.text(query), params)
+        snapshot[kind] = {
+            tuple(
+                value.replace(f"{schema}.", "").replace("public.", "")
+                if isinstance(value, str)
+                else value
+                for value in row
+            )
+            for row in rows
+        }
+    return snapshot
+
+
+async def migrated_and_declared_catalogs(engine: AsyncEngine) -> tuple[Catalog, Catalog]:
+    """``(migrated, declared)``: the catalog of the migrated ``public`` schema and of
+    the tables ``metadata.create_all`` builds in a scratch schema (rolled back)."""
+    schema = f"ddl_{uuid.uuid4().hex[:12]}"
+    async with engine.connect() as connection:
+        transaction = await connection.begin()
+        try:
+            await connection.execute(sa.text(f'CREATE SCHEMA "{schema}"'))
+            await connection.execute(sa.text(f'SET LOCAL search_path TO "{schema}", public'))
+            await connection.run_sync(metadata.create_all, checkfirst=False)
+            migrated = await schema_catalog(connection, "public")
+            declared = await schema_catalog(connection, schema)
+        finally:
+            # DDL is transactional: the scratch schema disappears with the rollback.
+            await transaction.rollback()
+    return migrated, declared

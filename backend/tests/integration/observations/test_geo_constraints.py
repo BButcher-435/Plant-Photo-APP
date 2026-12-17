@@ -55,7 +55,7 @@ _EDGE_POINTS = [
 _GRIDS = [
     GeoSettings(),
     GeoSettings(
-        sensitive_h3_resolution=4, generalized_h3_resolution=9, heatmap_h3_resolutions=(3, 4)
+        sensitive_h3_resolution=5, generalized_h3_resolution=9, heatmap_h3_resolutions=(4, 5)
     ),
 ]
 

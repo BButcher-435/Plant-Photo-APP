@@ -12,7 +12,9 @@ API and service tests commit for real and clean up afterwards:
 ``taxon_categories`` after the test, once the ``session`` is closed and the
 app lifespan has exited (``client``, ``session``, ``app`` and
 ``worker_resources`` request it, so it is set up before and torn down after
-them). ``app``, ``client``, ``session`` and ``worker_resources`` are
+them). The default badge catalogue (``DEFAULT_BADGES``, seeded by revision
+0004) is re-inserted in the same transaction, so every test finds it.
+``app``, ``client``, ``session`` and ``worker_resources`` are
 function-scoped: no pooled engine outlives a test (the migration round-trip
 test recreates every table mid-session).
 
@@ -59,6 +61,7 @@ from fastapi import FastAPI
 from moto.server import ThreadedMotoServer
 from pydantic import SecretStr
 from redis.asyncio import Redis
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -68,6 +71,8 @@ from app.core.redis import redis_manager
 from app.core.storage import Bucket, ObjectStorage, object_storage
 from app.main import create_app
 from app.model_registry import metadata
+from app.modules.badges.catalogue import DEFAULT_BADGES
+from app.modules.badges.models import Badge
 from tests.integration.db.helpers import run_alembic
 
 _REAL_S3_ENDPOINT = os.environ.get("CIRCUIF_TEST_S3_ENDPOINT_URL")
@@ -92,14 +97,25 @@ async def migrated_database(settings: Settings) -> None:
     await run_alembic(command.upgrade, "head")
 
 
+def default_badges_insert() -> sa.Insert:
+    """``INSERT`` of the default badge catalogue, skipping codes that exist."""
+    return (
+        pg_insert(Badge)
+        .values([badge.as_row() for badge in DEFAULT_BADGES])
+        .on_conflict_do_nothing(index_elements=[Badge.code])
+    )
+
+
 async def truncate_application_tables(settings: Settings) -> None:
-    """Empty every application table except ``taxon_categories``."""
+    """Empty every application table except ``taxon_categories``, then re-insert
+    the default badge catalogue (reference data like the categories)."""
     engine = create_engine(settings.database, application_name="circuif-tests", null_pool=True)
     tables = ", ".join(f'"{name}"' for name in TRUNCATED_TABLES)
     try:
         async with engine.begin() as connection:
             await connection.execute(sa.text("SET LOCAL lock_timeout = '5s'"))
             await connection.execute(sa.text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
+            await connection.execute(default_badges_insert())
     finally:
         await engine.dispose()
 
