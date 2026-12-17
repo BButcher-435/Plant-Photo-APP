@@ -6,9 +6,9 @@ gizliliği, güvenlik ve performans yaklaşımı ile mimari kararlar. Veri model
 ayrıntıları [er-diagram.md](er-diagram.md), HTTP uç noktaları, Celery görevleri
 ve alan olayları kataloğu [api.md](api.md) dokümanındadır.
 
-Durum işaretleri: **Faz 1** ve **Faz 2** etiketli öğeler kodda mevcuttur ve
-testlerle doğrulanmıştır; **Faz 3–5** etiketli öğeler bu altyapı üzerine
-sonraki fazlarda inşa edilecektir (bkz. [Faz yol haritası](#11-faz-yol-haritası)).
+Durum işaretleri: **Faz 1**, **Faz 2** ve **Faz 3** etiketli öğeler kodda
+mevcuttur ve testlerle doğrulanmıştır; **Faz 4–5** etiketli öğeler bu altyapı
+üzerine sonraki fazlarda inşa edilecektir (bkz. [Faz yol haritası](#11-faz-yol-haritası)).
 Faz etiketi olmayan akış ve kural anlatımları kodda uygulanmış davranışı
 anlatır; henüz yazılmamış bir parça her zaman fazıyla işaretlenir.
 
@@ -18,7 +18,7 @@ anlatır; henüz yazılmamış bir parça her zaman fazıyla işaretlenir.
 2. [Mimari stil ve gerekçe](#2-mimari-stil-ve-gerekçe)
 3. [Modül haritası ve bağımlılık kuralları](#3-modül-haritası-ve-bağımlılık-kuralları)
 4. [Çalışma zamanı ve konteyner görünümü](#4-çalışma-zamanı-ve-konteyner-görünümü)
-5. [Gözlem oluşturma ve doğrulama akışı](#5-gözlem-oluşturma-ve-doğrulama-akışı)
+5. [Gözlem akışı ve projeksiyonlar](#5-gözlem-akışı-ve-projeksiyonlar)
 6. [Olay teslim semantiği](#6-olay-teslim-semantiği)
 7. [Konum gizliliği tasarımı](#7-konum-gizliliği-tasarımı)
 8. [Güvenlik](#8-güvenlik)
@@ -45,7 +45,7 @@ Roller: **kullanıcı** (doğa yürüyüşçüleri, amatör fotoğrafçılar, ö
 | FG-1 | Kayıt, giriş ve profil yönetimi | Yüksek | `auth` |
 | FG-2 | Fotoğraf, GPS koordinatı ve zaman bilgisiyle gözlem oluşturma | Yüksek | `media`, `observations` |
 | FG-3 | Hibrit doğrulama: görsel tanıma, dış referans karşılaştırması, bölge uyumu, tekrar tespiti; gerektiğinde uzman/topluluk onayı | Yüksek | `observations`, `media`, `species` |
-| FG-4 | Doğrulanan gözlemin kişisel keşif ajandasına eklenmesi ve takipçi akışında gösterilmesi | Yüksek | `agenda`, `social` |
+| FG-4 | Doğrulanan gözlemin kişisel keşif ajandasına eklenmesi ve takipçi akışında gösterilmesi | Yüksek | `agenda`, `feed`, `social` |
 | FG-5 | Genel gözlemlerin haritada nokta, koruma altındaki endemik türlerin kilometre bazlı ısı haritası olarak gösterilmesi | Yüksek | `map`, `observations` |
 | FG-6 | Takip, fotoğraf/yazı paylaşımı, beğeni, yorum ve kaydetme | Orta | `social` |
 | FG-7 | Duyuru, yarışma ve geçmiş etkinlikler | Orta | `contests` |
@@ -53,7 +53,8 @@ Roller: **kullanıcı** (doğa yürüyüşçüleri, amatör fotoğrafçılar, ö
 | FG-9 | Kullanıcılar arası mesajlaşma | Orta | `messages` |
 | FG-10 | Gizlilik ve konum hassasiyeti ayarları, hesap yönetimi, yardım ve kaydedilenler | Düşük | `settings`, `auth`, `social` |
 
-`notifications` modülü FG-4, FG-6, FG-8 ve FG-9'un bildirimlerini üretir.
+`notifications` modülü FG-3, FG-4, FG-6, FG-7, FG-8 ve FG-9'un bildirimlerini
+üretir.
 
 ### 1.2 Kapsam dışı
 
@@ -88,8 +89,10 @@ Proje önerisinde iki aday mimari karşılaştırılmıştır:
 ### 2.2 Seçilen stil: Modüler monolit + olay güdümlü transactional outbox
 
 Uygulama **tek kod tabanı ve tek imajdır**; aynı imaj farklı süreç tipleri
-olarak çalışır (API, Celery işçisi, Celery beat). İş mantığı 12 modüle
-(bounded context) bölünmüştür; her modül kendi tablolarının sahibidir.
+olarak çalışır (API, Celery işçisi, Celery beat). İş mantığı 13 modüle
+(bounded context) bölünmüştür; her modül kendi tablolarının sahibidir (Faz 3'te
+eklenen `feed` modülünün tablosu yoktur: durumu Redis'tedir ve `social`
+modülünün gönderilerinden yeniden kurulur).
 Modüller senkron okumalar için birbirlerinin servis arayüzlerini süreç içinde
 çağırır, yan etkiler için ise **alan olayları** yayınlar. Olay, durum
 değişikliğiyle **aynı veritabanı işleminde** `outbox_events` tablosuna yazılır
@@ -97,8 +100,12 @@ ve bir relay tarafından RabbitMQ'ya taşınır; tüketiciler idempotenttir.
 Faz 1 modül sınırlarını, tabloları, outbox/idempotency tablolarını ve Celery
 altyapısını kurdu. Faz 2 `auth`, `species`, `media` ve `observations`
 modüllerinin servis arayüzlerini ve uç noktalarını, olay kataloğunu, relay'i
-ve ilk tüketiciyi (doğrulama hattı) ekledi; ajanda, akış, harita, rozet ve
-bildirim tüketicileri Faz 3–4'tedir.
+ve ilk tüketiciyi (doğrulama hattı) ekledi. Faz 3 doğrulanan gözleme tepki
+veren altı tüketiciyi (`agenda`, `notifications`, `map`, `contests`,
+`badges`, `feed`), üç yeni olayı ve `agenda`, `notifications`, `map`, `feed`,
+`badges` ve `contests` modüllerinin uç noktalarını ekledi
+([bölüm 5.8–5.15](#58-kopyaların-sonuçlandırılması),
+[bölüm 6.7](#67-faz-3-tüketicileri-sıra-toleransı-ve-sahiplenme)).
 
 | Ölçüt | Mimari 1 (Katmanlı) | Mimari 2 (Mikroservis) | Seçilen: Modüler monolit + outbox |
 | --- | --- | --- | --- |
@@ -116,7 +123,7 @@ modül başına veri sahipliğini ve ağır işlerin ayrı süreçlerde ölçekl
 alır. Transactional outbox, Mimari 2'deki "veritabanına yaz, sonra kuyruğa
 yayınla" çift yazma sorununu tek bir veritabanı işlemine indirger. Modül
 sınırları baştan çizildiği ve olay sözleşmeleri açık bir katalogla
-(`app/events/events.py`, [api.md](api.md#8-alan-olayları-kataloğu))
+(`app/events/events.py`, [api.md](api.md#15-alan-olayları-kataloğu))
 tanımlandığı için ileride bir modülün (ör. doğrulama) ayrı bir servise
 taşınması mümkün kalır.
 
@@ -127,23 +134,25 @@ Bedeller ve önlemler:
 - Modül sınırları süreç sınırıyla değil kurallarla korunur
   ([bölüm 3.3](#33-bağımlılık-kuralları)); kod incelemesinde denetlenmeleri
   gerekir.
-- Ajanda, akış, harita ve rozet güncellemeleri doğrulamadan kısa süre sonra
-  (nihai tutarlılıkla) gerçekleşir.
+- Ajanda, akış, harita, yarışma, rozet ve bildirim güncellemeleri
+  doğrulamadan kısa süre sonra (nihai tutarlılıkla) gerçekleşir; gerçek
+  işçiyle uçtan uca testte bütün projeksiyonlar doğrulamadan 0,25–0,41 sn
+  sonra hazırdır ([bölüm 9.1](#91-gecikme-testleri-ve-ölçülen-değerler)).
 
 ### 2.3 Kalite nitelikleri eşlemesi
 
-| Nitelik | Hedef | Mimari yanıt (Faz 1–2'de mevcut) | Sonraki fazlar |
+| Nitelik | Hedef | Mimari yanıt (Faz 1–3'te mevcut) | Sonraki fazlar |
 | --- | --- | --- | --- |
-| FOG-1 Performans | 500 eşzamanlı kullanıcıda önbellekli akış/harita ≤ 0,5 sn, ısı haritası ≤ 1,5 sn | Redis `JsonCache` (süresi dolan anahtarı yalnızca tek bir çağıranın yeniden hesapladığı "single-flight" kilidi, önbellek izdihamı koruması); bloklayan Redis bağlantı havuzu (havuz doluyken komut hata vermek yerine en fazla 2 sn bekler); `heatmap_cells` ön-toplama tablosu; kısmi ve bileşik indeksler; asyncpg bağlantı havuzu, orjson; modüller arası süreç içi servis çağrıları; imzalı keyset imleçleriyle sayfalama; kategori listesi önbelleği (10 dk) | Akış için Redis ZSET zaman çizelgeleri (Faz 3); yük testi (Faz 5) |
+| FOG-1 Performans | 500 eşzamanlı kullanıcıda önbellekli akış/harita ≤ 0,5 sn, ısı haritası ≤ 1,5 sn | Akış: Redis ZSET zaman çizelgeleri, hibrit push/pull fan-out, sıralama anlık görüntüsü ve 30 sn'lik yeniden kullanımı, toplu puanlama ve sayfa başına 6 SQL deyimi ([bölüm 5.9](#59-akış-feedscorer-ve-hibrit-fan-out)); harita: `heatmap_cells` ön-toplama tablosu, karo başına Redis önbellekleri, hücre sayısı tahmini ve süreç içi çözülmüş karo önbelleği ([bölüm 5.10](#510-harita-ve-ısı-haritası)); salt okuma uç noktalarında autocommit okuma oturumu ve tek tur gidiş-dönüşlü havuz yoklaması; API sürecinde çöp toplayıcı eşikleri; süreç başına eşzamanlı istek sınırı ve havuz zaman aşımında 503; Redis `JsonCache` (tek çağıranın yeniden hesapladığı "single-flight" kilidi), bloklayan Redis havuzu, hiredis yanıt çözücüsü; kısmi ve bileşik indeksler; asyncpg havuzu, orjson, GZip seviye 3; imzalı keyset imleçleri. Ölçüm: 500 kullanıcılı yük testinde her p95 ≤ 35 ms (tam paket çalışmasında ≤ 259 ms), 125 istek/sn ([bölüm 9.1](#91-gecikme-testleri-ve-ölçülen-değerler)) | API, PostgreSQL, Redis ve yük üreticisinin ayrı makinelerde olduğu yük testi (Faz 5) |
 | FOG-2 Performans | Yükleme + görsel tanıma ön değerlendirmesi ≤ 5 sn | Presigned POST ile nesne depolamaya doğrudan yükleme (API dosya baytı taşımaz); API doğrulamayı beklemeden 202 döner ve commit'ten sonra relay'i tetikler; ayrı `verification` kuyruğu; Celery yumuşak/sert süre sınırları (60/90 sn), `prefetch = 1`; HEIC çözücüsü (`pillow-heif`); doğrulama hattı ve takılabilir model adaptörleri. Gerçek işçiyle çalışan uçtan uca testte gözlem 202 yanıtından yaklaşık 0,6–0,7 sn sonra doğrulanır | Eğitilmiş görsel tanıma modelinin adaptörü ve yük altında ölçüm (Faz 5) |
-| FOG-3 Erişilebilirlik | Yükleme ve harita ≥ %99,5 | Durumsuz API (yatay çoğaltılabilir); `/health/live` ve `/health/ready` (kritik bağımlılık düşerse 503, diğerlerinde `degraded`; sonuç süreç başına 3 sn paylaşılır, her kontrol 0,8 sn ile sınırlıdır); API ve işçi ayrı süreçler; servis başına sağlık kontrolleri (API canlılık yoklaması, işçi Celery ping'i) ve yeniden başlatma; relay ve reconcile görevleri hiçbir zaman başarısız olmaz, sonraki tik yeniden dener | Çok replikalı üretim dağıtımı (Faz 5) |
-| FOG-4 Hata toleransı | Model veya dış kaynak yokken gözlem kaydedilir, doğrulama sonra tamamlanır | Outbox tablosu ve relay (geri çekilmeli yeniden deneme, `dead` satırlar ve `outbox-requeue`; broker kesintisi deneme hakkı tüketmez); `acks_late`, kalıcı mesajlar, publisher confirm; DLX (hata veren, sert süre sınırında öldürülen ve işçi süreci ölen görevler dahil); doğrulama görevinin geçici hatalarda geri çekilmeli yeniden denemesi (`observations.verification_attempts`, `last_verification_error`, `verification_logs.outcome = error`), deneme bütçesi tükenince uzman incelemesi; takılan gözlemleri ve yanlış bucket'ta kalan fotoğrafları kurtaran reconcile görevi ([ADR-19](#adr-19-takılan-doğrulamalar-için-reconcile-görevi)) | Dead-letter kuyruğu için sınır ve derinlik izlemesi (Faz 5) |
-| FOG-5 Kurtarılabilirlik | Onaylı gözlemler ve rozet puanları 15 dk içinde, kayıpsız | PostgreSQL tek doğruluk kaynağı; Redis yalnızca yeniden kurulabilir durum; olaylar DB işleminde (kayıp olay yok); kalıcı RabbitMQ kuyrukları; bilimsel veride `RESTRICT` | Yedekleme ve geri yükleme prosedürü, tatbikat (Faz 5) |
-| FOG-6 Güvenlik | TLS; kullanıcı/uzman/moderatör rolleri; endemik türlerin ham GPS'i istemciye gitmez, km bazlı genelleştirme | RBAC eşlemesi (uzman ve moderatör yetkileri ayrık); Argon2id ve NIST parola politikası; kimlik uç noktaları (katı refresh token rotasyonu, yeniden kullanım tespiti, `token_version` ve kimlik durumu önbelleği, hız sınırları); hassas sütunlar (`raw_location`, `altitude_m`, `exif`); şema düzeyinde yanıt koruması (`PublicSchema` ve OpenAPI testi) ve tek serileştirici kuralı; hassas gözlemleri kesin konumdan ve çözünürlük 6'dan ince hücreden men eden CHECK'ler; uzman panelinde yalnızca bölge; dış kaynağa yalnızca kaba hücre; özel orijinal bucket'ı ve doğrulanana kadar özel türevler; hata ve loglarda parametre ve satır maskeleme, sabit hata metinleri; üretimde güvensiz varsayılanları reddeden yapılandırma ve `CIRCUIF_ENVIRONMENT=production` ile gelen üretim imajı | TLS sonlandırma (Faz 5) |
-| FOG-7 Kullanılabilirlik | Uzman bekleyen gözlemi tek ekranda ≤ 3 adımda onaylar | `ix_observations_review_queue` kısmi indeksi; uzmanlık alanına (`expert_specialties`) göre inceleme kapsamı; kuyruk, karar ekranı ve karar uç noktaları (üç çağrı); `verification_logs` ile kural bazında gerekçe (`(attempt, seq)` sırasıyla); iyimser kilit | Panel arayüzü (Faz 5) |
-| FOG-8 Bakım yapılabilirlik | Model veya rozet kuralı değişince diğer modüller değişmez | Rozet kuralları veri (`rule_type` + `rule_params`); doğrulama kuralları sürümlü (`rule_name`, `rule_version`) ve kural kaydında sıralı eklentiler; sınıflandırıcı, dış referans ve içerik denetimi aşamaları içe aktarma yoluyla takılabilen adaptörler ([ADR-15](#adr-15-doğrulama-hattı-eklenti-mimarisi-ve-karar-kuralları)); olay kataloğu ve abonelik tablosu; gömmeler `model_version` anahtarlı ve sürüm başına kısmi HNSW indeksli; ML bağımlılıkları ayrı `ml` ekstrası; modül sınırları ve modüller arası import yasağı | Olay tüketicileri ve rozet kural motoru (Faz 3) |
-| FOG-9 Yeniden kullanılabilirlik | Konum genelleştirme ve kopya görsel tespiti mobil uygulama ve uzman panelinde ortak | Genelleştirme (`app/modules/observations/geo.py`) ve kopya tespiti (`app/modules/media/dedup.py`) tek bileşendir; API, doğrulama işçisi ve uzman inceleme uç noktaları aynı fonksiyonları çağırır ([bölüm 7.4](#74-genelleştirme-kuralı)); parametreler ve hassasiyet sınırı tek yerde (`GeoSettings`, `MAX_SENSITIVE_H3_RESOLUTION`); hassasiyet kuralı veritabanında hesaplanan tek sütun | Harita modülü aynı bileşeni kullanır (Faz 3) |
-| FOG-10 Taşınabilirlik | Android ve iOS; sunucu ve yapay zekâ bileşenleri farklı ortamlara taşınabilir | Docker imajı (python:3.12-slim, root olmayan kullanıcı); çok mimarili (amd64/arm64) temel imajlar; tüm yapılandırma ortam değişkenlerinden (`CIRCUIF_*`); S3 uyumlu depolama soyutlaması (geliştirmede RustFS; üretimde AWS S3, R2 veya başka bir S3 uyumlu depolama); standart PostgreSQL eklentileri; model ve dış kaynak adaptörleri yapılandırmayla değiştirilir | Flutter mobil istemci, Android ve iOS (Faz 5, [ADR-12](#adr-12-mobil-istemci-flutter)) |
+| FOG-3 Erişilebilirlik | Yükleme ve harita ≥ %99,5 | Durumsuz API (yatay çoğaltılabilir); `/health/live` ve `/health/ready` (kritik bağımlılık düşerse 503, diğerlerinde `degraded`; sonuç süreç başına 3 sn paylaşılır, her kontrol 0,8 sn ile sınırlıdır); aşırı yükte istekleri hızla reddeden süreç başına sınır (503 `overloaded`, sağlık yoklamaları muaf); API ve işçi ayrı süreçler; servis başına sağlık kontrolleri ve yeniden başlatma; relay, reconcile, bildirim temizliği ve yarışma yaşam döngüsü görevleri hiçbir zaman başarısız olmaz, sonraki tik yeniden dener | Çok replikalı üretim dağıtımı (Faz 5) |
+| FOG-4 Hata toleransı | Model veya dış kaynak yokken gözlem kaydedilir, doğrulama sonra tamamlanır | Outbox tablosu ve relay (geri çekilmeli yeniden deneme, `dead` satırlar ve `outbox-requeue`; broker kesintisi deneme hakkı tüketmez); `acks_late`, kalıcı mesajlar, publisher confirm; DLX; doğrulama görevinin geçici hatalarda geri çekilmeli yeniden denemesi, deneme bütçesi tükenince uzman incelemesi; takılan gözlemleri ve yanlış bucket'ta kalan fotoğrafları kurtaran reconcile görevi ([ADR-19](#adr-19-takılan-doğrulamalar-için-reconcile-görevi)); Faz 3 tüketicilerinde geçici altyapı hatası aynı zarfla yeniden denenir (`retry_request`), olayların varış sırası sonucu değiştirmez ve kesintide yarım kalan iş idempotent olarak tekrarlanır ([bölüm 6.7](#67-faz-3-tüketicileri-sıra-toleransı-ve-sahiplenme)) | Dead-letter kuyruğu için sınır ve derinlik izlemesi (Faz 5) |
+| FOG-5 Kurtarılabilirlik | Onaylı gözlemler ve rozet puanları 15 dk içinde, kayıpsız | PostgreSQL tek doğruluk kaynağı; Redis yalnızca yeniden kurulabilir durum (akış zaman çizelgeleri PostgreSQL'den yeniden kurulur, önbellekler TTL'lidir); olaylar DB işleminde (kayıp olay yok); kalıcı RabbitMQ kuyrukları; bilimsel veride `RESTRICT`; rozet ödülleri ve yarışma sonuçları PostgreSQL'de; ısı haritası sayıları katkı defterinden `heatmap-rebuild` ile birebir yeniden hesaplanır | Yedekleme ve geri yükleme prosedürü, tatbikat (Faz 5) |
+| FOG-6 Güvenlik | TLS; kullanıcı/uzman/moderatör rolleri; endemik türlerin ham GPS'i istemciye gitmez, km bazlı genelleştirme | RBAC eşlemesi (uzman ve moderatör yetkileri ayrık; moderatör yarışma, duyuru, etkinlik ve rozet yönetir); Argon2id ve NIST parola politikası; katı refresh token rotasyonu; hassas sütunlar (`raw_location`, `altitude_m`, `exif`); şema düzeyinde yanıt koruması (`PublicSchema` ve OpenAPI testi); hassas gözlemleri kesin konumdan ve çözünürlük 6'dan ince hücreden men eden CHECK'ler; harita ve akışta tek gizlilik koruyucusu (`SensitiveLocationGuard`: hassas tür nokta olarak hiç görünmez, ısı haritası çözünürlük 6'dan incesini sunmaz), istemcinin kendi hesapladığı `near` hücresi (koordinat gönderilmez, sunucu saklamaz), Redis'te yalnızca herkese açık konum ve sıralama anlık görüntülerinde yalnızca sıra; yarışma bölgesi en az bir çözünürlük 6 hücresi kadar; rozetler ve yarışmalar yalnızca içerik görünürlüğü `public` gözlemleri sayar; uzman panelinde yalnızca bölge; hata ve loglarda maskeleme; üretimde güvensiz varsayılanları reddeden yapılandırma ([bölüm 7.7](#77-harita-akış-ve-topluluk-yüzeylerinde-gizlilik)) | TLS sonlandırma (Faz 5) |
+| FOG-7 Kullanılabilirlik | Uzman bekleyen gözlemi tek ekranda ≤ 3 adımda onaylar | `ix_observations_review_queue` kısmi indeksi; uzmanlık alanına göre inceleme kapsamı; kuyruk, karar ekranı ve karar uç noktaları (üç çağrı); `verification_logs` ile kural bazında gerekçe; iyimser kilit; onay çakışan sonraki kopyaları aynı kararda sonuçlandırır ve yanıtta listeler (`duplicate_copies`) | Panel arayüzü (Faz 5) |
+| FOG-8 Bakım yapılabilirlik | Model veya rozet kuralı değişince diğer modüller değişmez | Rozetler veri (`rule_type` + `rule_params`) ve kural motoru strateji kaydı; yeni kural türü ve yeni akış sıralama özelliği mevcut kodu değiştirmeden içe aktarma yoluyla eklenir (`CIRCUIF_BADGES__RULE_PLUGINS`, `CIRCUIF_FEED__FEATURE_PLUGINS`; açık/kapalı ilkesi, [ADR-21](#adr-21-feedscorer-eklentili-sıralama-özellikleri) ve [ADR-24](#adr-24-rozet-kural-motoru-veri-olarak-rozetler-ve-strateji-kaydı)); doğrulama kuralları sürümlü ve eklentili; olay kataloğu ve abonelik tablosu; tüketiciler yalnızca olay sözleşmesine ve servis arayüzlerine bağlı; gömmeler `model_version` anahtarlı; ML bağımlılıkları ayrı `ml` ekstrası | — |
+| FOG-9 Yeniden kullanılabilirlik | Konum genelleştirme ve kopya görsel tespiti mobil uygulama ve uzman panelinde ortak | Genelleştirme (`app/modules/observations/geo.py`) ve kopya tespiti (`app/modules/media/dedup.py`) tek bileşendir; harita, akış, ajanda ve yarışma bölge denetimi genelleştirmenin sakladığı hücreyi ve herkese açık noktayı kullanır, ham noktaya hiç dokunmaz; harita gizlilik kuralları tek bileşendedir (`app/modules/map/privacy.py`); parametreler ve hassasiyet sınırı tek yerde (`GeoSettings`, `MAX_SENSITIVE_H3_RESOLUTION`) | — |
+| FOG-10 Taşınabilirlik | Android ve iOS; sunucu ve yapay zekâ bileşenleri farklı ortamlara taşınabilir | Docker imajı (python:3.12-slim, root olmayan kullanıcı); çok mimarili (amd64/arm64) temel imajlar; tüm yapılandırma ortam değişkenlerinden (`CIRCUIF_*`); S3 uyumlu depolama soyutlaması; standart PostgreSQL eklentileri; model ve dış kaynak adaptörleri yapılandırmayla değiştirilir | Flutter mobil istemci, Android ve iOS (Faz 5, [ADR-12](#adr-12-mobil-istemci-flutter)) |
 
 ## 3. Modül haritası ve bağımlılık kuralları
 
@@ -151,13 +160,13 @@ Bedeller ve önlemler:
 
 | Paket | Sorumluluk |
 | --- | --- |
-| `app/core` | Yapılandırma, veritabanı, ORM yapı taşları, uzamsal sabitler (`geo.py`), Redis, nesne depolama, güvenlik primitifleri ve parola engel listesi (`data/`), hata yanıtları, loglama, ortak enum'lar; Faz 2'den itibaren keyset sayfalama (`pagination.py`) ve yanıt şemalarının gizlilik korumalı temel sınıfları (`schemas.py`). Hiçbir modülü import etmez |
+| `app/core` | Yapılandırma, veritabanı, ORM yapı taşları, uzamsal sabitler ve değer türleri (`geo.py`: `PublicPoint`, `BBox`), Redis, nesne depolama, güvenlik primitifleri ve parola engel listesi (`data/`), hata yanıtları, loglama, ortak enum'lar; Faz 2'den itibaren keyset sayfalama (`pagination.py`) ve yanıt şemalarının gizlilik korumalı temel sınıfları (`schemas.py`); Faz 3'te eklenti yükleyici (`plugins.py`), harita ve akış okumalarının ortak hız sınırı ve `near`/`bbox` ayrıştırıcıları (`public_read.py`), süreç başına eşzamanlı istek sınırı (`overload.py`), çöp toplayıcı eşikleri (`gc_tuning.py`) ve süreç içi tek uçuş yardımcıları (`singleflight.py`). Hiçbir modülü import etmez; tek istisna API katmanı altyapısı olan `public_read.py`'nin `app.modules.auth.dependencies` kullanmasıdır ([bölüm 3.3](#33-bağımlılık-kuralları)) |
 | `app/api` | Sürümlü API yönlendiricisi (`router.py`: her modülün router'ı `/api/v1` altına tek satırla bağlanır) ve bir modüle ait olmayan uç noktalar (sağlık yoklamaları) |
-| `app/modules/<modül>` | Modülün modelleri (`models.py`), enum'ları (`enums.py`), uç noktaları (`router.py`), istek ve yanıt şemaları (`schemas.py`) ve diğer modüllere açık servis arayüzü (`service.py`). Faz 2'de `auth`, `species`, `media` ve `observations` bu katmanlara sahiptir; `settings` yalnızca okuma servisi sunar. `observations` ayrıca uzman incelemesini (`review_*.py`), konum genelleştirmesini (`geo.py`) ve doğrulama hattını (`verification/`) içerir; `media` görüntü işleme (`processing.py`), kopya tespiti (`dedup.py`) ve gömme (`embedding.py`) bileşenlerini içerir |
+| `app/modules/<modül>` | Modülün modelleri (`models.py`), enum'ları (`enums.py`), uç noktaları (`router.py`), istek ve yanıt şemaları (`schemas.py`), diğer modüllere açık servis arayüzü (`service.py`) ve Faz 3'ten itibaren olay tüketicisi (`consumers.py`). `observations` ayrıca uzman incelemesini (`review_*.py`), konum genelleştirmesini (`geo.py`) ve doğrulama hattını (`verification/`) içerir; `media` görüntü işleme (`processing.py`), kopya tespiti (`dedup.py`) ve gömme (`embedding.py`) bileşenlerini içerir. Faz 3 modülleri: `feed` (`scorer.py`, Redis yerleşimi `timeline.py`), `map` (gizlilik koruyucusu `privacy.py`), `badges` (kural motoru `rules.py`, varsayılan katalog `catalogue.py`), `contests` (`scoring.py`, `lifecycle.py`, `regions.py`, duyuru ve etkinlikler `community.py`, `admin_router.py`). `settings` ve `social` Faz 3'te yalnızca servis arayüzü sunar |
 | `app/events` | Outbox ve idempotency modelleri; olay kataloğu (`app/events/events.py`), outbox yazımı ve bakımı (`outbox.py`), relay (`publisher.py`), abonelikler (`subscriptions.py`) ve tüketici yardımcıları (`consumer.py`) |
-| `app/workers` | Celery uygulaması (`celery_app.py`), proje temel görev sınıfı (`CircuifTask`), işçilerin asenkron çalışma zamanı (`runtime.py`), heartbeat, outbox relay ve temizliği (`outbox.py`), refresh token temizliği (`maintenance.py`), doğrulama ve reconcile görevleri (`verify.py`); akış dağıtımı ve rozet görevleri Faz 3'te |
+| `app/workers` | Celery uygulaması (`celery_app.py`), proje temel görev sınıfı (`CircuifTask`), işçilerin asenkron çalışma zamanı (`runtime.py`), heartbeat, outbox relay ve temizliği (`outbox.py`), refresh token temizliği (`maintenance.py`), doğrulama ve reconcile görevleri (`verify.py`); Faz 3 tüketici görevleri: ajanda, bildirimler ve bildirim temizliği (`projections.py`), ısı haritası (`heatmap.py`), rozetler (`badge.py`), akış dağıtımı (`fanout.py`), yarışma girdileri ve yaşam döngüsü (`app/workers/contests.py`) |
 | `app/model_registry.py` | Tüm model modüllerini import eder; Alembic, testler ve uygulama açılışı tam `Base.metadata` görür |
-| `app/main.py`, `app/cli.py` | ASGI uygulama fabrikası; operasyon komutları (`bootstrap-storage`, `outbox-requeue`, `grant-role`, `grant-specialty`, `revoke-specialty`; [api.md](api.md#9-operasyon-komutları)) |
+| `app/main.py`, `app/cli.py` | ASGI uygulama fabrikası (açılışta akış puanlayıcısı ve rozet kural kaydı router lifespan'leriyle kurulur ve doğrulanır); operasyon komutları (`bootstrap-storage`, `outbox-requeue`, `grant-role`, `grant-specialty`, `revoke-specialty`, `heatmap-rebuild`, `contest-finalize`; [api.md](api.md#16-operasyon-komutları)) |
 
 ### 3.2 Modüller
 
@@ -168,19 +177,19 @@ Bedeller ve önlemler:
 | `species` | `taxon_categories`, `species_encyclopedia`, `species_media` | Tür ansiklopedisi, kategoriler, konum hassasiyeti kuralı | auth |
 | `media` | `media_assets`, `media_embeddings` | Yükleme kaydı, türevler, özetler, görsel gömmeleri | auth |
 | `observations` | `observations`, `verification_logs` | Gözlem yaşam döngüsü, konum genelleştirme, doğrulama kararı ve denetim izi | auth, media, species |
-| `agenda` | `journal_entries` | Kişisel keşif ajandası | auth, observations, species |
-| `map` | `heatmap_cells` | Harita ve ısı haritası toplamları | species |
+| `agenda` | `journal_entries` | Kişisel keşif ajandası ve envanter özeti | auth, observations, species |
+| `map` | `heatmap_cells`, `heatmap_contributions` | Isı haritası katkı defteri ve toplamları, harita noktaları, "burada keşfedilebilir", yakındaki son gözlemler | observations, species |
 | `notifications` | `notifications` | Uygulama içi bildirimler | auth |
-| `social` | `follows`, `posts`, `post_media`, `likes`, `comments`, `bookmarks`, `user_blocks`, `moderation_reports` | Takip, akış, etkileşim, kaydedilenler, engelleme, moderasyon | auth, media, observations, species |
+| `feed` | — (Redis) | Akış sıralaması (`FeedScorer`), zaman çizelgeleri, hibrit fan-out | — |
+| `social` | `follows`, `posts`, `post_media`, `likes`, `comments`, `bookmarks`, `user_blocks`, `moderation_reports` | Takip, gönderiler, etkileşim, kaydedilenler, engelleme, moderasyon (Faz 3'te okuma ve gözlem paylaşımı servisi; uç noktaları Faz 4) | auth, media, observations, species |
 | `messages` | `dm_conversations`, `dm_participants`, `direct_messages` | Bire bir mesajlaşma | auth, media, observations |
-| `contests` | `contests`, `contest_categories`, `contest_participants`, `contest_entries`, `announcements`, `events`, `event_media` | Yarışmalar ve kategori kısıtları, duyurular, topluluk etkinlikleri | auth, badges, media, observations, species |
-| `badges` | `badges`, `user_badges` | Rozet tanımları ve verilen rozetler | auth, contests |
+| `contests` | `contests`, `contest_categories`, `contest_participants`, `contest_entries`, `announcements`, `events`, `event_media` | Yarışmalar, girdiler ve puanlama, yaşam döngüsü, duyurular, topluluk etkinlikleri | auth, badges, media, observations, species |
+| `badges` | `badges`, `user_badges` | Rozet tanımları, kural motoru ve verilen rozetler | auth, contests |
 | `events` (altyapı) | `outbox_events`, `processed_events` | Transactional outbox, tüketici idempotency'si | — |
 
-Modüller arasındaki olay akışı. Faz 2'de yayıncı (`observations`), relay ve
-`observation.submitted` olayının doğrulama tüketicisi çalışır; kesik çizgili
-tüketiciler Faz 3–4'te yazılacaktır (olay kataloğu:
-[api.md](api.md#8-alan-olayları-kataloğu)):
+Modüller arasındaki olay akışı (olay kataloğu:
+[api.md](api.md#15-alan-olayları-kataloğu); tüketiciler ve kuyrukları:
+[bölüm 6.7](#67-faz-3-tüketicileri-sıra-toleransı-ve-sahiplenme)):
 
 ```mermaid
 flowchart LR
@@ -189,20 +198,26 @@ flowchart LR
   RELAY --> MQ[["RabbitMQ"]]
   MQ -->|"observation.submitted"| VER["observations<br/>doğrulama işçisi"]
   VER -->|"karar + olay, aynı işlem"| OUTBOX
-  MQ -.->|"observation.verified"| AGENDA["agenda<br/>ajanda kaydı"]
-  MQ -.->|"observation.verified"| SOCIAL["social<br/>takipçi akışı"]
-  MQ -.->|"observation.verified"| MAP["map<br/>ısı haritası"]
-  MQ -.->|"observation.verified"| BADGES["badges<br/>rozet kuralları"]
-  MQ -.->|"observation.verified"| CONTESTS["contests<br/>yarışma girdileri"]
-  MQ -.->|"doğrulama sonuçları"| NOTIF["notifications"]
+  MQ -->|"verified, deleted, revoked"| AGENDA["agenda<br/>ajanda kaydı"]
+  MQ -->|"verified, deleted, revoked"| FEED["feed<br/>gönderi ve fan-out"]
+  MQ -->|"verified, deleted, revoked"| MAP["map<br/>ısı haritası defteri"]
+  MQ -->|"verified, deleted, revoked"| CONTESTS["contests<br/>yarışma girdileri"]
+  MQ -->|"verified, contest.finalized"| BADGES["badges<br/>rozet kuralları"]
+  MQ -->|"doğrulama sonuçları, rozet, yarışma"| NOTIF["notifications"]
+  CONTESTS -->|"contest.finalized"| OUTBOX
+  BADGES -->|"badge.awarded"| OUTBOX
 ```
 
 ### 3.3 Bağımlılık kuralları
 
 1. `app/core` hiçbir modülü import etmez. Birden çok modülün paylaştığı
    değerler (`UserRole`, `ContentVisibility`, `LocationVisibility`)
-   `app/core/enums.py`, uzamsal sabitler (`SRID_WGS84`,
-   `MAX_SENSITIVE_H3_RESOLUTION`) `app/core/geo.py` içindedir.
+   `app/core/enums.py`, uzamsal sabitler ve değer türleri (`SRID_WGS84`,
+   `MAX_SENSITIVE_H3_RESOLUTION`, `HEATMAP_H3_RESOLUTIONS`, `PublicPoint`,
+   `BBox`) `app/core/geo.py` içindedir. Tek istisna `app/core/public_read.py`
+   dosyasıdır: harita ve akış router'larının ortak bağımlılığıdır ve router'lar
+   gibi `app.modules.auth.dependencies` kullanır; API katmanının altındaki
+   hiçbir kod onu import etmez.
 2. Bir modül başka bir modülün modellerini ve tablolarını kullanmaz; okuma
    gerekiyorsa sahibi modülün servis arayüzünü (`service.py`) çağırır. Hiçbir
    `models.py` başka bir modülü import etmez. Tek istisna kimlik
@@ -216,8 +231,12 @@ flowchart LR
    bağımlılığı doğurmaz. Her FK `ondelete` davranışını açıkça belirtir
    (bkz. [FK silme politikası](er-diagram.md#6-fk-silme-politikası)).
 5. Bir modülün işleminin başka modüllerdeki yan etkileri (ajanda, akış, harita,
-   rozet, bildirim) doğrudan çağrıyla değil, outbox üzerinden yayınlanan
-   idempotent olaylarla tetiklenir.
+   yarışma, rozet, bildirim) doğrudan çağrıyla değil, outbox üzerinden
+   yayınlanan idempotent olaylarla tetiklenir. Tüketiciler başka modüllerin
+   verisini olaydaki kimliklerle servis arayüzünden okur (ör.
+   `observations.service.lock_projection_facts`,
+   `social.service.ensure_observation_post`,
+   `contests.service.participants_of`).
 6. Model içeren yeni bir modül `app/model_registry.py` dosyasına eklenir.
    Uygulama açılışta `configure_mappers()` çağırır; hatalı bir eşleme ilk
    sorguda değil açılışta hata verir.
@@ -228,7 +247,14 @@ flowchart LR
    tutmaz. Parola özetleme hiçbir zaman bir veritabanı işlemi içinde çalışmaz.
 8. Yeni bir uç noktanın yanıt modeli `PublicSchema`'dan türer ve router'ı
    `app/api/router.py` dosyasına tek satırla eklenir
-   ([bölüm 7.2](#72-yapısal-korumalar)).
+   ([bölüm 7.2](#72-yapısal-korumalar)). Açılışta doğrulanması gereken bir
+   bileşen (akış puanlayıcısı, rozet kural kaydı) router'ın `lifespan`'inde
+   kurulur; FastAPI bunu `include_router` ile uygulamanın lifespan'ine
+   katar ve geçersiz yapılandırma API'nin açılmasını engeller.
+9. Eklentiler (`paket.modul:Sinif`) tek yükleyiciyle yüklenir
+   (`app/core/plugins.py`: sınıfın `from_settings(settings)` metodu varsa o,
+   yoksa argümansız yapıcı); doğrulama aşamaları, rozet kuralları ve akış
+   özellikleri aynı yolu kullanır.
 
 ## 4. Çalışma zamanı ve konteyner görünümü
 
@@ -247,7 +273,7 @@ flowchart LR
   end
 
   PG[("PostgreSQL 16<br/>PostGIS + pgvector")]
-  REDIS[("Redis 7<br/>önbellek, hız sınırı,<br/>token denylist, görev sonuçları")]
+  REDIS[("Redis 7<br/>önbellek, akış zaman çizelgeleri,<br/>hız sınırı, token denylist, görev sonuçları")]
   MQ[["RabbitMQ<br/>Celery broker + DLX"]]
   S3[("RustFS / S3<br/>originals: özel<br/>public: CDN kaynağı")]
   CDN["CDN"]
@@ -274,12 +300,12 @@ flowchart LR
 
 | Servis | Çalıştırılan | Görev |
 | --- | --- | --- |
-| `api` | `uvicorn app.main:app` | HTTP API: sağlık yoklamaları, OpenAPI dokümanı ve `/api/v1` altında kimlik, tür ansiklopedisi, medya yükleme, gözlem ve uzman inceleme uç noktaları ([api.md](api.md)). Durumsuzdur; yatay çoğaltılabilir. Sağlık kontrolü `/health/live` |
+| `api` | `uvicorn app.main:app` | HTTP API: sağlık yoklamaları, OpenAPI dokümanı ve `/api/v1` altında kimlik, tür ansiklopedisi, medya yükleme, gözlem, uzman inceleme, ajanda, bildirim, harita, akış, rozet, yarışma, duyuru, etkinlik ve moderatör uç noktaları ([api.md](api.md)). Durumsuzdur; yatay çoğaltılabilir. Süreç başına en fazla `CIRCUIF_HTTP__MAX_IN_FLIGHT_REQUESTS` (256) eşzamanlı istek işler, fazlasını 503 `overloaded` ile reddeder. Sağlık kontrolü `/health/live` |
 | `worker` | `celery ... worker -Q default,verification,fanout,badges,outbox,maintenance,outbox_relay,heartbeat` | Arka plan görevleri. Görevler adlarına göre kuyruğa yönlenir (`circuif.<kuyruk>.<görev>`); kuyruklar ayrı olduğu için örneğin `verification` ayrı bir işçi havuzuna verilebilir. Sağlık kontrolü kendi düğümüne `celery inspect ping`. Durdurma süresi (`stop_grace_period`) 100 sn, sert görev süre sınırının (90 sn) üstündedir; çalışan görev Docker süreci öldürmeden biter |
-| `beat` | `celery ... beat` | Periyodik görevler: işçi heartbeat'i (30 sn), outbox relay (2 sn), doğrulama reconcile'ı (300 sn), outbox temizliği (her gün 03:17 UTC) ve refresh token temizliği (her gün 03:47 UTC); bkz. [api.md](api.md#7-celery-görevleri). Sağlık kontrolü yoktur: beat yalnızca yayınlar, etkisi `/health/ready`'nin heartbeat kontrolünde görünür |
+| `beat` | `celery ... beat` | Periyodik görevler: işçi heartbeat'i (30 sn), outbox relay (2 sn), yarışma yaşam döngüsü (60 sn), doğrulama reconcile'ı (300 sn), outbox temizliği (her gün 03:17 UTC), refresh token temizliği (her gün 03:47 UTC) ve okunmuş bildirim temizliği (her gün 04:17 UTC); bkz. [api.md](api.md#14-celery-görevleri). Sağlık kontrolü yoktur: beat yalnızca yayınlar, etkisi `/health/ready`'nin heartbeat kontrolünde görünür |
 | `init` | `alembic upgrade head && python -m app.cli bootstrap-storage` | Şema migration'ları (5 sn kilit zaman aşımıyla); bucket'lar, public bucket'ın anonim okuma politikası, originals bucket'ındaki her politikanın kaldırılması ve `uploads/` yaşam döngüsü kuralı. Diğer backend servisleri bunun başarıyla bitmesini bekler |
 | `postgres` | `infra/postgres`: `postgres:16-trixie` + PGDG `postgresql-16-postgis-3` ve `postgresql-16-pgvector` | İlk açılışta eklentileri ve `circuif_test` veritabanını hazırlar; `log_error_verbosity=terse` ile çalışır |
-| `redis` | `redis:7.4-alpine` (AOF) | db 0: önbellek, hız sınırı, token denylist, kimlik durumu önbelleği, heartbeat, reconcile tarama konumu; db 1: Celery sonuçları; db 15: testler |
+| `redis` | `redis:7.4-alpine` (AOF) | db 0: önbellek (kategoriler, harita karoları, yakındaki son gözlemler, liderlik tabloları), akış anahtarları (`feed:*`, [bölüm 5.9](#59-akış-feedscorer-ve-hibrit-fan-out)), hız sınırı, token denylist, kimlik durumu önbelleği, heartbeat, reconcile tarama konumu; db 1: Celery sonuçları; db 15: testler |
 | `rabbitmq` | `rabbitmq:4.1-management-alpine` | Celery broker (`circuif` vhost; testler ayrı `circuif_test` vhost'unu kullanır), yönetim arayüzü |
 | `rustfs` | `S3_IMAGE` (varsayılan `rustfs/rustfs:1.0.7`) | S3 uyumlu nesne depolama (S3 API 9000, web konsolu 9001); root olmayan `rustfs` kullanıcısıyla çalışır, veri `rustfs-data` volume'undadır ([ADR-11](#adr-11-geliştirme-s3-sunucusu-rustfs)) |
 
@@ -287,24 +313,39 @@ flowchart LR
 
 Tüm görev kuyrukları kalıcıdır ve `circuif` (direct) exchange'ine kuyruk
 adıyla bağlıdır. Görev kuyrukları `x-dead-letter-exchange = circuif.dlx`
-argümanını taşır. Görevler adlarına göre yönlenir (`circuif.<kuyruk>.<görev>`);
+argümanını taşır. Görevler adlarına göre yönlenir (`circuif.<kuyruk>.<görev>`;
+`circuif.default.<görev>` adlı tüketiciler `default` kuyruğuna düşer);
 istisnalar `TASK_ROUTES` içinde tam adla listelenir (`circuif.outbox.relay` →
-`outbox_relay`, `circuif.outbox.cleanup` ve `circuif.verification.reconcile` →
-`maintenance`). Bütün kuyrukları tüketen bir işçinin `-Q` listesi
-`WORKER_QUEUE_NAMES` değeridir:
+`outbox_relay`; `circuif.outbox.cleanup`, `circuif.verification.reconcile`,
+`circuif.maintenance.notifications_purge` ve
+`circuif.maintenance.contest_lifecycle` → `maintenance`). Bütün kuyrukları
+tüketen bir işçinin `-Q` listesi `WORKER_QUEUE_NAMES` değeridir (Faz 3'te
+yeni kuyruk eklenmedi):
 `-Q default,verification,fanout,badges,outbox,maintenance,outbox_relay,heartbeat`.
 
 | Kuyruk | İçerik | Not |
 | --- | --- | --- |
-| `default` | Başka bir kuyruğa yönlenmeyen görevler | DLX'e bağlı |
+| `default` | Projeksiyon tüketicileri: `circuif.default.agenda`, `circuif.default.notifications`, `circuif.default.map`, `circuif.default.contests` | DLX'e bağlı |
 | `verification` | `circuif.verification.verify_observation` (doğrulama hattı) | DLX'e bağlı; ayrı işçi havuzuna verilebilir |
-| `fanout` | Takipçi akışı dağıtımı (Faz 3) | DLX'e bağlı |
-| `badges` | Rozet kuralları (Faz 3) | DLX'e bağlı |
+| `fanout` | `circuif.fanout.feed` (akış gönderisi ve takipçi zaman çizelgelerine dağıtım) | DLX'e bağlı; ayrı işçi havuzuna verilebilir |
+| `badges` | `circuif.badges.award` (rozet kural motoru) | DLX'e bağlı |
 | `outbox` | Ayrılmıştır, görevi yoktur: relay `outbox_relay`, temizlik `maintenance` kuyruğunda çalışır | DLX'e bağlı |
-| `maintenance` | `circuif.outbox.cleanup`, `circuif.maintenance.purge_refresh_tokens`, `circuif.verification.reconcile` (reconcile ad bazında buraya yönlenir) | DLX'e bağlı; reconcile hiçbir zaman başarısız olmadığından dead-letter üretmez |
+| `maintenance` | `circuif.outbox.cleanup`, `circuif.maintenance.purge_refresh_tokens`, `circuif.verification.reconcile`, `circuif.maintenance.notifications_purge`, `circuif.maintenance.contest_lifecycle` | DLX'e bağlı; reconcile, bildirim temizliği ve yaşam döngüsü hiçbir zaman başarısız olmadığından dead-letter üretmez |
 | `outbox_relay` | `circuif.outbox.relay` (beat tetiği, API ve işçilerin commit sonrası tetikleri) | En fazla 1 bekleyen mesaj (`x-max-length = 1`, `x-overflow = drop-head`), TTL yok, DLX yok; her işçi `-Q` listesinden bağımsız tüketir ([bölüm 6.1](#61-transactional-outbox-ve-relay)) |
 | `heartbeat` | `circuif.heartbeat.record` | En fazla 1 mesaj, ömrü bir heartbeat aralığı, DLX yok; her işçi tüketir ([bölüm 6.5](#65-heartbeat-kuyruğu)) |
 | `circuif.dead_letter` | `circuif.dlx` (fanout) üzerinden gelen başarısız görev mesajları | Görev kuyruğu değildir; işçiler tüketmez ([bölüm 6.4](#64-yeniden-deneme-geri-çekilme-ve-dlx)) |
+
+Beat takvimi (`beat_schedule()`, `app/workers/celery_app.py`):
+
+| Girdi | Görev | Zamanlama |
+| --- | --- | --- |
+| `worker-heartbeat` | `circuif.heartbeat.record` | `CIRCUIF_BROKER__HEARTBEAT_INTERVAL_SECONDS` (30 sn) |
+| `outbox-relay` | `circuif.outbox.relay` | `CIRCUIF_OUTBOX__RELAY_INTERVAL_SECONDS` (2 sn) |
+| `verification-reconcile` | `circuif.verification.reconcile` | 300 sn |
+| `contest-lifecycle` | `circuif.maintenance.contest_lifecycle` | `CIRCUIF_CONTESTS__LIFECYCLE_INTERVAL_SECONDS` (60 sn) |
+| `outbox-cleanup` | `circuif.outbox.cleanup` | Her gün 03:17 UTC |
+| `refresh-token-purge` | `circuif.maintenance.purge_refresh_tokens` | Her gün 03:47 UTC |
+| `notifications-purge` | `circuif.maintenance.notifications_purge` | Her gün 04:17 UTC |
 
 ### 4.2 Sağlık yoklamaları
 
@@ -387,20 +428,49 @@ Yoklamanın maliyeti ve açıklığı sınırlıdır (`app/api/health.py`):
   gecikmesini ölçer (doğrulama 202 yanıtından yaklaşık 0,6–0,7 sn sonra), diğeri
   yeniden denemenin broker üzerinden aynı görev kimliğiyle yürüdüğünü doğrular.
   Bu testler bir `_test` vhost'u ve S3 uç noktasına loopback erişimi ister.
+- **Faz 3 uçtan uca testleri** (`backend/tests/integration/e2e/test_phase3_flow.py`):
+  Manisa "Anemon lalesi" senaryosunun devamı. `slow` işaretli iki test,
+  `WORKER_QUEUE_NAMES` kuyruklarının hepsini tüketen gerçek bir işçi süreci
+  (solo havuz, beat yok) başlatır: doğrulanan hassas ve endemik gözlem 10 sn
+  içinde ajandaya (türün ilk gözlemi), takipçinin akışına (konumu çözünürlük
+  6 hücre merkezi), ısı haritasına (yalnızca çözünürlük 4–6, harita noktası
+  yok), etkin yarışmaya (sayılan girdi, puan 1), rozetlere (`first_discovery`,
+  `endemic_hunter`) ve bildirimlere ulaşır; silme bunların hepsini geri alır,
+  rozetler ve bildirimler kalır. İkinci test yaşam döngüsünün yarışmayı
+  sonuçlandırdığını, kazananın ödül ve yarışma rozetlerini aldığını ve her
+  katılımcıya sonucunun bildirildiğini doğrular. Üçüncü test bütün işçileri
+  süreç içinde çalıştırır: uzman özgün gözlemi onaylayınca doğrulanmış kopyanın
+  `observation.verification_revoked` olayı kopyanın bütün projeksiyonlarını
+  geri alır. Senaryoların her Faz 3 yanıtı ve Redis'teki her anahtar ve değer
+  ham koordinata karşı taranır.
+- **Gecikme ve yük testleri** (`backend/tests/integration/perf/`, `slow`):
+  süreç içi gecikme testi, 500 kullanıcılı yük testi ve ortak okuma hız
+  sınırının 429 testi. Hedefler ve ölçülen değerler
+  [bölüm 9.1](#91-gecikme-testleri-ve-ölçülen-değerler)'dedir.
 - **Gizlilik testleri:** `tests/privacy.py` (`assert_no_raw_location`) her
   yanıtta, olay payload'ında, yakalanan log kayıtlarında ve denetim izinde ham
   koordinatın 0,0005 derece yakınında bir sayı, ham yükseklik, hassas sütun
   adlı bir anahtar veya orijinal yükleme anahtarı bulunmadığını doğrular;
-  OpenAPI testi `app.openapi()` bileşenlerinin hiçbirinde hassas alan
-  bulunmadığını doğrular.
+  `assert_no_raw_location_in_redis` aynı denetimi Redis'teki bütün anahtarlara
+  ve her türden değere (metin, hash, sıralı küme üyeleri ve skorları, küme,
+  liste, akış) uygular. OpenAPI testi `app.openapi()` bileşenlerinin
+  hiçbirinde hassas alan bulunmadığını doğrular.
+- **Test olay zarfları:** tüketici testlerinin tek zarf üreticisi
+  `tests/factories/events.py` dosyasıdır; relay'in gönderdiği zarfla aynı
+  biçimi (UUIDv7 olay kimliği, `correlation_id`/`causation_id` başlıkları)
+  üretir. Bir koruma testi başka bir test modülünün zarf kurmasını reddeder.
 
-## 5. Gözlem oluşturma ve doğrulama akışı
+## 5. Gözlem akışı ve projeksiyonlar
 
-Faz 2'de gözlem oluşturmadan doğrulama kararına (otomatik veya uzman) kadar
-olan akış uygulanmıştır; doğrulanan gözleme tepki veren tüketiciler (ajanda,
-akış, harita, rozet, bildirim) Faz 3–4'tedir. Uç noktaların ayrıntıları
-[api.md](api.md) dokümanındadır. Olay adları kesindir ve
-`app/events/events.py` içindeki katalogdan gelir.
+Bu bölüm gözlem oluşturmadan doğrulama kararına (otomatik veya uzman) kadar
+olan akışı (Faz 2, [bölüm 5.1–5.7](#51-gözlem-gönderme)), uzman onayının
+kopyaları sonuçlandırmasını ([bölüm 5.8](#58-kopyaların-sonuçlandırılması)) ve
+doğrulanan gözleme tepki veren Faz 3 bileşenlerini anlatır: akış, harita,
+ajanda, bildirimler, rozetler, yarışmalar ve topluluk etkinlikleri
+([bölüm 5.9–5.15](#59-akış-feedscorer-ve-hibrit-fan-out)). Tüketicilerin
+teslim kuralları [bölüm 6.7](#67-faz-3-tüketicileri-sıra-toleransı-ve-sahiplenme)'dedir.
+Uç noktaların ayrıntıları [api.md](api.md) dokümanındadır. Olay adları
+kesindir ve `app/events/events.py` içindeki katalogdan gelir.
 
 ```mermaid
 sequenceDiagram
@@ -415,7 +485,7 @@ sequenceDiagram
   participant V as Doğrulama işçisi
   participant X as Dış referans
   actor U as Uzman
-  participant C as Olay tüketicileri (Faz 3-4)
+  participant C as Olay tüketicileri
 
   K->>M: Fotoğraf çek, konum ve zamanı onayla
   M->>A: POST /media/uploads (amaç, içerik türü, boyut)
@@ -456,17 +526,19 @@ sequenceDiagram
   end
   R->>Q: observation.verified
   par Ajanda
-    Q->>C: journal_entries kaydı (observation_id benzersiz)
+    Q->>C: journal_entries kaydı, ilk gözlemin yeniden seçimi
   and Akış
-    Q->>C: Takipçi zaman çizelgelerine ekle (Redis)
+    Q->>C: Gözlem gönderisi, Redis zaman çizelgelerine fan-out
   and Harita
-    Q->>C: heatmap_cells upsert, harita önbelleğini geçersiz kıl
+    Q->>C: heatmap_contributions satırı, grubun heatmap_cells yeniden hesabı
+  and Yarışma
+    Q->>C: Katıldığı açık yarışmalara girdi, katılımcının yeniden puanlanması
   and Rozet
-    Q->>C: Rozet kurallarını değerlendir, user_badges
+    Q->>C: Rozet kurallarını değerlendir, user_badges ve badge.awarded
   and Bildirim
     Q->>C: notifications (dedupe_key)
   end
-  Note over C,D: Her tüketici processed_events kaydını yan etkisiyle aynı işlemde yazar
+  Note over C,D: processed_events kaydı yan etkiyle aynı işlemde, akışta Redis yazımlarından sonra
 ```
 
 ### 5.1 Gözlem gönderme
@@ -615,8 +687,9 @@ hassasiyet (onayda türünki, retta `true`), yeniden genelleştirilmiş konum,
 `expert_decision` adımında bir `verification_logs` satırı
 (`attempt = max(verification_attempts, 1)`, `seq` = denemedeki en büyük değer
 + 1, `actor_id` = uzman) ve alan olayı yazılır. Commit'ten sonra fotoğraf
-yeni duruma göre taşınır. Konum görünümü
-[bölüm 7.5](#75-uzman-paneli-ve-hassas-türler), karar gerekçesi
+yeni duruma göre taşınır. Onay, gözlemin çakışan sonraki kopyalarını da aynı
+işlemde sonuçlandırır ([bölüm 5.8](#58-kopyaların-sonuçlandırılması)). Konum
+görünümü [bölüm 7.5](#75-uzman-paneli-ve-hassas-türler), karar gerekçesi
 [ADR-16](#adr-16-uzman-inceleme-kapsamı-ve-konum-görünümü)'dadır.
 
 ### 5.6 Kurtarma: reconcile görevi
@@ -665,6 +738,478 @@ dener) ve süre bütçesinin bitiminden 10 sn önce yeni iş başlatmaz.
   bağımsızlığıyla birlikte iki canlı kopyadan en fazla biri otomatik
   doğrulanır.
 
+### 5.8 Kopyaların sonuçlandırılması
+
+Kopya kuralı ([bölüm 5.3](#53-yerleşik-kurallar-ve-skor)) bir fotoğrafın
+sonra gönderilmiş ve o sırada zaten doğrulanmış veya incelemede olan bir
+kopyasını bulursa özgün gözlemi `duplicate_conflict` nedeniyle uzmana
+gönderir. Uzman özgünü onaylarsa iki canlı kopya kalmamalıdır. Bu yüzden
+`approve` ve `correct_and_approve` (`review_service.settle_duplicate_copies`)
+kararla aynı işlemde şunları yapar:
+
+1. Özgünün en son hatasız `duplicate_check` satırından, `conflict: true` olan,
+   sayılmamış ve yok sayma nedeni olmayan eşleşmelerin gözlem kimlikleri
+   okunur. Kural, aggregate satırının nedenlerine değil eşleşmelere bakar;
+   böylece son denemede başka bir kural hata verip neden listesi
+   `retries_exhausted` olsa bile kopyalar sonuçlanır.
+2. Kopyalar tek deyimde, yalnızca `(created_at, id)` sırasında özgünden sonra
+   gelenler, `ORDER BY created_at, id FOR UPDATE` ile kilitlenir; silinmiş
+   kopyalar atlanır.
+3. `verified` bir kopyanın doğrulaması geri alınır: `rejected`,
+   `rejection_reason = duplicate`, `duplicate_of_id` = özgün, `species_id` ve
+   `verified_at` temizlenir, `verification_method = expert`,
+   `verified_by_id` = uzman, konum fail-closed yeniden genelleştirilir ve
+   `observation.verification_revoked` (kopyanın kendi türü, `reason =
+   duplicate`, `original_observation_id`, `revoked_at`) yazılır.
+   `expert_review` durumundaki bir kopya aynı biçimde reddedilir ve
+   `observation.rejected` yazılır. Başka durumdaki kopyaya dokunulmaz.
+4. Her kopyaya `expert_decision` adımında `duplicate_revocation` kuralıyla
+   (sürüm `1`) bir denetim satırı yazılır; kopyaların olayları özgünün
+   `observation.verified` olayını `causation_id` olarak taşır.
+
+Commit'ten sonra önce özgünün, sonra her kopyanın fotoğrafı taşınır
+(kopyalarınki özele döner); karar yanıtı sonuçlanan kopyaları
+`duplicate_copies` alanında listeler ([api.md](api.md#63-karar-post-reviewobservationsobservation_iddecision)).
+Projeksiyon tüketicileri geri alma olayını silme gibi işler: ajanda kaydı,
+akış gönderisi, ısı haritası katkısı ve yarışma girdisi kalkar; kopyanın
+sahibine `observation_rejected` bildirimi gider. Rozetler geri alınmaz
+([bölüm 5.13](#513-rozet-kural-motoru)).
+
+Kilit sırası `(created_at, id)`'dir, yalın `id` değildir: kopya kuralı
+"sonra gelen"i bu sırayla tanımlar ve her karar önce kendi satırını kilitler.
+Kimlikler uygulamada, `created_at` işlem başında üretildiği için iki sıra
+eşzamanlılıkta ayrışabilir; `id` sırasıyla kilitleyen iki karar birbirini
+bekleyip kilitlenebilirdi (bir test bunu `deadlock detected` ile gösterir).
+Geri alma zincirleme değildir: geri alınan bir kopyanın kendi çakışmaları
+ancak onun onayıyla sonuçlanırdı ([ADR-27](#adr-27-kopyaların-uzman-onayında-sonuçlandırılması)).
+
+### 5.9 Akış: FeedScorer ve hibrit fan-out
+
+**Gönderiler.** `feed` tüketicisi (`circuif.fanout.feed`) doğrulanan bir
+gözlem için `social.service.ensure_observation_post` ile bir `observation`
+gönderisi oluşturur: içerik görünürlüğü `public` veya `followers` olan
+gözlemler paylaşılır, `private` gözlemler hiç paylaşılmaz. Bir gözlemin
+yalnızca bir paylaşımı olabilir (`uq_posts_observation_share`); silinmiş bir
+paylaşım yeniden oluşturulmaz. Fotoğraf ve not gönderileri Faz 4'tedir.
+
+**Sıralama.** `FeedScorer` (`app/modules/feed/scorer.py`) her adayın skorunu
+özelliklerin ağırlıklı toplamı olarak hesaplar:
+
+`skor = Σ wᵢ · clamp(fᵢ)`; her özellik değeri [0, 1] aralığına sıkıştırılır,
+`NaN` 0 sayılır, ağırlığı olmayan özellik hesaplanmaz.
+
+| Özellik | Değer | Varsayılan ağırlık |
+| --- | --- | --- |
+| `recency_decay` | `0,5 ^ (yaş_saat / recency_half_life_hours)`; yarı ömür 18 sa | 0,35 |
+| `affinity` | Yazar okuyucunun kendisi 1,0; karşılıklı takip 0,85; okuyucu yazarı takip ediyor 0,7; aksi halde 0 (yalnızca kabul edilmiş takipler) | 0,25 |
+| `species_rarity_bonus` | Türün nadirliği (`species.service.rarity_of`: endemik 1,0, koruma altında 0,8, aksi halde `rarity_score`); türsüz gönderide 0 | 0,15 |
+| `verification_confidence` | Otomatik doğrulamanın toplam skoru, uzman kararında 1,0; bilinmiyorsa 0,5 | 0,10 |
+| `engagement_velocity` | `1 − exp(−v / engagement_scale)`, `v = (beğeni + 2·yorum + kaydetme) / (yaş_saat + 2)^1,5`; ölçek 0,5 | 0,10 |
+| `geo_proximity` | `exp(−d / proximity_scale_km)`, `d` = `near` hücre merkezi ile gönderinin herkese açık konumu arasındaki büyük daire uzaklığı (km); ölçek 50 km; `near` veya konum yoksa 0 | 0,05 |
+
+Ağırlıklar `CIRCUIF_FEED__WEIGHTS` ile değiştirilir (sonlu, negatif olmayan,
+toplamı pozitif). Yeni bir özellik mevcut kodu değiştirmeden eklenir: `name`
+ve `value(candidate, viewer)` taşıyan bir sınıf
+`CIRCUIF_FEED__FEATURE_PLUGINS` içinde içe aktarma yoluyla adlandırılır ve
+ağırlıklara eklenir. Kayıtlı bir özelliği adlandırmayan ağırlık veya
+yüklenemeyen eklenti API'nin açılmasını engeller (router lifespan'i).
+Özellikler saftır ve yalnızca herkese açık veriyi görür; bir özellik
+`values(candidates, viewer)` sunarsa yüzlerce aday tek çağrıda puanlanır
+(`score_many`). Gerekçe: [ADR-21](#adr-21-feedscorer-eklentili-sıralama-özellikleri).
+
+**Redis yerleşimi** (`app/modules/feed/timeline.py`, anahtarlar
+`CIRCUIF_REDIS__KEY_PREFIX` altında):
+
+| Anahtar | Tür | İçerik |
+| --- | --- | --- |
+| `feed:post:{post_id}` | HASH | Yazar, tür, gözlem, oluşturma zamanı, görünürlük, tür, nadirlik, güven, herkese açık konum (`lat`/`lon`, gizli konumda yok), sayaçlar, `deleted`, `eligible`; TTL `post_meta_ttl_seconds` (30 gün) |
+| `feed:home:{user_id}` | ZSET | Okuyucunun ana zaman çizelgesi, skor oluşturma zamanı (ms), en fazla `home_timeline_max` (800) |
+| `feed:author:{user_id}` | ZSET | Yazarın son canlı gönderileri, en fazla `author_timeline_max` (200) |
+| `feed:explore` | ZSET | Herkese açık, akışa uygun gönderiler, en fazla `explore_max` (5000) |
+| `feed:snap:{snapshot_id}` | ZSET | Bir ilk sayfanın sıralaması; skor **sıra numarasıdır** (0 en iyi), `FeedScorer` skoru değildir; TTL `snapshot_ttl_seconds` (900 sn) |
+| `feed:snapmeta:{snapshot_id}` | HASH | Sahibi (`viewer`: kullanıcı kimliği veya `anon`) ve tür (`home`/`explore`); aynı TTL |
+| `feed:explore:shared:{near_r4 veya none}` | STRING | Anonim okuyucuların paylaştığı keşfet anlık görüntüsünün kimliği; TTL `explore_snapshot_ttl_seconds` (30 sn) |
+| `feed:snapreuse:{user_id}:{home veya explore}` | STRING | Okuyucunun yeniden kullanılabilir ilk sayfa sıralaması: anlık görüntü kimliği, kaynak zaman çizelgeleri ve parmak izi (`near` hiçbir zaman); TTL `snapshot_reuse_seconds` (30 sn) |
+| `feed:rebuild:{timeline}` | STRING | Yeniden kurma kilidi (`SET NX PX 10000`) |
+| `feed:celeb:{author_id}` | STRING | `1`/`0`: yazarın kabul edilmiş takipçisi `celebrity_follower_threshold` (10 000) veya fazla mı; TTL 600 sn |
+
+Üç zaman çizelgesi `home_timeline_ttl_seconds` (7 gün) TTL taşır ve her
+okumada yenilenir: kimsenin okumadığı bir zaman çizelgesi süresi dolunca
+sonraki okumada PostgreSQL'den yeniden kurulur.
+
+**Hibrit push/pull fan-out.** Tüketici gönderiyi yazarın zaman çizelgesine,
+herkese açıksa keşfete ve yazarın kendi ana zaman çizelgesine ekler, sonra
+yazarın ünlü bayrağını yeniler (takipçi sayısı eşikte kesilerek sayılır).
+Eşiğin altındaki yazarın gönderisi kabul edilmiş takipçilerin **var olan**
+ana zaman çizelgelerine `fanout_batch_size` (500) kişilik partilerle itilir
+(push); takipçilere özel gönderiler yalnızca takipçilere ve yazara gider,
+keşfete hiç girmez. Ünlü yazarların gönderileri itilmez: okuyucu ilk sayfada
+takip ettiği her ünlünün yazar zaman çizelgesinden en yeni
+`celebrity_candidates` (50) gönderiyi çeker (pull). Böylece 10 000 takipçili
+bir yazarın gönderisi 10 000 yazım değil tek yazımdır.
+
+**Tutarlılık kuralları.** `feed:post` anahtarına her yazım tek bir Lua
+betiğinden geçer (kipler: `live`, `fill`, `push`, `tombstone`).
+`deleted=1` yapışkan bir mezar taşıdır: yazıldıktan sonra betik o gönderi için
+ne hash'e ne bir zaman çizelgesine bir şey yazar. Zaman çizelgelerine yalnızca
+varsa yazılır (fan-out zaman çizelgesi oluşturmaz) ve her ekleme aynı çağrıda
+sınıra kırpılır. Silme ve geri alma: tüketici paylaşımı yumuşak siler,
+eksiksiz mezar taşını yazar ve kimliği keşfet, yazar ve yazarın ana zaman
+çizelgelerinden aynı betik çağrısında, eşiğin altındaki takipçilerin ana
+zaman çizelgelerinden partilerle çıkarır.
+
+**Soğuk yeniden kurma.** Eksik bir zaman çizelgesi okunurken PostgreSQL'den
+(son `rebuild_lookback_days`, 30 gün) yeniden kurulur. Kilidi alan okuyucu
+önce `"_"` işaretini ekler (anahtar artık vardır, eşzamanlı fan-out içine
+yazar), satırları ekler (mezar taşlı gönderileri atlayarak; hiçbir zaman
+`DEL`/`RENAME` yapmaz), işareti çıkarır ve kırpar. Kilidi alamayan okuyucu en
+fazla 2 sn bekler, sonra kendi veritabanı satırlarını yazmadan kullanır; aynı
+süreçteki eşzamanlı okuyucular tek bir yeniden kurmayı paylaşır. Okuyucular
+`"_"` işaretini yok sayar.
+
+**Okuma yolu.** İlk sayfa: (1) adaylar (ana akışta ana zaman çizelgesinin en
+yeni `candidate_limit` (300) kimliği, ünlülerden çekilenler, aday sayısı
+`explore_fill_min` (100) altındaysa keşfetten tamamlananlar; keşfette
+keşfetin en yenileri); (2) `feed:post` hash'leri, eksikler PostgreSQL'den
+kurulup yalnızca oluşturma kipinde geri yazılır; (3) süzme (silinmiş veya
+akışa uygun olmayanlar kaynak zaman çizelgesinden de çıkarılır; engelli,
+etkin olmayan veya profili görülemeyen yazarlar; okuyucunun göremeyeceği
+takipçilere özel gönderiler; özel gönderiler; keşfette herkese açık
+olmayanlar); (4) `FeedScorer` ile toplu sıralama ve anlık görüntü. Her sayfa
+(ilk ve imleçli, yeniden kullanılan dahil) döndürülmeden önce PostgreSQL'e
+karşı denetlenir: hiçbir yerde görünmemesi gereken gönderi mezar taşı alır ve
+zaman çizelgelerinden çıkarılır; yalnızca bu okuyucu için görünmez olan öğe
+Redis'e dokunmadan atlanır. Atlananların yerine anlık görüntüden yenileri
+alınır (en fazla 4 tur). Hidrasyon toplu yapılır: sayfa boyutundan bağımsız
+6 SQL deyimi.
+
+**Anlık görüntü ve 410.** İmleç `[snapshot_id, offset]` taşır. Anlık
+görüntünün süresi dolmuşsa 410 `feed_expired` döner ve istemci ilk sayfayı
+yeniden ister; başka bir okuyucunun veya diğer akışın anlık görüntüsü 422
+`invalid_cursor`'dır. Anonim keşfet okuyucuları `near` hücresinin
+çözünürlük 4 atası başına tek bir sıralamayı 30 sn paylaşır. `near`
+göndermeyen kimliği doğrulanmış bir ilk sayfa, girdilerinin parmak izi
+(takipler, karşılıklı takipler, engellemeler, her kaynak zaman çizelgesinin
+boyutu ile en yeni ve en eski girdisi, puanlayıcı ve aday ayarları)
+değişmediyse önceki sıralamayı 30 sn yeniden kullanır; bu sürede yalnızca
+sıra ve sıralama süzgecinden geçen adaylar eskiyebilir, sayfa denetimi her
+seferinde çalışır. `near` ile yapılan sıralamalar hiç yeniden kullanılmaz
+(işaretçi `near`'a bağlı olmak zorunda kalırdı). Boş (Redis'te var olmayan)
+bir zaman çizelgesinden okunan sıralama da yeniden kullanılmaz: fan-out var
+olmayan zaman çizelgesine yazmadığı için yeni bir gönderi onun durumunu
+değiştirmez. Gerekçe:
+[ADR-22](#adr-22-akış-redis-zaman-çizelgeleri-hibrit-fan-out-ve-sıralama-anlık-görüntüsü).
+
+### 5.10 Harita ve ısı haritası
+
+**Kilometre ızgarası.** Isı haritası H3 altıgen hücreleriyle toplanır; "km
+bazlı ızgara" bu çözünürlüklerdir:
+
+| Çözünürlük | Ortalama hücre alanı | Ortalama kenar | Yakınlaştırma (`zoom`) |
+| --- | --- | --- | --- |
+| 4 | ≈ 1770 km² | ≈ 26 km | ≤ 6 |
+| 5 | ≈ 253 km² | ≈ 9,9 km | 7–8 |
+| 6 | ≈ 36,1 km² | ≈ 3,7 km | ≥ 9 |
+
+Sunulan çözünürlükler `CIRCUIF_GEO__HEATMAP_H3_RESOLUTIONS` değeridir:
+{4, 5, 6} kümesinin boş olmayan, 5'i içeren ("burada keşfedilebilir"
+çözünürlük 5 sayılarını okur) ve hassas çözünürlükten ince olmayan bir alt
+kümesi. Isı haritası hassas ve hassas olmayan türleri karıştırdığı için hiçbir
+istek ve yapılandırma çözünürlük 6'dan incesini sunduramaz.
+
+**Katkı defteri.** `heatmap_contributions` ısı haritasını besleyen her gözlem
+için bir satır tutar: doğrulanmış, silinmemiş, içerik görünürlüğü `public`,
+konumu gizli olmayan (saklanan hücre bilinen) ve türü bilinen gözlemler.
+Takipçilere özel ve özel gözlemler ısı haritasına ve "burada
+keşfedilebilir"e hiç girmez. Satır, genelleştirmenin sakladığı hücrenin
+(`observations.generalized_grid_id`) çözünürlük 4, 5 ve 6 atalarını
+(`cell_r4`, `cell_r5`, `cell_r6`; saklanan hücre daha kabaysa ince sütunlar
+NULL), `observed_at` değerinin UTC ayını ve hassasiyet anlık görüntüsünü
+taşır. Harita ham noktayı hiçbir zaman okumaz.
+
+**Danışma kilidiyle yeniden hesaplama.** Her `heatmap_cells` satırı tam
+olarak bir çözünürlük 4 hücresinden türer; bu yüzden bir satır kendi
+**grubunun** `(species_id, month, cell_r4)` katkılarının saf bir
+fonksiyonudur. `recompute_group` grubun bütün satırlarını yapılandırılmış her
+çözünürlükte yeniden hesaplar (`count(*)`, `max(observed_at)`,
+`bool_or(is_sensitive)`, türün kategorisi; katkısı kalmayan satırlar silinir)
+ve bunu gruba anahtarlı `pg_advisory_xact_lock` altında yapar (anahtar
+`heatmap:{species}:{month}:{cell_r4}` metninin işaretli 64 bit blake2b
+özeti). Kilit verildikten sonra başlayan bir yeniden hesap önceki sahibin
+commit ettiği her katkıyı görür; eşzamanlı tüketiciler ve yeniden kurma hiçbir
+güncellemeyi kaybetmez (kilitsiz bir testte 12 yerine 1 sayılır). Sayılar
+artırılmaz, defterden hesaplanır: tekrar teslimde, eşzamanlılıkta ve her
+varış sırasında kesindir. `heatmap-rebuild` komutu her grubu aynı kilitle
+kendi kısa işleminde yeniden hesaplar, sonra hiçbir katkının desteklemediği
+ve yapılandırılmamış çözünürlüklerdeki satırları grup grup siler. Gerekçe:
+[ADR-23](#adr-23-isı-haritası-katkı-defteri-ve-grup-kilidiyle-yeniden-hesaplama).
+
+**Endemik gizlilik koruyucusu.** Bütün konum kuralları
+`SensitiveLocationGuard` (`app/modules/map/privacy.py`) içindedir
+([bölüm 7.7](#77-harita-akış-ve-topluluk-yüzeylerinde-gizlilik)): hassas
+türler nokta, küme veya yakındaki son gözlem kartı olarak hiç görünmez
+(gözlemin anlık görüntüsüne ek olarak türün güncel hassasiyeti de
+denetlenir); ısı haritası çözünürlüğü yakınlaştırmadan seçilirken sunulan
+kümeye sıkıştırılır, açıkça istenen sunulmayan çözünürlük 422
+`invalid_resolution` olur; hassas türün yayılış alanı "burada
+keşfedilebilir" puanında hiç kullanılmaz. Gerekçe:
+[ADR-25](#adr-25-harita-gizlilik-koruyucusu-ve-istemcinin-hesapladığı-konum-hücresi).
+
+**Okuma yolu.**
+
+- *Isı haritası:* görünümün hücre sayısı önce H3 çağrısı yapmadan tahmin
+  edilir; tahmin `1,2 × max_cells_per_query` (4000) değerini aşarsa
+  çözünürlük kabalaştırılır, en kabada da aşarsa 422 `bbox_too_large`.
+  Hücreler ancak sonra (bir iş parçacığında) sayılır. Sayılar karo başına (iki
+  çözünürlük üstteki ata) önbelleklenir; eksik karolar tek sorguda yüklenir.
+- *Noktalar ve kümeler:* görünüm slippy-map karolarına genişletilir (16'dan
+  fazla karo gerekirse daha kaba karolar); her karonun herkese açık nokta
+  satırları önbelleklenir ve bellekte görünüme süzülür. Her süreç önbellekten
+  okuduğu karoların çözülmüş satırlarını önbellek baytlarına anahtarlı ve
+  toplam 50 000 satırla sınırlı tutar. `zoom ≥ cluster_max_zoom` (13) veya
+  en fazla `points_max` (500) nokta varsa noktalar, aksi halde
+  `clamp(zoom − 3, 2, 9)` çözünürlüğünde kümeler döner.
+- *Burada keşfedilebilir:* `near` hücresinin çözünürlük 5 atasının
+  `discoverable_ring` (1) halkasında, `ay ± discoverable_month_window` (1)
+  aylarındaki ısı haritası sayıları ve türün yayılış alanının atanın merkezini
+  kapsayıp kapsamadığı: `skor = yakın_sayı + (yayılış alanında ise max(1, M))`.
+- *Yakındaki son gözlemler:* `near` merkezine `recent_radius_km` (25 km)
+  uzaklıkta, son `recent_days` (30) günde doğrulanmış, herkese açık ve hassas
+  olmayan gözlemler (GiST ön süzgeci ve coğrafya üzerinde `ST_DWithin`).
+
+**Önbellek ve tazelik.** Harita önbellekleri yalnızca TTL ile sınırlıdır
+(sürüm anahtarı yoktur): `map-heatmap` (`heatmap_cache_seconds`, 120 sn),
+`map-points` ve `map-recent` (`points_cache_seconds`, 60 sn). Kullanıcı
+nesneleri, engellemeler, koruyucu ve fotoğraf URL'leri önbellekten sonra her
+istekte uygulanır. Önbellekten gelen nokta ve kartlar döndürülmeden önce
+PostgreSQL'e karşı yeniden denetlenir (`still_public`): bu arada silinen,
+doğrulaması geri alınan veya herkese açık olmaktan çıkan gözlem TTL'yi
+beklemeden kaybolur; kümeler de denetlenmiş satırlardan sayılır. Fotoğraflar
+yalnızca public bucket URL'siyle sunulur, hiçbir zaman presigned değildir.
+Yakındaki son gözlem önbelleğinin anahtarı `near` hücresini değil, JWT
+anahtarından türetilmiş bir HMAC özetini taşır.
+
+### 5.11 Keşif ajandası
+
+`agenda` tüketicisi (`circuif.default.agenda`) doğrulanan gözlem için
+`journal_entries` satırı ekler (`ON CONFLICT (observation_id) DO NOTHING`):
+doğrulanan türün kategorisi, gözlem zamanı ve doğrulandığı andaki içerik
+görünürlüğü (`journal_entries.visibility`) kopyalanır. Silme ve geri almada
+kayıt kalkar.
+
+Her ekleme ve silmeden önce `(kullanıcı, tür)` grubu
+`pg_advisory_xact_lock(hashtextextended('journal:<user>:<species>', 0))` ile
+kilitlenir ve "ilk gözlem" yeniden seçilir: önce diğer işaretler temizlenir,
+sonra en erken kayıt (`observed_at`, eşitlikte `observation_id`) işaretlenir
+(`uq_journal_entries_first_species`). Kilit yalnızca yeniden seçimin
+etrafında değil, yazımdan önce alınır; böylece aynı gruba bütün yazımlar
+sıralanır ve silme ile ekleme kilitlenmez. Daha erken bir gözlemin sonradan
+doğrulanması ve eşit zamanlar doğru sonucu verir.
+
+Okuma: sahibi her kaydı görür; diğerleri profil görünebilirliğine
+(`can_view_profile`) ve `show_journal_publicly` ayarına bağlı olarak yalnızca
+`public` ve (kabul edilmiş takipçiyse) `followers` kayıtlarını görür. Süzme
+SQL'de, keyset sayfalamadan önce yapılır; gözlemin güncel durumu ve
+görünürlüğü ayrıca denetlenir (fail-closed). Sahibi dışındakilere
+`is_first_of_species` her türün görünen en erken kaydı için ilişkili bir
+`NOT EXISTS` ile hesaplanır; gizli bir erken gözlemin varlığı ele verilmez.
+Özet (`/journal/summary`) toplamları ve kategori başına tür sayımlarını verir
+([api.md](api.md#7-keşif-ajandası-journal)).
+
+### 5.12 Bildirimler
+
+`notifications` tüketicisi (`circuif.default.notifications`) altı olayı
+uygulama içi bildirime çevirir (eşleme:
+[api.md](api.md#85-bildirim-türleri)). Alıcı olayın kullanıcısıdır
+(`contest.finalized` için her katılımcı); etkin olmayan veya türü uygulama
+içi kanal için kapatmış alıcılar atlanır. Satırlar
+`dedupe_key = "<event_id>:<kind>"` ile `ON CONFLICT (user_id, dedupe_key)
+DO NOTHING` eklenir ve olay aynı işlemde sahiplenilir. `contest.finalized`
+katılımcıları kullanıcı kimliği sırasıyla `CIRCUIF_NOTIFICATIONS__CONTEST_BATCH_SIZE`
+(500) kişilik partilerle, her parti kendi işleminde işlenir ve olay son
+partiyle sahiplenilir; yarıda kesilen bir teslim işlenmiş partileri dedupe
+anahtarı sayesinde ikinci satır üretmeden tekrarlar. Payload'lar koordinat,
+ad veya serbest metin taşımaz. Okunmuş bildirimler 180 gün sonra her gece
+silinir; okunmamışlar silinmez.
+
+### 5.13 Rozet kural motoru
+
+Rozetler veridir: her `badges` satırı bir strateji adı (`rule_type`) ve onun
+parametrelerini (`rule_params`) taşır; yeni bir rozet veya eşik dağıtım
+gerektirmez (açık/kapalı ilkesi). Strateji bir `BadgeRule`'dur
+(`app/modules/badges/rules.py`): onu tetikleyebilecek olayları (`triggers`),
+parametre modelini (`params_model`, katı, bilinmeyen anahtar yok) ve
+`BadgeFacts` üzerinde saf bir `evaluate` fonksiyonunu tanımlar. Kural kaydı
+(`BadgeRuleRegistry`) yerleşik kurallarla ve `CIRCUIF_BADGES__RULE_PLUGINS`
+içindeki içe aktarma yollarıyla kurulur; bir kural türünü iki kez kaydetmeyi,
+alınan olaylar dışında tetikleyici bildiren kuralı ve kural olmayan nesneyi
+reddeder. Kayıt API'nin açılışında (router lifespan'i) ve işçinin açılışında
+(`worker_init`) kurulur: bozuk bir eklenti API'yi açtırmaz, işçiyi 1 koduyla
+durdurur.
+
+| Kural türü | Parametreler | Tetikleyici | Davranış |
+| --- | --- | --- | --- |
+| `unique_species_count` | `threshold ≥ 1`, isteğe bağlı `category_code` (kategori uzmanlığı) | `observation.verified` | Farklı doğrulanmış tür sayısı eşiğe ulaşınca bir kez |
+| `endemic_species_count` | `threshold ≥ 1` | `observation.verified` | Farklı endemik tür sayısı eşiğe ulaşınca bir kez |
+| `verified_observation_count` | `threshold ≥ 1` | `observation.verified` | Doğrulanmış gözlem sayısı eşiğe ulaşınca bir kez |
+| `contest_winner` | `max_rank ≥ 1` | `contest.finalized` | Sırası `max_rank` veya daha iyi olan kazanana yarışma başına bir kez (`context_key` = yarışma kimliği); yalnızca tekrarlanabilir rozetlerde |
+| `contest_wins_count` | `threshold ≥ 1` | `contest.finalized` | Kazanılan yarışma sayısı eşiğe ulaşınca bir kez |
+| `contest_prize` | — | `contest.finalized` | Kendisi hiçbir şey vermez: yalnızca bir yarışmanın `prize_badge_id` değeri olarak verilen ödül rozetlerinin kural türüdür |
+
+Sayım kuralları rozet tekrarlanabilir olsa bile kilometre taşını bir kez
+verir (`context_key = ''`). Kullanılamayan bir rozet (kayıtlı olmayan kural
+türü, geçersiz parametreler, hata veren veya biçimsiz karar döndüren kural)
+atlanır ve kayıt başına bir kez loglanır; diğer rozetler normal
+değerlendirilir.
+
+**Varsayılan katalog** (`app/modules/badges/catalogue.py`, migration 0004
+sabit UUIDv7 kimlikleriyle `ON CONFLICT (code) DO NOTHING` olarak ekler; bir
+birim testi iki kopyayı eşit tutar):
+
+| Kod | Ad | Kademe | Kural |
+| --- | --- | --- | --- |
+| `first_discovery` | İlk Keşif | `bronze` | `unique_species_count`, eşik 1 |
+| `curious_explorer` | Meraklı Kâşif | `silver` | `unique_species_count`, eşik 10 |
+| `naturalist` | Doğa Bilgini | `gold` | `unique_species_count`, eşik 50 |
+| `endemic_hunter` | Endemik Avcısı | `gold` | `endemic_species_count`, eşik 1 |
+| `endemic_guardian` | Endemik Koruyucusu | `platinum` | `endemic_species_count`, eşik 10 |
+| `expert_plant`, `expert_flower`, `expert_tree`, `expert_animal`, `expert_insect`, `expert_rock`, `expert_mountain` | Bitki, Çiçek, Ağaç, Hayvan, Böcek, Taş ve Kayaç, Dağ Uzmanı | `gold` | `unique_species_count`, eşik 10, kategoriye göre |
+| `contest_champion` | Yarışma Şampiyonu | `special` | `contest_winner`, `max_rank` 1, tekrarlanabilir |
+| `contest_podium` | Yarışma Kürsüsü | `gold` | `contest_winner`, `max_rank` 3, tekrarlanabilir |
+
+**Tüketici** (`circuif.badges.award`):
+
+- `observation.verified`: gözlem olay işlenirken hâlâ doğrulanmış, silinmemiş
+  ve içerik görünürlüğü `public` ise gözlemcinin keşif istatistikleri
+  (farklı tür sayısı, kategori başına, endemik, doğrulanmış gözlem sayısı;
+  hepsi yalnızca herkese açık gözlemlerden) ve yarışma galibiyetleri okunur
+  ve olayın tetiklediği etkin rozetler değerlendirilir. Ödüller herkese
+  açıktır; özel ve takipçilere özel gözlemler sayılmaz ve değerlendirme
+  tetiklemez.
+- `contest.finalized`: olaydaki her kazanan yarışmanın `prize_badge_id`
+  rozetini alır (rozet pasif olsa bile; tekrarlanabilir rozette `context_key`
+  = yarışma kimliği, değilse `''`; `contest_id` her durumda yazılır) ve
+  `contest_winner`, `contest_wins_count` ile eklentiler kazananın sırası ve
+  galibiyet sayısıyla değerlendirilir.
+- Tek işlem olayı sahiplenir (ilk deyim), ödülleri `(user_id, badge_id,
+  context_key)` sırasıyla `ON CONFLICT DO NOTHING RETURNING` ile ekler (bu
+  sıra eşzamanlı sonuçlandırmalarda kilitlenmeyi önler) ve her yeni satır için
+  `badge.awarded` yazar; commit'ten sonra relay hemen tetiklenir. Ödüller
+  yalnızca etkin hesaplara verilir.
+
+**Otomatik geri alma yoktur.** Sonraki bir silme veya geri alma bir sayıyı
+düşürse de verilmiş rozet kalır: başarılar kalıcıdır. Moderatör bir ödülü
+geri alabilir; satır `revoked_at` ve `revoked_by_id` ile korunur, benzersizlik
+kısıtı sayesinde ödül bir daha verilmez ve geri alınmış ödüller hiçbir
+listede görünmez. Liderlik tablolarından gizlenen bir kullanıcının yarışmada
+kazandığı ödüller başkalarına gösterilmez
+([api.md](api.md#113-bir-kullanıcının-rozetleri-get-usersuser_idbadges)).
+Gerekçe: [ADR-24](#adr-24-rozet-kural-motoru-veri-olarak-rozetler-ve-strateji-kaydı).
+
+### 5.14 Yarışmalar
+
+**Yaşam döngüsü.**
+
+```mermaid
+flowchart LR
+  DRAFT["draft"] -->|"publish (moderatör)"| SCHED["scheduled"]
+  SCHED -->|"starts_at"| ACTIVE["active"]
+  ACTIVE -->|"ends_at"| FIN["finished"]
+  FIN -->|"ends_at + ek süre"| FINAL["finished, finalized_at dolu"]
+  FINAL -->|"archive (moderatör)"| ARCH["archived"]
+```
+
+`circuif.maintenance.contest_lifecycle` her `lifecycle_interval_seconds`
+(60 sn) çalışır. Zaman geçişlerini tek bir `UPDATE` deyimiyle uygular: deyim
+değiştireceği her yarışmayı güncellemeden önce kimlik sırasıyla
+`FOR NO KEY UPDATE` kilitler. Girdi yazanlar bir kullanıcının yarışmalarını
+da kimlik sırasıyla `FOR SHARE` kilitlediği için ikisi birbirini bekler ama
+kilitlenmez (ör. biri biterken diğeri başlayan haftalık yarışmalar). Ardından
+ek süresi (`finalize_grace_hours`, 48 sa) dolmuş her bitmiş yarışma kendi
+işleminde, `FOR UPDATE SKIP LOCKED` ile (meşgul olan sonraki tike kalır)
+sonuçlandırılır. Ek süre, bitişte hâlâ uzman incelemesinde olan gözlemlerin
+doğrulanınca sayılabilmesi içindir. `contest-finalize SLUG` komutu ek süreyi
+beklemeden ve kilidi bekleyerek sonuçlandırır.
+
+**Sonuçlandırma** (tek işlem): `finalized_at IS NULL` kilit altında yeniden
+denetlenir; her katılımcı sıralanır ve `final_rank` ile `is_winner` (pozitif
+puanlı ilk `winners_count`, 3) yazılır; yarışmaya bağlı her topluluk
+etkinliğine adsız kazanan özeti yazılır; `finalized_at` ve `contest.finalized`
+yazılır. Yarışma tam bir kez sonuçlanır ve girdiler sonra değişmez (girdi
+yazanlar yalnızca `finalized_at` boşken ilerler).
+
+**Girdiler** (`circuif.default.contests`). Katılım açıktır
+(`POST /contests/{slug}/join`), girdiler otomatiktir: katılımcının doğrulanan
+gözlemi, katıldığı `scheduled`, `active` veya `finished` ve sonuçlanmamış her
+yarışmanın, `starts_at <= observed_at < ends_at` penceresindeyse ve uygunsa
+girdisidir. Uygunluk: içerik görünürlüğü `public` (liderlik tabloları
+herkese açıktır), türü bilinen, kategorisi yarışmanın kategorilerinden,
+`endemic_only` yarışmada endemik, bölgeli yarışmada konumu gizli olmayan ve
+**herkese açık konumu** bölgede kalan (`ST_Covers`, ham nokta hiç
+kullanılmaz). Kilit sırası: gözlem `FOR SHARE`, kullanıcının açık yarışmaları
+kimlik sırasıyla `FOR SHARE`, katılımcı `FOR UPDATE`; girdi `ON CONFLICT
+(contest_id, observation_id) DO NOTHING` eklenir ve katılımcı bütün
+girdilerinden yeniden puanlanır. Silme ve geri almada önce katılımcılar
+kilitlenir, sonra girdiler okunur; böylece eklenmekte olan bir girdi de
+görülür. Katılım iki işlemdir: katılım satırı commit edilir, sonra pencerenin
+uygun doğrulanmış gözlemleri sayfalar halinde eklenir; katılımla yarışan bir
+doğrulama tam bir kez sayılır.
+
+**Puanlama** (`app/modules/contests/scoring.py`, saf fonksiyonlar).
+Katılımcının girdileri `(observed_at, observation_id)` sırasıyla dizilir;
+ilk `max_entries_per_user` girdi sayılır (`NULL` sınırsız), sonrakiler
+`disqualified` ve 0 puandır.
+
+| `scoring_rule` | Sayılan girdinin puanı |
+| --- | --- |
+| `unique_species` | Her türün ilk sayılan girdisi 1, diğerleri 0 |
+| `endemic_count` | Aynısı, yalnızca endemik türler (diğerleri 0) |
+| `verified_count` | Her sayılan girdi 1 |
+| `rarity_weighted` | Her türün ilk sayılan girdisi `1 + 2 · nadirlik` (nadirlik 0–1), diğerleri 0 |
+
+`score` puanların toplamı, `entry_count` sayılan girdi sayısı,
+`last_scored_at` puan getiren en son girdinin `created_at` değeridir. Bütün
+girdi kümesinden yeniden hesaplamak sonucu kesin ve varış sırasından bağımsız
+kılar.
+
+**Eşitlik bozma ve canlı liderlik tablosu.** Sıra `score` azalan,
+`last_scored_at` artan (puansızlar sonda: eşit puanda o puana önce ulaşan
+önde), `user_id`'dir; `ix_contest_participants_leaderboard` indeksinin
+sırasıdır. Sıralar paylaşılmaz; kazananlar pozitif puanlı ilk `winners_count`
+katılımcıdır. Liderlik tablosu sonuçlandırmaya kadar canlıdır: `{items,
+finalized}` slug ve limit başına 5 sn önbelleklenir, çağıranın `me` değeri
+her istekte hesaplanır, engellemeler her istekte uygulanır; etkin olmayan veya
+liderlik tablolarından gizlenen kullanıcılar `null` gösterilir (bu ikisi
+önbellek süresi kadar gecikebilir).
+
+**Yönetim kuralları.** `scheduled` bir yarışmanın kural alanları (pencere,
+puanlama, kategoriler, bölge, endemik bayrağı, girdi sınırı), mevcut veya yeni
+başlangıç şimdiden en fazla 5 dk sonraya düştüğünde donar (409
+`contest_locked`): o andan sonra bir gözlem girdi olabilir ve kurallar mevcut
+puanlarla uyuşmaz hale gelirdi. Bölge en az
+`CIRCUIF_CONTESTS__REGION_MIN_AREA_KM2` (100 km²; ayarın alt sınırı 36,2 km²,
+bir çözünürlük 6 hücresinin ortalama alanı) olmalıdır: daha küçük bir bölgeye
+üyelik hassas bir gözlemin hücresini daraltabilirdi. Gerekçe:
+[ADR-26](#adr-26-yarışmalar-yaşam-döngüsü-ek-süre-puanlama-ve-kilit-sırası).
+
+### 5.15 Duyurular ve topluluk etkinlikleri
+
+- **Duyurular** (`announcements`): `published_at` boşsa yayımlanmamıştır;
+  herkese açık liste yayımlanmış ve süresi dolmamışları sabitlenmişler önce,
+  sonra en yeni sırasıyla verir. Bir duyuru bir yarışmaya veya etkinliğe
+  bağlanabilir.
+- **Topluluk etkinlikleri** (`events`; alan olaylarıyla ilgisi yoktur):
+  `draft` → `published` → `completed`, `draft`/`published` → `cancelled`.
+  `meeting_point` organizatörün herkese açık buluşma noktasıdır, gözlem verisi
+  değildir. Arşiv galerisi yalnızca doğrulanmış, herkese açık ve silinmemiş
+  gözlemlerin fotoğraflarını public bucket URL'siyle gösterir; kaynak gözlem
+  silinirse fotoğraf listeden düşer.
+- **Kazanan özeti:** yarışma sonuçlanınca bağlı etkinliklere adsız bir özet
+  (`{contest_id, finalized_at, winners: [{user_id, rank, score}]}`) yazılır;
+  sonuçlanmış bir yarışmaya sonradan bağlanan etkinliğe özet kopyalanır, bağ
+  değişince yeniden hesaplanır. Adlar okuma anında çağırana göre işlenir
+  (etkin olmayan, gizlenen veya engelli kullanıcılar `null`).
+
 ## 6. Olay teslim semantiği
 
 ```mermaid
@@ -682,6 +1227,7 @@ flowchart LR
   QB --> W
   QD --> W
   W -->|"yan etki + processed_events,<br/>aynı işlem"| PG[("PostgreSQL")]
+  W -->|"akış zaman çizelgeleri"| RD[("Redis")]
   W -->|"başarısız veya sert süre sınırı:<br/>reject, requeue yok"| DLX{{"circuif.dlx<br/>fanout"}}
   DLX --> DLQ[["circuif.dead_letter<br/>inceleme, elle yeniden oynatma"]]
 ```
@@ -698,7 +1244,7 @@ flowchart LR
   `status` (`pending`, `published`, `dead`). Olay `payload`'ı kişisel veri
   (e-posta, ad, ham konum) değil yalnızca kimlikler taşır; katalog bu adlarda
   alan taşıyan olay sınıfını import anında reddeder
-  ([api.md](api.md#8-alan-olayları-kataloğu)). `correlation_id` varsayılan
+  ([api.md](api.md#15-alan-olayları-kataloğu)). `correlation_id` varsayılan
   olarak isteğin `X-Request-ID` değeridir; bir tüketicinin ürettiği olay gelen
   olayın `correlation_id` değerini ve kimliğini (`causation_id`) taşır.
 - Relay (`relay_once()`, görev `circuif.outbox.relay`) `status = 'pending' AND
@@ -803,14 +1349,20 @@ Ek kurallar:
   `processed_events (consumer, event_id)` satırı `INSERT ... ON CONFLICT DO
   NOTHING` ile eklenir; satır eklenmediyse olay daha önce işlenmiştir ve
   atlanır. Bu ekleme yan etkiyle **aynı işlemde** yapılır: ya ikisi birden
-  kalıcı olur ya hiçbiri. `consumer` değeri aboneliğin adıdır (doğrulama için
-  `verification`) ve olaylar işlendikten sonra değiştirilemez.
+  kalıcı olur ya hiçbiri. `consumer` değeri aboneliğin adıdır (ör.
+  `verification`, `agenda`, `feed`) ve olaylar işlendikten sonra
+  değiştirilemez. Yan etkisi veritabanı dışında olan akış tüketicisi bunun
+  tek istisnasıdır: Redis yazımlarından sonra sahiplenir
+  ([bölüm 6.7](#67-faz-3-tüketicileri-sıra-toleransı-ve-sahiplenme)).
 - Doğal idempotency anahtarları ikinci bir koruma katmanıdır:
   `journal_entries.observation_id` benzersiz, `notifications (user_id, dedupe_key)`
-  benzersiz, `user_badges (user_id, badge_id, context_key)` benzersiz.
-- Sayaç artıran yan etkiler (ör. `heatmap_cells.observation_count`) doğası
-  gereği idempotent değildir; bu tüketicilerde `processed_events` koruması
-  zorunludur.
+  benzersiz, `user_badges (user_id, badge_id, context_key)` benzersiz,
+  `contest_entries (contest_id, observation_id)` benzersiz,
+  `heatmap_contributions.observation_id` birincil anahtar, gözlemin akış
+  paylaşımı tek (`uq_posts_observation_share`).
+- Sayılar artırılmaz, kaynaktan yeniden hesaplanır: ısı haritası hücreleri
+  katkı defterinden, yarışma puanları katılımcının bütün girdilerinden. Bu
+  yüzden tekrar teslim ve eşzamanlılık sayıyı bozamaz.
 - Farklı işlemlerin olayları arasında genel bir sıra garantisi yoktur;
   tüketiciler olaydaki kimliklerle kaydın güncel durumunu okur.
 - `processed_events.processed_at` indeksi, eski işaretlerin periyodik
@@ -903,6 +1455,63 @@ görev gövdeleri senkrondur. `app/workers/runtime.py` ikisini bağlar:
   bağlantılarını sonlandırıp ebeveynin soketlerini paylaşılan epoll
   örneğinden çıkaramaz.
 
+### 6.7 Faz 3 tüketicileri: sıra toleransı ve sahiplenme
+
+Doğrulanan gözleme altı tüketici tepki verir. Hepsi `app/modules/<modül>/consumers.py`
+içindedir; Celery görevleri `app/workers/` altında ince sarmalayıcılardır:
+
+| Tüketici | Görev | Kuyruk | Olaylar | Yan etki |
+| --- | --- | --- | --- | --- |
+| `agenda` | `circuif.default.agenda` | `default` | `observation.verified`, `observation.deleted`, `observation.verification_revoked` | `journal_entries`, ilk gözlemin yeniden seçimi |
+| `notifications` | `circuif.default.notifications` | `default` | `observation.verified`, `observation.rejected`, `observation.review_requested`, `observation.verification_revoked`, `badge.awarded`, `contest.finalized` | `notifications` |
+| `map` | `circuif.default.map` | `default` | `observation.verified`, `observation.deleted`, `observation.verification_revoked` | `heatmap_contributions`, `heatmap_cells` |
+| `contests` | `circuif.default.contests` | `default` | `observation.verified`, `observation.deleted`, `observation.verification_revoked` | `contest_entries`, `contest_participants` |
+| `badges` | `circuif.badges.award` | `badges` | `observation.verified`, `contest.finalized` | `user_badges`, `badge.awarded` olayları |
+| `feed` | `circuif.fanout.feed` | `fanout` | `observation.verified`, `observation.deleted`, `observation.verification_revoked` | `posts` (gözlem paylaşımı), Redis `feed:*` anahtarları |
+
+Ortak kurallar:
+
+- **Erken çıkış ve sahiplenme.** Her teslim önce olayın sahiplenilip
+  sahiplenilmediğine bakar (`is_event_claimed`) ve sahiplenilmişse hemen
+  döner. Veritabanı tüketicileri (`agenda`, `notifications`, `map`,
+  `contests`, `badges`) olayı yan etkileriyle **aynı işlemde** sahiplenir;
+  `map` ve `badges` sahiplenmeyi işlemin ilk deyimi yapar, böylece eşzamanlı
+  bir kopya teslim ilk teslimi bekler, sonra olayı sahiplenilmiş bulur ve
+  hiçbir şey yapmaz.
+- **Sıra toleransı.** Tüketiciler olaydaki alanlara değil gözlemin güncel
+  durumuna güvenir: `observation.verified` işlenirken gözlem
+  `observations.service.lock_projection_facts` ile `FOR SHARE` okunur.
+  Gözlem yoksa, silinmişse veya artık doğrulanmış değilse olay sahiplenilir ve
+  başka bir şey yapılmaz. Silme ve geri alma satırı `FOR UPDATE` kilitlediği
+  için ya bu işlemden önce commit edilir (ve görülür: hiçbir şey eklenmez) ya
+  da sonra (ve kendi olayı eklenenleri kaldırır). Kaldırma olayları
+  `was_verified` değerine bakmaz; kaldırılacak bir şey yoksa (silme
+  doğrulamadan önce işlendi) bu bir hata değildir. Böylece olaylar hangi
+  sırada gelirse gelsin sonuç aynıdır.
+- **En son sahiplenme (akış).** `feed` tüketicisinin yan etkileri Redis'te
+  olduğu için veritabanı işlemine katılamaz. Sıra: A işleminde gözlem
+  `FOR SHARE` okunur, paylaşım gönderisi oluşturulur ve sahiplenmeden commit
+  edilir; ardından idempotent Redis yazımları yapılır (hash, zaman çizelgeleri,
+  fan-out; mezar taşı yazılmış bir gönderiye hiçbir yazım işlemez); gönderi
+  yeniden okunur ve bu arada silinmişse kaldırma çalıştırılır; en son B
+  işleminde olay sahiplenilir. Redis yazımları ile sahiplenme arasında bir
+  çökme yalnızca idempotent işin tekrarına yol açar.
+- **Toplu olaylar.** `notifications` tüketicisi `contest.finalized` olayını
+  katılımcı partileriyle, her parti kendi işleminde işler ve olayı son
+  partiyle sahiplenir; tekrarlanan partiler dedupe anahtarı sayesinde ikinci
+  satır üretmez.
+- **Hatalar.** Geçici altyapı hataları (`app.events.consumer.is_transient`:
+  veritabanı, Redis ve depolama bağlantı hataları ve zaman aşımları, S3 5xx
+  ve yavaşlatma yanıtları) `retry_request` ile `RetryRequested`'a çevrilir:
+  görev aynı zarfla `outbox.retry_base_seconds` sonra, en fazla
+  `outbox.max_attempts` kez yeniden denenir. Bozuk zarf veya tüketicinin
+  işlemediği bir olay türü `PermanentEventError`'dır ve dead-letter olur.
+- **Commit sonrası tetik.** Olay yazan tüketiciler (`badges`) ve yarışma
+  yaşam döngüsü commit'ten sonra relay'i hemen tetikler; böylece
+  `badge.awarded` ve `contest.finalized` bildirimleri beat tikini beklemez.
+
+Gerekçe: [ADR-20](#adr-20-faz-3-tüketicileri-sıra-toleransı-ve-sahiplenme-sırası).
+
 ## 7. Konum gizliliği tasarımı
 
 Nadir ve endemik türlerin hassas konumlarının paylaşılması doğa tahribatı
@@ -919,13 +1528,16 @@ flowchart LR
   PREF["user_settings.location_precision<br/>requested_location_visibility"] --> GEN
   GEN --> PUB[("public_location, public_altitude_m<br/>kesin, H3 merkezi veya NULL")]
   GEN --> GRID[("generalized_grid_id<br/>H3 hücresi, hassasta res 6 veya kaba")]
-  GRID -->|"üst hücre"| HEAT[("heatmap_cells<br/>res 4, 5, 6")]
+  GRID -->|"res 4, 5, 6 üst hücreleri"| LEDGER[("heatmap_contributions<br/>katkı defteri")]
+  LEDGER -->|"grup kilidiyle yeniden hesap"| HEAT[("heatmap_cells<br/>res 4, 5, 6")]
   RAW -.->|"yalnızca undefer() ile"| SRV["Doğrulama işçisi ve uzman kararı<br/>bölge uyumu, yeniden genelleştirme"]
   SRV -->|"bölge uyumu sonucu ve uzaklık"| PANEL["Uzman paneli<br/>res 6 bölge veya herkese açık gösterim"]
   GRID -->|"res 6 üst hücre"| PANEL
   GRID -->|"res 6 veya kaba hücre poligonu, gizli konumda yok"| EXTREF["Dış referans<br/>GBIF"]
-  PUB --> CLIENT["İstemci: harita, akış"]
-  HEAT --> CLIENT
+  PUB --> GUARD["SensitiveLocationGuard<br/>hassas tür nokta değil"]
+  GUARD --> CLIENT["İstemci: harita, akış, ajanda, yarışma"]
+  HEAT -->|"en fazla res 6"| CLIENT
+  NEAR["İstemcinin hesapladığı near hücresi<br/>res 5-7, saklanmaz"] --> GUARD
   PHOTO["Orijinal fotoğraf<br/>EXIF GPS içerebilir"] --> UPL[("originals: uploads/<br/>istemci yazar, hiç sunulmaz")]
   UPL -->|"terfi, ETag'e bağlı kopya"| ING[("originals: ingested/<br/>sunucu kopyası, özel")]
   ING --> DERIV["Türev üretimi<br/>EXIF temizlenir"]
@@ -951,7 +1563,10 @@ flowchart LR
 | `observations.generalized_grid_id`, `grid_resolution` | H3 hücresi (int64) ve çözünürlüğü; bir CHECK ikisinin uyumunu korur. Konum gizli olsa bile doldurulur, böylece toplama ve bölgesel sorgular ham noktaya hiç ihtiyaç duymaz. Bu yüzden `hidden` konumlarda ne bu değer ne de ondan türetilen bir hücre herkese açık bir yanıta yazılır (serileştirici kuralı `public_location()`); tek istisna uzman panelinin res 6 bölgesidir ([bölüm 7.5](#75-uzman-paneli-ve-hassas-türler)) |
 | `user_settings.location_precision` | Kullanıcının yeni gözlemleri için varsayılan görünürlüğü |
 | `species_encyclopedia.is_location_sensitive` | Hesaplanan sütun: endemik, koruma altında veya IUCN VU/EN/CR. Hassasiyet kuralının tek doğruluk kaynağı |
-| `heatmap_cells` | Yalnızca H3 hücresi başına sayılar; ham koordinat içermez. `is_sensitive` türden kopyalanır; hassas satırlar en fazla çözünürlük 6'dadır (CHECK) |
+| `heatmap_contributions` | Isı haritasını besleyen her gözlem için saklanan hücrenin çözünürlük 4, 5 ve 6 ataları (`cell_r4`, `cell_r5`, `cell_r6`), ay ve hassasiyet anlık görüntüsü; ham koordinat içermez. Yalnızca konumu gizli olmayan, içerik görünürlüğü `public` gözlemler yazılır. Her hücre sütunu CHECK ile kendi çözünürlüğüne bağlıdır |
+| `heatmap_cells` | Yalnızca H3 hücresi başına sayılar; ham koordinat içermez. Katkı defterinden yeniden hesaplanır; `is_sensitive` katkıların anlık görüntüsünden gelir; hassas satırlar en fazla çözünürlük 6'dadır (CHECK) |
+| `journal_entries.visibility` | Kaydın doğrulandığı andaki içerik görünürlüğü; başka kullanıcıların ajanda görünümü buna göre süzülür (ayrıca gözlemin güncel görünürlüğü denetlenir) |
+| Redis `feed:post:{id}` | Gönderinin herkese açık konumu (kesin nokta veya hücre merkezi; gizli konumda yok); ham koordinat, yükseklik, EXIF ve nesne anahtarı yok ([bölüm 5.9](#59-akış-feedscorer-ve-hibrit-fan-out)) |
 | `moderation_reports.reason = sensitive_location` | Hassas konumu ifşa eden içerik için şikâyet nedeni |
 
 ### 7.2 Yapısal korumalar
@@ -1017,12 +1632,15 @@ Faz 2'de eklenen korumalar:
 | --- | --- | --- | --- | --- |
 | Hassas tür | `sensitive_h3_resolution` | 6 (en fazla 6) | ≈ 36,1 km² | ≈ 3,7 km |
 | Kullanıcının genelleştirdiği konum | `generalized_h3_resolution` | 7 | ≈ 5,2 km² | ≈ 1,4 km |
-| Isı haritası | `heatmap_h3_resolutions` | 4, 5, 6 | ≈ 1770 / 253 / 36,1 km² | ≈ 26 / 9,9 / 3,7 km |
+| Isı haritası | `heatmap_h3_resolutions` | 4, 5, 6 ({4, 5, 6} alt kümesi, 5 zorunlu) | ≈ 1770 / 253 / 36,1 km² | ≈ 26 / 9,9 / 3,7 km |
+| İstemcinin `near` hücresi | — (istemci seçer) | 5, 6 veya 7 | ≈ 253 / 36,1 / 5,2 km² | ≈ 9,9 / 3,7 / 1,4 km |
 
-Yapılandırma doğrulaması üç değişmezi korur: hassas çözünürlük
+Yapılandırma doğrulaması dört değişmezi korur: hassas çözünürlük
 `MAX_SENSITIVE_H3_RESOLUTION` (6) değerinden ince olamaz; hassas çözünürlük
 kullanıcı genelleştirmesinden ince olamaz; ısı haritası çözünürlükleri hassas
-çözünürlükten ince olamaz. Böylece ısı haritası, genelleştirilmiş noktanın
+çözünürlükten ince olamaz; ısı haritası çözünürlükleri {4, 5, 6} kümesinin
+5'i içeren boş olmayan bir alt kümesidir (katkı defteri tam bu sütunları
+saklar, "burada keşfedilebilir" çözünürlük 5'i okur). Böylece ısı haritası, genelleştirilmiş noktanın
 gizlediği ayrıntıyı hiçbir yakınlaştırma düzeyinde açığa çıkaramaz ve ısı
 haritası hücreleri `generalized_grid_id` değerinin üst hücreleri olarak ham
 noktaya dönmeden hesaplanabilir. Aynı sınır veritabanında CHECK kısıtlarıyla
@@ -1063,9 +1681,12 @@ modülünde tek bileşendir (`app/modules/media/dedup.py`); doğrulama işçisi
    seçimine döner. Gözlem herkese açık yüzeylere doğrulandıktan sonra çıkar.
    Bir türün hassasiyeti sonradan değişirse (ör. IUCN durumu güncellenir)
    `species` modülünün bir alan olayı yayınlaması ve bir işçinin etkilenen
-   gözlemleri ve ısı haritası satırlarını yeniden genelleştirmesi
-   tasarlanmıştır; modüller arası veritabanı tetikleyicisi kullanılmaz. Bu
-   görev Faz 4'tedir: Faz 2'de ansiklopediye yazan bir uç nokta yoktur.
+   gözlemleri, katkı defterini ve ısı haritası satırlarını yeniden
+   genelleştirmesi tasarlanmıştır; modüller arası veritabanı tetikleyicisi
+   kullanılmaz. Bu görev Faz 4'tedir: ansiklopediye yazan bir uç nokta henüz
+   yoktur. Faz 3'te harita koruyucusu türün **güncel** hassasiyetini de
+   denetler: sonradan hassaslaşan bir türün gözlemleri nokta katmanlarından
+   hemen kalkar.
 6. CHECK kısıtları bu kuralı ihlal eden satırı veritabanında reddeder; bir
    servis hatası bile hassas bir gözlemi kesin konumla saklayamaz.
 
@@ -1230,6 +1851,60 @@ Anahtardaki sahip segmenti her nesnenin kime ait olduğunu anahtardan
 doğrulamayı sağlar; KVKK silmesinde nesneler `media_assets.owner_id` üzerinden
 bulunur ([ADR-04](#adr-04-hesap-silme-kvkk-anonimleştirmesi)).
 
+### 7.7 Harita, akış ve topluluk yüzeylerinde gizlilik
+
+Faz 3 yüzeyleri (harita, akış, ajanda, yarışma, rozet, bildirim) ham konumu
+hiçbir zaman okumaz: genelleştirmenin sakladığı hücreyi, herkese açık noktayı
+ve `app/modules/observations/service.py` içindeki projeksiyon fonksiyonlarını kullanır (bir test hiçbir
+projeksiyon fonksiyonunun ham sütunları okumadığını doğrular). Kurallar:
+
+- **Endemik gizlilik koruyucusu** (`SensitiveLocationGuard`,
+  `app/modules/map/privacy.py`): konumu hassas türler nokta, küme veya
+  yakındaki son gözlem kartı olarak hiç görünmez; gözlemin hassasiyet anlık
+  görüntüsüne ek olarak türün güncel hassasiyeti de denetlenir. Isı haritası
+  hassas ve hassas olmayan türleri karıştırdığı için hiçbir koşulda
+  `geo.sensitive_h3_resolution` ve `MAX_SENSITIVE_H3_RESOLUTION` (6) değerinden
+  ince sunulmaz; çıktısı yalnızca hücre, hücre merkezi ve sayıdır. Hassas bir
+  türün yayılış alanı "burada keşfedilebilir" puanında kullanılmaz
+  (`in_habitat` `null`); tür yalnızca toplanmış çözünürlük 5 sayılarıyla
+  görünür.
+- **İstemcinin konumu:** istemci kendi konumunu hiçbir zaman koordinat olarak
+  göndermez; çözünürlük 5–7 bir H3 hücresi (`near`) gönderir. Sunucu yalnızca
+  hücre merkezini veya bir üst hücresini kullanır, değeri saklamaz ve
+  loglamaz. Yakındaki son gözlem önbelleğinin anahtarı hücrenin anahtarlı bir
+  özetidir; anonim keşfet sıralaması `near` hücresinin çözünürlük 4 atasıyla
+  paylaşılır.
+- **Akış anlık görüntüleri** yalnızca sırayı (0, 1, 2, ...) saklar, hiçbir
+  zaman `FeedScorer` skorunu saklamaz: skor okuyucunun `geo_proximity`
+  terimini içerir ve diğer terimler Redis ile PostgreSQL'den yeniden
+  hesaplanabildiği için okuyucu kimliğinin yanında saklanan ham skorlar
+  Redis'i okuyan birinin `near` hücresini üçgenlemesine izin verirdi.
+- **Yalnızca herkese açık içerik sayılır:** ısı haritası, "burada
+  keşfedilebilir", harita noktaları, yarışma girdileri ve rozet istatistikleri
+  yalnızca içerik görünürlüğü `public` gözlemleri sayar; özel ve takipçilere
+  özel gözlemler bu yüzeylerde iz bırakmaz (bir rozetin verilme zamanı bile
+  gizli bir doğrulamayı ele vermez).
+- **Yarışma bölgeleri** herkese açık konumla denetlenir ve en az bir
+  çözünürlük 6 hücresi büyüklüğündedir (ayarın alt sınırı 36,2 km²):
+  küçük bir bölgeye üyelik hassas bir gözlemin hücresini daraltamaz.
+- **Fotoğraflar:** harita, yarışma kapakları ve etkinlik galerileri yalnızca
+  public bucket URL'si verir, presigned URL vermez; özele dönen bir fotoğrafın
+  burada URL'si yoktur. Akış ve ajanda takipçilere özel veya özel içerikte
+  kısa ömürlü presigned URL kullanır.
+- **Görünürlük kuralları:** başka bir kullanıcının ajandası ve rozetleri
+  `social.service.can_view_profile` kuralına bağlıdır (hesap etkin, iki
+  yönden birinde engelleme yok, profil `public` veya çağıran kabul edilmiş
+  takipçi); görünmeyen kullanıcı 404 `user_not_found` olur. Ajandada
+  sahibi dışındakiler için "ilk gözlem" görünen kayıtlar içinden seçilir.
+  Liderlik tablolarından gizlenen kullanıcının adı tablolarda `null`
+  gösterilir ve yarışmada kazandığı rozetler başkalarına listelenmez.
+- **Payload ve bildirimler** koordinat, hücre, ad, başka kullanıcının kimliği
+  veya serbest metin taşımaz; yarışma kazanan özeti ad değil kullanıcı kimliği
+  saklar ve adlar okuma anında çağırana göre işlenir.
+- **Testler:** her Faz 3 uç noktasının yanıtları ve Redis'in tamamı
+  (`assert_no_raw_location_in_redis`) ham koordinata, GPS yüksekliğine ve
+  EXIF işaretlerine karşı taranır.
+
 ## 8. Güvenlik
 
 Güvenlik primitifleri (Faz 1) `app/core/security.py` ve `app/core/redis.py`
@@ -1365,15 +2040,19 @@ Rol → izin eşlemesi `app/core/security.py` içinde sabittir:
 | `event:manage` | | | ✓ |
 | `badge:manage` | | | ✓ |
 
-Uzman ve moderatör yetkileri (temel kullanıcı yetkisi dışında) bilinçli olarak
-ayrıktır: uzman tür kimliğine, moderatör topluluğa karar verir; iki rol
+Faz 3'te moderatör izinleri kullanılır: `badge:manage` rozet kataloğunu
+yönetir ve ödül geri alır, `contest:manage` yarışmaları, `announcement:manage`
+duyuruları, `event:manage` topluluk etkinliklerini yönetir
+([api.md](api.md#13-moderatör-uç-noktaları-admin)); `content:moderate` ve
+`report:handle` Faz 4'tedir. Uzman ve moderatör yetkileri (temel kullanıcı
+yetkisi dışında) bilinçli olarak ayrıktır: uzman tür kimliğine, moderatör topluluğa karar verir; iki rol
 birbirini kapsamaz (FOG-6 görev ayrılığı). `expert_specialties` bir uzmanın
 hangi kategorilerdeki gözlemleri inceleyeceğini kaydeder ve inceleme kapsamını
 belirler: uzman kategorisi uzmanlık alanlarından biri olan veya kategorisi
 olmayan gözlemleri görür; uzmanlık alanı olmayan bir uzman yalnızca
 kategorisiz gözlemleri görür (fail-closed). Rol ve uzmanlık alanları yönetici
 komutlarıyla verilir (`python -m app.cli grant-role`, `grant-specialty`,
-`revoke-specialty`; [api.md](api.md#9-operasyon-komutları)). Rol değişikliği
+`revoke-specialty`; [api.md](api.md#16-operasyon-komutları)). Rol değişikliği
 `token_version` değerini artırır ve refresh token'ları iptal eder: kullanıcı
 yeni rolle yeniden giriş yapar. Hesap dondurma ve yasaklama için servis
 fonksiyonu (`set_account_status`) vardır; uç noktası ve komutu Faz 4'teki hesap
@@ -1395,6 +2074,7 @@ için bekleme süresini verir (429 `rate_limited`).
 | `register` | İstemci | 3600 sn'de 5 |
 | `refresh` | İstemci | 300 sn'de 60 |
 | `media-upload` | Kullanıcı | 3600 sn'de 60 |
+| `public-read` | Kimliği doğrulanmış çağıranda kullanıcı, anonimde istemci | 60 sn'de 120 (bütün `/map` ve `/feed` uç noktaları için ortak) |
 
 - Girişte üç sınırlayıcı da parola işinden önce bu sırayla denetlenir;
   `login-account` bir hesabın birçok adresten denenmesini durdurur. Başarılı
@@ -1459,13 +2139,17 @@ Faz 2'nin uygulama katmanı kuralları:
 | --- | --- | --- |
 | Önbellek | Redis `JsonCache`: süresi dolan bir anahtarı yalnızca bir çağıran yeniden hesaplar (`SET NX PX` kilidi), diğerleri yeni değeri bekler; kilit sahibi çökerse okuyucular bloke olmaz. Anahtarlar yapılandırılabilir bir önekle (`CIRCUIF_REDIS__KEY_PREFIX`, varsayılan `circuif`) ad alanlıdır; aynı Redis'i paylaşan ortamlar farklı önek kullanmalıdır | Faz 1 |
 | Redis bağlantıları | Bloklayan bağlantı havuzu (en fazla 100 bağlantı): havuz doluyken bir komut hemen hata vermek yerine en fazla `CIRCUIF_REDIS__POOL_TIMEOUT_SECONDS` (2 sn) boş bağlantı bekler, sonra `ConnectionError` verir. Ani yük (FOG-1) kısa bir kuyruğa dönüşür | Faz 1 |
-| Akış | Takipçi başına Redis ZSET zaman çizelgesi; `fanout` kuyruğundaki görevlerle doldurulur. Herkese açık keşfet akışı `ix_posts_public_created_at` kısmi indeksinden okunur | ZSET'ler Faz 3 |
-| Isı haritası | `heatmap_cells` H3 hücresi × tür × ay için önceden toplanmış sayılar (çözünürlük 4, 5, 6). Isı haritası sorgusu ham gözlemleri toplamaz, indeks taraması + önbellektir | Tablo Faz 1, besleme Faz 3 |
-| Harita noktaları | `public_location` üzerinde GiST indeksi | Faz 1 |
+| Akış | Okuyucu, yazar ve keşfet için Redis ZSET zaman çizelgeleri; hibrit push/pull fan-out (ünlü eşiği 10 000 takipçi); tek Lua betiğiyle hash ve zaman çizelgesi yazımı; soğuk zaman çizelgesi kilitli ve süreç içi tek uçuşla yeniden kurulur; sıralama anlık görüntüsü (900 sn) ve kimliği doğrulanmış ilk sayfada 30 sn yeniden kullanım; toplu puanlama (`score_many`); süreç içi sıralama meta verisi (5 sn) ve tür özeti (60 sn) önbellekleri; bütün hash'ler tek betik çağrısıyla okunur; sayfa başına sabit 6 SQL deyimi ([bölüm 5.9](#59-akış-feedscorer-ve-hibrit-fan-out)) | Faz 3 |
+| Isı haritası | `heatmap_cells` H3 hücresi × tür × ay için önceden toplanmış sayılar (çözünürlük 4, 5, 6), katkı defterinden grup kilidiyle yeniden hesaplanır. Sorgu ham gözlemleri toplamaz: hücre sayısı tahmini (H3 çağrısı yok), karo başına Redis önbelleği (120 sn), eksik karolar tek sorguda | Faz 3 |
+| Harita noktaları | `public_location` üzerinde GiST indeksi; slippy-map karosu başına önbellek (60 sn) ve süreç içi çözülmüş karo önbelleği (50 000 satır); yanıt tek `model_validate` çağrısıyla kurulur; önbellekten okunan satırlar sorgu başına tek denetimle PostgreSQL'e karşı doğrulanır | Faz 3 |
+| Liderlik tablosu | `ix_contest_participants_leaderboard` sırasıyla tek indeks taraması; `{items, finalized}` 5 sn önbelleklenir | Faz 3 |
+| Aşırı yük | Süreç başına en fazla 256 eşzamanlı istek (fazlası beklemeden 503 `overloaded`); veritabanı havuz bekleme süresi 5 sn (sonra 503 `service_unavailable`); ikisi de `Retry-After` taşır, sağlık yoklamaları muaf ([ADR-28](#adr-28-api-aşırı-yük-koruması-ve-okuma-yolu-ayarları)) | Faz 3 |
+| Okuma yolu | Harita ve akış router'ları autocommit okuma oturumu kullanır (`get_read_db_session`: istek başına BEGIN/ROLLBACK yok); havuz ön yoklaması işlemsiz tek tur gidiş-dönüş; kimlik doğrulamada denylist ve kimlik durumu tek `MGET`; toplu kimlik sorguları `= ANY(:uuid[])` ile tek önbelleklenmiş deyim; hiredis yanıt çözücüsü | Faz 3 |
+| Çöp toplayıcı | API süreci hizmet verirken `gc.set_threshold(10000, 20, 20)` (`CIRCUIF_HTTP__GC_THRESHOLDS`); kapanışta önceki eşikler geri yüklenir. Varsayılan eşiklerde süreç içi testte CPU'nun yaklaşık %14'ü döngüsel toplayıcıdaydı | Faz 3 |
 | İndeksler | Kısmi indeksler (inceleme kuyruğu, okunmamış bildirimler, bekleyen outbox), bileşik zaman sıralı indeksler, trigram ad araması, model sürümü başına kısmi HNSW vektör indeksi (bkz. [er-diagram.md](er-diagram.md#7-önemli-kısıtlar-ve-indeksler)) | Faz 1 |
 | Denormalize sayaçlar | `user_profiles` sayaçları, `posts` beğeni/yorum/kaydetme sayıları, `contest_participants.score`, `dm_participants.unread_count`, `dm_conversations.last_message_at` | Faz 1 (şema) |
 | Sayfalama | Keyset (imleç) sayfalama; UUIDv7 ve `(created_at, id)` eşitlik bozucu. İmleçler HMAC ile imzalı, liste kapsamına bağlı ve tek kanonik yazımlıdır (`app/core/pagination.py`); sayfa en fazla 100 öğe | Faz 2 |
-| Bağlantılar | asyncpg havuzu (10 + 20 taşma, `pool_pre_ping`), `statement_timeout` 15 sn, `lock_timeout` uygulamada varsayılan 0 (sınırsız), migration'larda 5 sn; tek olay döngüsünde çalışmayan Celery görevleri için `NullPool` seçeneği (`null_pool=True`) | Faz 1 |
+| Bağlantılar | asyncpg havuzu (10 + 20 taşma, `pool_pre_ping`, bekleme süresi 5 sn), `statement_timeout` 15 sn, `lock_timeout` uygulamada varsayılan 0 (sınırsız), migration'larda 5 sn; tek olay döngüsünde çalışmayan Celery görevleri için `NullPool` seçeneği (`null_pool=True`) | Faz 1 (bekleme süresi Faz 3) |
 | Sunucu değerleri | `eager_defaults`: `updated_at`, hesaplanan sütunlar ve sunucu varsayılanları yazma sırasında `RETURNING` ile gelir; ek `SELECT` veya `refresh()` gerekmez | Faz 1 |
 | Hazır olma yoklaması | Süreç başına 3 sn paylaşılan tek değerlendirme; her kontrol 0,8 sn ile sınırlı | Faz 1 |
 | Yükleme | Presigned POST ile doğrudan nesne depolamaya; API dosya baytı taşımaz; doğrulama asenkron, 202 hemen döner ve relay commit'ten sonra tetiklenir | Faz 2 |
@@ -1475,11 +2159,54 @@ Faz 2'nin uygulama katmanı kuralları:
 | İşçi bağlantıları | İşçi süreci başına tek olay döngüsü ve 2 + 2 bağlantılık veritabanı havuzu; bağlantılar görevler arasında yeniden kullanılır | Faz 2 |
 | Reconcile | Takılan gözlem kiralama ve fotoğraf görünürlüğü onarımının sayfaları `ix_observations_updated_at_id (updated_at, id)` indeksinden okunur; çalışma başına satır sayısı sınırlıdır | Faz 2 |
 | Doğrulama gecikmesi (FOG-2) | Uçtan uca testte gerçek işçiyle gözlem 202 yanıtından yaklaşık 0,6–0,7 sn sonra doğrulanır (sahte adaptörler, tek makine) | Faz 2 (ölçüm) |
-| Serileştirme | JSONB sütunları, önbellek ve hata yanıtları için orjson; 1 KiB üstü yanıtlarda GZip | Faz 1 |
+| Serileştirme | JSONB sütunları, önbellek ve hata yanıtları için orjson; 1 KiB üstü yanıtlarda GZip (Faz 3'ten itibaren seviye 3: seviye 9 akış sayfası başına üç kat CPU harcayıp yalnızca yaklaşık %9 daha küçük gövde üretiyordu) | Faz 1 |
 | Ölçekleme | Durumsuz API replikaları; kuyruk bazında ayrı işçi havuzları | Faz 1 (yapılandırma) |
 
-FOG-1 ve FOG-2 hedeflerinin yük altında ölçümü (500 eşzamanlı kullanıcı,
-eğitilmiş model) Faz 5'teki yük testleriyle yapılacaktır.
+### 9.1 Gecikme testleri ve ölçülen değerler
+
+FOG-1 hedefleri (`backend/tests/integration/perf/latency.py`): akış ve harita
+okumalarında p95 ≤ 500 ms, ısı haritasında p95 ≤ 1500 ms. Testler `slow`
+işaretlidir ve hedefleri **sert** denetler (xfail yoktur): önce her yanıtın
+200 olduğu (ısınma dahil) ve sunucunun hata loglamadığı, sonra p95 hedefleri
+ve yük testinde verim tabanı. p50/p95/maks değerleri ve verim JUnit test
+paketi özellikleri olarak kaydedilir (`asgi_<tür>_*`, `load_<tür>_*`,
+`asgi_throughput_rps`, `asgi_process_cpu_ms_per_request`,
+`load_throughput_rps`, `load_cpu_cores_<parça>`,
+`load_server_cpu_ms_per_request`).
+
+| Test | Kurgu |
+| --- | --- |
+| Süreç içi gecikme (`test_latency.py`) | ASGI istemcisi, 20 eşzamanlı görev × 200 tur (20 000 istek): ana akış ilk ve sonraki sayfa, keşfet, harita noktaları (zoom 11–15), ısı haritası (zoom 6–10) |
+| 500 kullanıcılı yük (`test_feed_load.py`) | `uvicorn app.main:app --workers min(4, CPU)`, işçi başına 10 + 10 havuz bağlantısı; 500 izleyici her biri 150 yazarı takip eder (tam olarak biri ünlü); 500 simüle kullanıcı, her biri kendi token'ı ve kendi `httpx` istemcisiyle (500 bağlantı) 3–5 sn düşünme süresiyle beş isteği döngüler; 10 sn ısınma, 60 sn ölçüm; verim tabanı 90,9 istek/sn (her kullanıcıya hedef gecikmede hizmet) |
+| Hız sınırı (`test_rate_limit.py`) | Ortak `public-read` sınırının kullanıcı ve istemci başına 429 ve `Retry-After` döndürdüğü |
+
+Ölçülen değerler (4 çekirdekli geliştirme sanal makinesi, PostgreSQL, Redis ve
+yük üreticisi aynı makinede):
+
+| Tür | Süreç içi p50 / p95 (ms) | 500 kullanıcı p95 (ms), yalıtılmış 3 çalışma | 500 kullanıcı p95 (ms), tam paket çalışması |
+| --- | --- | --- | --- |
+| Ana akış, ilk sayfa | 184–185 / 216–223 | 29,8–35,1 | 43,6 |
+| Ana akış, sonraki sayfa | 170–172 / 200–202 | 25,5–33,0 | 258,8 |
+| Keşfet | 183–184 / 213–216 | 15,8–35,1 | 53,3 |
+| Harita noktaları | 102–103 / 240–247 | 27,9–30,2 | 36,1 |
+| Isı haritası | 75–76 / 93–94 | 11,8–14,1 | 15,5 |
+| Verim | 132–133 istek/sn | 125,2 istek/sn (sunulan yüke eşit) | 124,6 istek/sn |
+| İstek başına CPU | 7,4–7,5 ms (uygulama + istemci) | 7,5–8,8 ms (sunucu) | 9,4 ms (sunucu) |
+
+Bütün hedefler karşılanır; yük testlerinde 200 dışında yanıt veya zaman aşımı
+yoktur. Tam paket çalışmasında t ≈ 45 sn'de akış uç noktalarında yaklaşık 1
+sn'lik tek bir duraksama sonraki sayfa p95 değerini 259 ms'ye çıkardı (hedefin
+altında; yalıtılmış çalışmalarda görülmedi, harita etkilenmedi). İyileştirmeden
+önceki kodla aynı düzenekte ilk sayfa p95 493 ms, sonraki sayfa 2371 ms,
+keşfet 1117 ms, verim 113,6 istek/sn ve istek başına sunucu CPU'su 20,2 ms
+idi. Süreç içi testte ilk sayfa hedefi 30 sn'lik sıralama yeniden kullanımına
+dayanır: yeniden kullanımsız taze bir sıralama yaklaşık 11 ms CPU harcar.
+
+Gerçek işçiyle Faz 3 uçtan uca testinde (5 çalışma) bütün projeksiyonlar
+doğrulamadan 0,25–0,41 sn sonra (hedef 10 sn), silmeden sonra kaldırmalar
+0,077–0,082 sn içinde, yarışma sonuç bildirimleri sonuçlandırmadan 0,16–0,20
+sn sonra tamamlanır. Ayrı makinelerde (API, PostgreSQL, Redis, yük üreticisi)
+ve eğitilmiş modelle yük testi Faz 5'tedir.
 
 ## 10. Mimari karar kayıtları
 
@@ -1541,7 +2268,7 @@ Her kayıt kısa ADR biçimindedir. Tüm kararların durumu: **Kabul edildi**.
 | Doğrulanmış gözlemler (`verified`) | Anonim olarak envanterde kalır: `user_id` tombstone'u gösterir; tür, `generalized_grid_id`, `public_location`, gözlem zamanı ve doğrulama kararı korunur. `raw_location` ve `altitude_m` bilimsel kaydın parçası olarak yalnızca sunucu tarafında (hassas sütun) kalır. Serbest metin `note` ve `last_verification_error` NULL yapılır. Isı haritası sayıları değişmez |
 | Medya (`media_assets` ve nesneler) | Kullanıcının bütün medyası (avatar, gönderi ve mesaj fotoğrafları, silinen gözlemlerin fotoğrafları) satırlarıyla ve iki bucket'taki bütün nesneleriyle (`uploads/`, `ingested/`, `derived/`) silinir. Korunan doğrulanmış gözlemlerin fotoğraflarında orijinal (`ingested/`; EXIF'inde kamera seri numarası, sahip adı veya GPS olabilir) silinir ve `exif` NULL yapılır; yalnızca EXIF'siz türevler kalır. Nesneler `media_assets.owner_id` üzerinden bulunur; anahtardaki sahip segmenti doğrulamaya yarar |
 | Aktör ve denetim kayıtları (`verified_by_id`, `verification_logs.actor_id`, `granted_by_id`, `handled_by_id`, `moderation_reports.reporter_id`, `created_by_id`) | Değişmez: tombstone'u göstermeye devam eder ve tombstone kişisel veri taşımaz. Kullanıcının açtığı ve onun hakkındaki şikâyetler denetim izi olarak kalır |
-| Başkalarının verisindeki izler | Aktörü bu kullanıcı olan bildirimlerin (`notifications.actor_id` indekslidir) `payload` alanındaki ad ve kullanıcı adı temizlenir; geçmiş etkinliklerin `events.winners_summary` anlık görüntüsünde kullanıcının adı "Silinmiş kullanıcı" ile değiştirilir. Redis'teki kişisel anahtarlar (önbellek, akış zaman çizelgesi) silinir ve gönderileri başkalarının zaman çizelgelerinden çıkarılır |
+| Başkalarının verisindeki izler | Aktörü bu kullanıcı olan bildirimlerin (`notifications.actor_id` indekslidir) `payload` alanındaki ad ve kullanıcı adı temizlenir (Faz 3 bildirimleri ad taşımaz). Geçmiş etkinliklerin `events.winners_summary` anlık görüntüsü ad değil yalnızca kullanıcı kimliği saklar; adlar okuma anında işlendiği için anonimleştirilmiş kullanıcı `null` görünür, özet değişmez. Redis'teki kişisel anahtarlar (önbellek, akış zaman çizelgesi, sıralama yeniden kullanım işaretçisi) silinir ve gönderileri başkalarının zaman çizelgelerinden çıkarılır |
 | Olaylar, loglar, yedekler | Olay `payload`'ları kişisel veri değil yalnızca kimlik taşır; loglar hassas değerleri maskeler ([bölüm 8.6](#86-hata-ve-log-gizliliği)). Yedeklerdeki kopyalar yedek saklama süresi dolunca kendiliğinden silinir (yedekleme politikası Faz 5) |
 
 - **Sonuçlar:** `observations.user_id` `RESTRICT`; aktör/denetim sütunları
@@ -1867,15 +2594,206 @@ Her kayıt kısa ADR biçimindedir. Tüm kararların durumu: **Kabul edildi**.
   0003). Bedeli: tam tarama büyük tablolarda birkaç çalışmaya yayılır ve
   sağlıklı satırları da okur.
 
+### ADR-20 Faz 3 tüketicileri: sıra toleransı ve sahiplenme sırası
+
+- **Bağlam:** Doğrulanan bir gözleme altı modül tepki verir. Olaylar en az bir
+  kez ve farklı işlemler arasında sırasız teslim edilir: silme doğrulamadan
+  önce işlenebilir, aynı olay iki işçide eşzamanlı çalışabilir. Akışın yan
+  etkileri Redis'tedir ve veritabanı işlemine katılamaz.
+- **Karar:** Her tüketici olaydaki kimlikle kaydın güncel durumunu okur
+  (`lock_projection_facts`, `FOR SHARE`; silme ve geri alma `FOR UPDATE`
+  kilitler) ve olay alanlarına değil bu duruma göre davranır. Kaldırma olayları
+  `was_verified` değerine bakmaz; kaldırılacak bir şeyin olmaması hata
+  değildir. Veritabanı tüketicileri olayı yan etkileriyle aynı işlemde
+  sahiplenir (ısı haritası ve rozetlerde işlemin ilk deyimi); akış tüketicisi
+  önce gönderiyi commit eder, sonra idempotent Redis yazımlarını yapar ve olayı
+  en son, ayrı bir işlemde sahiplenir. Sayılar artırılmaz, kaynaktan yeniden
+  hesaplanır. Geçici altyapı hataları aynı zarfla yeniden denenir
+  (`retry_request`).
+- **Sonuçlar:** Sonuç, olayların varış sırasından ve tekrar sayısından
+  bağımsızdır; eşzamanlı kopya teslim ilk teslimi bekler ve bir şey yapmaz.
+  Akışta Redis yazımları ile sahiplenme arasındaki bir çökme yalnızca
+  idempotent işin tekrarıdır; mezar taşları silinmiş bir gönderinin yeniden
+  görünmesini engeller. Bedeli: her tüketici olay başına kaynak satırı yeniden
+  okur ve tek işlemlik bir çalışma yerine kilit alır.
+
+### ADR-21 FeedScorer: eklentili sıralama özellikleri
+
+- **Bağlam:** Akış sıralaması (FG-4) birkaç sinyali birleştirir ve ürün
+  geliştikçe değişecektir (FOG-8); sıralama yalnızca herkese açık veriyle
+  yapılmalıdır (FOG-6).
+- **Karar:** `skor = Σ wᵢ · clamp(fᵢ)`. Altı yerleşik özellik
+  (`recency_decay`, `affinity`, `species_rarity_bonus`,
+  `verification_confidence`, `engagement_velocity`, `geo_proximity`) saf
+  sınıflardır; ağırlıklar yapılandırmadan gelir. Yeni bir özellik `name` ve
+  `value` taşıyan bir sınıftır ve `CIRCUIF_FEED__FEATURE_PLUGINS` ile
+  içe aktarma yoluyla eklenir. Puanlayıcı API açılışında kurulur ve doğrulanır:
+  kayıtlı bir özelliği adlandırmayan ağırlık veya yüklenemeyen eklenti API'yi
+  açtırmaz. Özellik toplu değer de sunabilir (`values`).
+- **Sonuçlar:** Sıralama mevcut kodu değiştirmeden genişletilir; yanlış
+  yapılandırma her akış isteğinde 500 değil açılışta hata verir. Konum sinyali
+  yalnızca istemcinin `near` hücresinin merkezini ve gönderinin herkese açık
+  konumunu kullanır. Bedeli: puanlayıcı etkileşim sayaçlarını Redis hash'inden
+  okur; bu sayaçlar yalnızca hash yeniden kurulunca tazelenir (yanıtlar
+  PostgreSQL'deki güncel sayaçları gösterir).
+
+### ADR-22 Akış: Redis zaman çizelgeleri, hibrit fan-out ve sıralama anlık görüntüsü
+
+- **Bağlam:** Ana akış 500 eşzamanlı kullanıcıda ≤ 0,5 sn olmalıdır (FOG-1).
+  Her okumada takip edilen bütün yazarların gönderilerini PostgreSQL'den
+  toplamak pahalıdır; her gönderiyi her takipçiye yazmak ise çok takipçili
+  yazarlarda yazım fırtınası demektir. İmleçli sayfalar, yeni gönderiler
+  geldikçe kaymamalıdır.
+- **Karar:** Okuyucu, yazar ve keşfet için Redis ZSET zaman çizelgeleri.
+  Takipçisi `celebrity_follower_threshold` (10 000) altındaki yazarların
+  gönderileri takipçilerin var olan ana zaman çizelgelerine itilir; ünlülerin
+  gönderileri okuma anında yazar zaman çizelgesinden çekilir. Bütün yazımlar
+  tek Lua betiğinden geçer; `deleted=1` yapışkan mezar taşıdır; zaman
+  çizelgeleri yalnızca varsa yazılır, eksikse okuma anında kilit ve `"_"`
+  işaretiyle PostgreSQL'den yeniden kurulur. İlk sayfa adayları sıralar ve
+  sıralamayı yalnızca sıra numaralarıyla bir anlık görüntü olarak saklar;
+  sonraki sayfalar o sıralamada ilerler, süresi dolunca 410. Her sayfa
+  PostgreSQL'e karşı denetlenir. Kimliği doğrulanmış, `near`'sız ilk sayfa
+  girdilerinin parmak izi değişmediyse önceki sıralamayı 30 sn yeniden
+  kullanır.
+- **Sonuçlar:** Okuma Redis'ten ve sayfa başına sabit sayıda SQL deyimiyle
+  yapılır; ölçülen p95 değerleri hedefin çok altındadır
+  ([bölüm 9.1](#91-gecikme-testleri-ve-ölçülen-değerler)). Redis kaybı veri
+  kaybı değildir (her şey PostgreSQL'den yeniden kurulur, FOG-5). Silinmiş veya
+  görünmez içerik sayfa denetimi sayesinde hiçbir zaman gösterilmez. Bedeli:
+  yeniden kullanılan bir sıralamada sıra ve aday seçimi en fazla 30 sn eski
+  olabilir; mezar taşları gönderi hash'inin ömrü (30 gün) boyunca yapışkandır,
+  moderasyonun bir gizlemeyi geri alması Faz 4'te mezar taşını temizleyecek
+  bir yol gerektirir.
+
+### ADR-23 Isı haritası katkı defteri ve grup kilidiyle yeniden hesaplama
+
+- **Bağlam:** Isı haritası sayıları doğrulama, silme ve geri almayla
+  değişir; olaylar sırasız ve tekrarlı gelebilir, eşzamanlı tüketiciler aynı
+  hücreye yazabilir. Artırma/azaltma bu koşullarda sayıları bozar; ham noktadan
+  yeniden toplama ise gizlilik ve maliyet açısından kabul edilemez (FOG-6,
+  FOG-1).
+- **Karar:** `heatmap_contributions` gözlem başına tek satırlık bir defterdir
+  (saklanan hücrenin çözünürlük 4/5/6 ataları, ay, hassasiyet). Bir
+  `heatmap_cells` satırı tek bir `(species_id, month, cell_r4)` grubunun saf
+  fonksiyonudur; tüketici ve `heatmap-rebuild` grubu o gruba anahtarlı
+  `pg_advisory_xact_lock` altında defterden yeniden hesaplar.
+- **Sonuçlar:** Sayılar her sırada ve tekrarda kesindir, defterden birebir
+  yeniden kurulabilir (FOG-5); kilit yalnızca aynı grubu yazanları sıralar.
+  Isı haritası ham noktaya hiç dokunmaz ve yalnızca içerik görünürlüğü
+  `public` ve konumu gizli olmayan gözlemleri sayar. Bedeli: her doğrulama bir
+  grubun bütün satırlarını yeniden hesaplar (en fazla birkaç düzine satır) ve
+  defter gözlem başına bir satır yer kaplar.
+
+### ADR-24 Rozet kural motoru: veri olarak rozetler ve strateji kaydı
+
+- **Bağlam:** Rozetler tür sayısına ve yarışma sonuçlarına göre otomatik
+  verilir (FG-8); yeni rozet veya kural eklemek diğer modülleri
+  değiştirmemelidir (FOG-8). Hatalı bir katalog satırı tüketiciyi
+  durdurmamalıdır.
+- **Karar:** Her rozet bir strateji adı (`rule_type`) ve parametreleridir
+  (`rule_params`). Stratejiler `BadgeRule` protokolüne uyan saf sınıflardır
+  (tetikleyiciler, katı parametre modeli, `evaluate`); kayıt yerleşik
+  kurallarla ve `CIRCUIF_BADGES__RULE_PLUGINS` eklentileriyle API ve işçi
+  açılışında kurulur. Moderatörün oluşturduğu rozetin parametreleri kural
+  türüne göre doğrulanır. Kullanılamayan rozet atlanır ve bir kez loglanır.
+  Tüketici olayı sahiplenip ödülleri `ON CONFLICT DO NOTHING` ile ekler ve her
+  yeni ödül için `badge.awarded` yazar. Ödüller otomatik geri alınmaz;
+  moderatör geri alması satırı korur. Yalnızca herkese açık gözlemler ve etkin
+  hesaplar sayılır.
+- **Sonuçlar:** Yeni bir eşik veya kategori rozeti veri değişikliğidir, yeni
+  bir rozet türü tek bir eklenti sınıfıdır. Başarılar kalıcıdır ve geri alınan
+  bir ödül bir daha verilmez. Bedeli: sonradan silinen bir gözlemle kazanılmış
+  rozet kalır; dondurulmuş veya yasaklanmış bir kazanan o yarışmanın ödülünü
+  kalıcı olarak kaçırır (sayım rozetleri hesap yeniden etkinleşince sonraki
+  doğrulamada gelir).
+
+### ADR-25 Harita gizlilik koruyucusu ve istemcinin hesapladığı konum hücresi
+
+- **Bağlam:** Harita hem nokta hem ısı haritası sunar, akış yakınlık sinyali
+  kullanır; endemik türlerin konumu hiçbir katmanda ve hiçbir yakınlaştırmada
+  ince ölçekte görünmemelidir (FOG-6). Kurallar birden çok uç noktaya
+  dağılırsa biri unutulabilir. İstemcinin konumu da kişisel veridir.
+- **Karar:** Bütün harita konum kuralları tek bir saf bileşendedir
+  (`SensitiveLocationGuard`): hassas türler nokta katmanlarına hiç girmez
+  (türün güncel hassasiyeti de denetlenir), ısı haritası çözünürlüğü seçildiği
+  yerde sınırlanır, hassas türün yayılış alanı kullanılmaz. İstemci konumunu
+  çözünürlük 5–7 H3 hücresi olarak gönderir; sunucu merkezini kullanır,
+  saklamaz ve loglamaz. Harita ve akış okumaları tek bir hız sınırı bütçesini
+  paylaşır.
+- **Sonuçlar:** Yeni bir harita uç noktası kuralları tek yerden alır; bir
+  yapılandırma hatası bile çözünürlük 6'dan ince ısı haritası sunduramaz.
+  Sunucu kullanıcının kesin konumunu hiç öğrenmez. Bedeli: yakınlık ve
+  "burada keşfedilebilir" sonuçları hücre çözünürlüğü kadar kabadır.
+
+### ADR-26 Yarışmalar: yaşam döngüsü, ek süre, puanlama ve kilit sırası
+
+- **Bağlam:** Yarışmalar (FG-7) süreli, herkese açık liderlik tablolu ve
+  ödüllüdür. Bitişte uzman incelemesinde bekleyen gözlemler haksız yere
+  kaybolmamalı; sonuç tam bir kez yazılmalı; eşit puanda sıra adil ve
+  belirlenimci olmalı; girdi yazımları ile zaman geçişleri kilitlenmemelidir.
+- **Karar:** `draft` → `scheduled` → `active` → `finished` → (ek süre 48 sa)
+  sonuçlandırma → `archived`. Zaman geçişleri değiştirdiği yarışmaları kimlik
+  sırasıyla `FOR NO KEY UPDATE` kilitleyen tek deyimdir; girdi yazanlar da
+  yarışmaları kimlik sırasıyla `FOR SHARE` kilitler. Sonuçlandırma yarışma
+  başına tek işlemdir (`finalized_at IS NULL` kilit altında yeniden denetlenir,
+  sıralar ve kazananlar, etkinlik özetleri ve `contest.finalized`). Puan
+  katılımcının bütün girdilerinden yeniden hesaplanır; eşitlik `last_scored_at`
+  (önce ulaşan önde), sonra `user_id` ile bozulur; sıralar paylaşılmaz.
+  Girdiler yalnızca herkese açık gözlemlerden, bölge üyeliği herkese açık
+  konumdan hesaplanır; kural alanları başlangıçtan 5 dk önce donar.
+- **Sonuçlar:** İncelemedeki gözlemler ek süre içinde sayılır; eşzamanlı
+  yaşam döngüsü çalışmaları ve girdiler çift sonuç veya kilitlenme üretmez;
+  liderlik tablosu tek indeks taramasıdır. Bedeli: sonuçlar bitişten 48 sa
+  sonra kesinleşir (moderatör `contest-finalize` ile hızlandırabilir);
+  sonuçlandırma bir yarışmanın bütün katılımcılarını belleğe alır (on binlerce
+  katılımcıya kadar uygundur).
+
+### ADR-27 Kopyaların uzman onayında sonuçlandırılması
+
+- **Bağlam:** Kopya kuralı, sonra gönderilmiş bir kopya önce doğrulanmışsa
+  özgünü `duplicate_conflict` ile uzmana gönderir. Uzman özgünü onaylarsa iki
+  canlı doğrulanmış kopya kalır ve kopya ajanda, akış, harita ve yarışmada
+  sayılmaya devam ederdi.
+- **Karar:** Onay, özgünün kopya denetim satırında çakışan olarak işaretli ve
+  `(created_at, id)` sırasında sonra gelen kopyaları aynı işlemde
+  sonuçlandırır: doğrulanmış kopyanın doğrulaması geri alınır
+  (`observation.verification_revoked`), incelemedeki kopya reddedilir
+  (`observation.rejected`). Kopyalar `(created_at, id)` sırasıyla tek deyimde
+  kilitlenir; her biri denetim izine `duplicate_revocation` satırı alır.
+- **Sonuçlar:** Projeksiyonlar geri alma olayını silme gibi işler ve kopya her
+  yüzeyden kalkar; fotoğrafı özele döner. Bütün kararlar gözlem satırlarını aynı
+  genel sırada kilitlediği için kilitlenme olmaz. Bedeli: geri alma zincirleme
+  değildir; üç canlı kopyalık bir zincir üç uzman kararı ister. Rozetler geri
+  alınmaz (ADR-24).
+
+### ADR-28 API aşırı yük koruması ve okuma yolu ayarları
+
+- **Bağlam:** Doygunlukta her isteği kuyruğa almak hepsini yavaşlatır,
+  bağlantı havuzunu tüketir ve sonunda 30 sn'lik zaman aşımlarıyla 500
+  hatalarına dönüşür; ölçümler darboğazın API sürecinin CPU'su olduğunu
+  gösterdi (FOG-1, FOG-3).
+- **Karar:** Süreç başına eşzamanlı istek sınırı (256; fazlası beklemeden 503
+  `overloaded`), 5 sn'lik havuz bekleme süresi (sonra 503
+  `service_unavailable`), ikisinde de `Retry-After`; sağlık yoklamaları muaf.
+  Salt okuma router'ları autocommit oturum kullanır, havuz ön yoklaması
+  işlemsiz yapılır, API süreci daha yüksek çöp toplayıcı eşikleriyle çalışır,
+  GZip seviye 3'tür.
+- **Sonuçlar:** Aşırı yük hızlı ve açık biçimde reddedilir, kabul edilen
+  istekler gecikmesini korur; istek başına sunucu CPU'su yaklaşık 49 ms'den
+  7,5–9,4 ms'ye indi. Bedeli: autocommit oturumda her deyim kendi anlık
+  görüntüsünü alır (READ COMMITTED'da işlem içindekiyle aynı), bu oturumdan
+  yazım yapılmamalıdır; istemciler 503'ü yeniden denemelidir.
+
 ## 11. Faz yol haritası
 
-Faz 3–5'in kapsamı proje önerisindeki geliştirme sürecini izler ve her fazın
+Faz 4–5'in kapsamı proje önerisindeki geliştirme sürecini izler ve her fazın
 başında netleştirilir.
 
 | Faz | Kapsam | Durum |
 | --- | --- | --- |
 | Faz 1 – Altyapı ve veri modeli | Docker Compose yığını (PostgreSQL + PostGIS + pgvector, Redis, RabbitMQ, RustFS), backend imajı, Makefile; yapılandırma ve doğrulaması, veritabanı oturumu, ORM konvansiyonları, Redis (önbellek, hız sınırlama, bloklayan havuz), nesne depolama (anahtar alanları, yükleme terfisi, türev yerleşimi, istemci adresi), güvenlik primitifleri, hata ve log altyapısı (hassas veri maskeleme), sağlık yoklamaları; Celery (kuyruklar, DLX, sert süre sınırında dead-letter, heartbeat kuyruğu); 12 modülün 38 tablosu, ilk migration ve kategori tohumu; birim ve entegrasyon testleri | **Tamamlandı** |
 | Faz 2 – Kimlik ve gözlem doğrulama | Kimlik uç noktaları (FG-1): kayıt, giriş, katı refresh token rotasyonu ve yeniden kullanım tespiti, çıkış ve tüm oturumlardan çıkış, `token_version` ve kimlik durumu önbelleği, giriş/kayıt/yenileme hız sınırları, rol ve uzmanlık alanı komutları; şema düzeyinde hassas alan koruması (`PublicSchema` ve OpenAPI testi); imzalı keyset sayfalama; tür ansiklopedisi uç noktaları (Türkçe katlamalı arama); medya yükleme izni, yükleme onayı ve işleme (EXIF izin listesi, HEIC, türevler, görünürlük taşıma); gözlem oluşturma, listeleme, görüntüleme ve silme ile ortak konum genelleştirme bileşeni (FG-2); olay kataloğu, outbox yazımı, relay ve tüketici idempotency'si; eklenti mimarili hibrit doğrulama hattı, ortak kopya tespiti bileşeni, sahte sınıflandırıcı, gömücü ve GBIF adaptörleri; uzman inceleme akışı ve kategoriye göre kapsam (FG-3); reconcile görevi; migration 0002 (`species_media.media_id`) ve 0003 (`ix_observations_updated_at_id`); uçtan uca testler | **Tamamlandı** |
-| Faz 3 – Akış, harita/ısı haritası ve rozetler | `observation.verified` tüketicileri: keşif ajandası (FG-4); `FeedScorer` ve Redis ZSET üzerinde hibrit fan-out'lu akış (`workers/fanout.py`); harita noktaları, km ızgarası ve endemik gizlilik korumalı ısı haritası, "burada keşfedilebilir" ve yakındaki son gözlemler (FG-5, ortak genelleştirme bileşeniyle); rozet kural motoru (`workers/badge.py`, FG-8); yarışmalar, canlı liderlik tablosu, duyurular ve geçmiş etkinlikler (FG-7); doğrulama ve rozet bildirimleri; doğrulaması geri alınan kopyalar | Planlandı |
-| Faz 4 – Sosyal, mesajlaşma ve ayarlar | Takip/takipçi, paylaşım, beğeni, yorum, kaydetme uç noktaları (FG-6); mesajlaşma (FG-9); ayarlar, hesap yönetimi (dondurma, yasaklama, parola değişikliği) ve KVKK hesap silme (ADR-04), yardım (FG-10); tohum verisi (`make seed`) ve ansiklopedi yönetimi (sistem medyası kaydı, tür hassasiyeti değişince gözlemlerin ve ısı haritasının yeniden genelleştirilmesi) | Planlandı |
-| Faz 5 – İstemciler ve kalite doğrulaması | Flutter mobil istemci (Android/iOS, Prism & Caustics tasarım teması) ve uzman onay paneli; eğitilmiş görsel tanıma modelinin adaptörü; FOG hedeflerine yönelik yük ve dayanıklılık testleri; TLS, yedekleme/geri yükleme ve üretim dağıtımı; dead-letter kuyruğu sınırı ve izlemesi; özele dönen fotoğraflar için CDN temizleme; ihlal edilmiş parola sorgusunun (HIBP) değerlendirilmesi | Planlandı |
+| Faz 3 – Akış, harita/ısı haritası, rozetler ve yarışmalar | 13. modül `feed`; altı olay tüketicisi (`agenda`, `notifications`, `map`, `contests`, `badges`, `feed`) sıra toleransı ve sahiplenme kurallarıyla; üç yeni olay (`observation.verification_revoked`, `contest.finalized`, `badge.awarded`); keşif ajandası ve envanter özeti (FG-4); `FeedScorer` (altı eklentili özellik), Redis ZSET zaman çizelgeleri, hibrit push/pull fan-out, soğuk yeniden kurma ve sıralama anlık görüntüsüyle ana ve keşfet akışı (FG-4); katkı defteri ve danışma kilitli yeniden hesapla ısı haritası, km ızgarası (H3 4–6), endemik gizlilik koruyucusu, harita noktaları ve kümeleri, "burada keşfedilebilir" ve yakındaki son gözlemler (FG-5); uygulama içi bildirimler ve temizliği; rozet kural motoru, varsayılan katalog ve moderatör yönetimi (FG-8); yarışmalar (yaşam döngüsü, ek süre, dört puanlama kuralı, eşitlik bozma, canlı liderlik tablosu), duyurular ve topluluk etkinlikleri (FG-7); uzman onayında kopyaların sonuçlandırılması; ortak okuma hız sınırı, süreç başına aşırı yük koruması ve okuma yolu iyileştirmeleri; migration 0004; `heatmap-rebuild` ve `contest-finalize` komutları; uçtan uca, gecikme ve 500 kullanıcılı yük testleri (hedefler karşılandı) | **Tamamlandı** |
+| Faz 4 – Sosyal, mesajlaşma ve ayarlar | Takip/takipçi, paylaşım (fotoğraf ve not gönderileri), beğeni, yorum, kaydetme uç noktaları (FG-6) ve bunların akışla bütünleşmesi (etkileşim sayaçlarının gönderi hash'ine yazılması, moderasyonun gizlemeyi geri almasında mezar taşının temizlenmesi, takip satırları için kapsayan indeks); mesajlaşma (FG-9); ayarlar, hesap yönetimi (dondurma, yasaklama, parola değişikliği) ve KVKK hesap silme (ADR-04), yardım (FG-10); tohum verisi (`make seed`) ve ansiklopedi yönetimi (sistem medyası kaydı, tür hassasiyeti değişince gözlemlerin, katkı defterinin ve ısı haritasının yeniden genelleştirilmesi) | Planlandı |
+| Faz 5 – İstemciler ve kalite doğrulaması | Flutter mobil istemci (Android/iOS, Prism & Caustics tasarım teması) ve uzman onay paneli; eğitilmiş görsel tanıma modelinin adaptörü; API, PostgreSQL, Redis ve yük üreticisinin ayrı makinelerde olduğu yük ve dayanıklılık testleri; TLS, yedekleme/geri yükleme ve üretim dağıtımı; dead-letter kuyruğu sınırı ve izlemesi; özele dönen fotoğraflar için CDN temizleme; ihlal edilmiş parola sorgusunun (HIBP) değerlendirilmesi | Planlandı |
