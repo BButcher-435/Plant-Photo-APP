@@ -1,6 +1,8 @@
 
 # Gizli bilgiler
 .env
+.env.*
+!.env.example
 
 # Python
 __pycache__/
@@ -8,14 +10,27 @@ __pycache__/
 .venv/
 venv/
 
+# Python araç önbellekleri ve test kapsamı raporları
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+
+# Celery beat zamanlama durumu
+celerybeat-schedule*
+
 # IDE / OS
 .idea/
 .vscode/
 .DS_Store
 
-# Docker volume verileri
+# Docker volume / yerel servis verileri
 pgdata/
-minio-data/
+rustfs-data/
+dump.rdb
 
 # Mobil
 mobile/build/

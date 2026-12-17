@@ -1,1 +1,263 @@
-services: {}
+# Circuif local development stack (`make help` lists the developer commands).
+#
+# Configuration is read from the repository-root .env (copy .env.example).
+# Every variable has a development default, so the stack also starts without
+# a .env file. Every host port is overridable because the same services may
+# already run natively. Published ports bind to 127.0.0.1; only the two ports
+# a mobile client talks to (API and S3 API) follow CLIENT_BIND_ADDRESS, so a
+# physical phone on the LAN can be allowed in when needed.
+#
+# Backend containers always reach the infrastructure through the service
+# hostnames below; the localhost URLs in .env are only for host-side runs.
+
+name: circuif
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+# Environment-specific CIRCUIF_* settings. ONLY the variables listed here reach
+# the backend containers; everything else keeps the defaults in
+# backend/app/core/config.py (a CIRCUIF_* line added to .env alone only affects
+# host-side runs). The secret defaults are the development values the app
+# itself rejects when CIRCUIF_ENVIRONMENT is staging/production.
+x-backend-env: &backend-env
+  CIRCUIF_ENVIRONMENT: ${CIRCUIF_ENVIRONMENT:-development}
+  CIRCUIF_LOG_LEVEL: ${CIRCUIF_LOG_LEVEL:-INFO}
+  CIRCUIF_LOG_JSON: ${CIRCUIF_LOG_JSON:-false}
+  CIRCUIF_CORS_ORIGINS: '${CIRCUIF_CORS_ORIGINS:-[]}'
+  CIRCUIF_DATABASE__URL: postgresql+asyncpg://${POSTGRES_USER:-circuif}:${POSTGRES_PASSWORD:-circuif}@postgres:5432/${POSTGRES_DB:-circuif}
+  CIRCUIF_REDIS__URL: redis://redis:6379/0
+  CIRCUIF_BROKER__URL: amqp://${RABBITMQ_USER:-circuif}:${RABBITMQ_PASSWORD:-circuif}@rabbitmq:5672/${RABBITMQ_VHOST:-circuif}
+  CIRCUIF_BROKER__RESULT_BACKEND: redis://redis:6379/1
+  # The server talks to the store over the compose network...
+  CIRCUIF_STORAGE__ENDPOINT_URL: http://rustfs:9000
+  # ...but presigned upload/download URLs are signed for the address clients
+  # use (SigV4 signs the host, so a URL cannot be rewritten afterwards):
+  # localhost for a browser on this machine, 10.0.2.2 for the Android emulator,
+  # the LAN IP for a physical phone (see .env.example).
+  CIRCUIF_STORAGE__PRESIGN_ENDPOINT_URL: ${CIRCUIF_STORAGE__PRESIGN_ENDPOINT_URL:-http://localhost:${S3_PORT:-9000}}
+  # Public bucket URL handed to clients; defaults to the same client-facing
+  # endpoint so the two never disagree.
+  CIRCUIF_STORAGE__PUBLIC_BASE_URL: ${CIRCUIF_STORAGE__PUBLIC_BASE_URL:-${CIRCUIF_STORAGE__PRESIGN_ENDPOINT_URL:-http://localhost:${S3_PORT:-9000}}/circuif-public}
+  CIRCUIF_STORAGE__ACCESS_KEY: ${S3_ACCESS_KEY:-circuif}
+  CIRCUIF_STORAGE__SECRET_KEY: ${S3_SECRET_KEY:-circuif-dev-secret}
+  CIRCUIF_SECURITY__JWT_SECRET: ${CIRCUIF_SECURITY__JWT_SECRET:-dev-only-insecure-jwt-secret-change-me-0123456789}
+  CIRCUIF_SECURITY__REFRESH_TOKEN_PEPPER: ${CIRCUIF_SECURITY__REFRESH_TOKEN_PEPPER:-dev-only-insecure-refresh-pepper-change-me-012345}
+  # Test suite only (backend/tests/conftest.py): a dedicated database, Redis
+  # db and RabbitMQ vhost, so tests never touch development data and the
+  # running dev worker never consumes test tasks (nor the test worker dev
+  # tasks). `make test` creates the vhost. The storage tests additionally run
+  # against the real RustFS server, in uniquely named throwaway buckets.
+  CIRCUIF_TEST_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-circuif}:${POSTGRES_PASSWORD:-circuif}@postgres:5432/${POSTGRES_TEST_DB:-circuif_test}
+  CIRCUIF_TEST_REDIS_URL: redis://redis:6379/15
+  CIRCUIF_TEST_BROKER_URL: amqp://${RABBITMQ_USER:-circuif}:${RABBITMQ_PASSWORD:-circuif}@rabbitmq:5672/${RABBITMQ_TEST_VHOST:-circuif_test}
+  CIRCUIF_TEST_S3_ENDPOINT_URL: http://rustfs:9000
+  CIRCUIF_TEST_S3_ACCESS_KEY: ${S3_ACCESS_KEY:-circuif}
+  CIRCUIF_TEST_S3_SECRET_KEY: ${S3_SECRET_KEY:-circuif-dev-secret}
+
+# One image ("dev" target) for every backend process. The source tree is
+# bind-mounted so code changes apply without a rebuild (the API reloads
+# itself; `make restart` picks changes up in the Celery processes).
+x-backend: &backend
+  image: circuif-backend:dev
+  build:
+    context: ./backend
+    target: dev
+    args:
+      APP_UID: ${APP_UID:-10001}
+      APP_GID: ${APP_GID:-10001}
+  init: true
+  environment: *backend-env
+  volumes:
+    - ./backend:/app
+  logging: *logging
+
+services:
+  postgres:
+    build: ./infra/postgres
+    image: circuif-postgres:16
+    restart: unless-stopped
+    shm_size: 256mb
+    # terse: error log lines omit DETAIL/HINT/QUERY/CONTEXT. A constraint
+    # violation's DETAIL repeats the whole failing row ("Failing row contains
+    # (...)"), which would put raw GPS coordinates of observations into the
+    # server log (KVKK).
+    command: ["postgres", "-c", "log_error_verbosity=terse"]
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-circuif}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-circuif}
+      POSTGRES_DB: ${POSTGRES_DB:-circuif}
+      POSTGRES_TEST_DB: ${POSTGRES_TEST_DB:-circuif_test}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      # TCP on purpose: during first-time initialisation the entrypoint runs a
+      # temporary socket-only server that must not be reported as ready.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    logging: *logging
+
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec"]
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    logging: *logging
+
+  rabbitmq:
+    image: rabbitmq:4.1-management-alpine
+    # The node name (rabbit@<hostname>) keys the data directory, so it must
+    # survive container re-creation.
+    hostname: rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-circuif}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-circuif}
+      RABBITMQ_DEFAULT_VHOST: ${RABBITMQ_VHOST:-circuif}
+      # Not read by RabbitMQ: `make test` creates this vhost with rabbitmqctl
+      # inside the container, so the name has a single source (.env).
+      CIRCUIF_TEST_VHOST: ${RABBITMQ_TEST_VHOST:-circuif_test}
+    ports:
+      - "127.0.0.1:${RABBITMQ_PORT:-5672}:5672"
+      - "127.0.0.1:${RABBITMQ_MGMT_PORT:-15672}:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 30s
+    logging: *logging
+
+  # S3 compatible object storage. Pinned to a release tag so every team member
+  # runs the same server (multi-arch: amd64 and arm64); S3_IMAGE overrides it.
+  rustfs:
+    image: ${S3_IMAGE:-rustfs/rustfs:1.0.7}
+    restart: unless-stopped
+    environment:
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY:-circuif}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_KEY:-circuif-dev-secret}
+      RUSTFS_CONSOLE_ENABLE: "true"
+      # Empty: log to stdout (`make logs s=rustfs`) instead of files in /logs.
+      RUSTFS_OBS_LOG_DIRECTORY: ""
+    ports:
+      - "${CLIENT_BIND_ADDRESS:-127.0.0.1}:${S3_PORT:-9000}:9000"
+      # The web console uses the root credentials: never exposed beyond loopback.
+      - "127.0.0.1:${S3_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      # The image runs as the non-root user "rustfs"; a fresh named volume
+      # inherits the ownership of the image's /data directory.
+      - rustfs-data:/data
+    healthcheck:
+      # Readiness (storage, IAM and locking initialised), not mere liveness:
+      # init creates buckets and policies as soon as this passes.
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:9000/health/ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    logging: *logging
+
+  # One-shot: schema migrations and object-storage buckets/policies. Every
+  # other backend process waits for it to finish successfully.
+  init:
+    <<: *backend
+    command: ["sh", "-c", "alembic upgrade head && python -m app.cli bootstrap-storage"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rustfs:
+        condition: service_healthy
+
+  api:
+    <<: *backend
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+    restart: unless-stopped
+    ports:
+      - "${CLIENT_BIND_ADDRESS:-127.0.0.1}:${API_PORT:-8000}:8000"
+    depends_on:
+      init:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+    # Liveness only: /health/ready also reflects the dependencies, whose
+    # outage is not a fault of the API process itself.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/live', timeout=4)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  worker:
+    <<: *backend
+    command:
+      - celery
+      - -A
+      - app.workers.celery_app:celery_app
+      - worker
+      - -l
+      - INFO
+      - -Q
+      - default,verification,fanout,badges,outbox,maintenance,outbox_relay,heartbeat
+      - --concurrency
+      - "2"
+    restart: unless-stopped
+    # On SIGTERM Celery stops consuming and waits for running tasks (warm
+    # shutdown). The grace period exceeds the hard task time limit (90 s,
+    # CIRCUIF_BROKER__TASK_TIME_LIMIT_SECONDS; raise both together), so every
+    # running task finishes or is ended by Celery itself before Docker would
+    # SIGKILL the container and the task would run again elsewhere.
+    stop_grace_period: 100s
+    # The worker serves no HTTP: it is healthy when it answers a Celery
+    # remote-control ping over the broker, i.e. it runs and is connected.
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A app.workers.celery_app:celery_app inspect ping --destination \"celery@$${HOSTNAME}\" --timeout 10 >/dev/null"]
+      interval: 30s
+      timeout: 25s
+      retries: 3
+      start_period: 30s
+    depends_on:
+      init:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+
+  beat:
+    <<: *backend
+    # The schedule file is process-local state; keep it out of the bind mount.
+    command: ["celery", "-A", "app.workers.celery_app:celery_app", "beat", "-l", "INFO", "--schedule", "/tmp/celerybeat-schedule"]
+    restart: unless-stopped
+    # No health check: beat only publishes. Its effect is observable through
+    # the worker heartbeat that /health/ready reports.
+    depends_on:
+      init:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+
+volumes:
+  postgres-data:
+  redis-data:
+  rabbitmq-data:
+  rustfs-data:

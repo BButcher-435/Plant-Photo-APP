@@ -1,1 +1,335 @@
-"""Database configuration and session management."""
+"""Database configuration and session management.
+
+PostgreSQL 16 + PostGIS (+ pgvector) accessed through SQLAlchemy 2 async and
+asyncpg. This module owns:
+
+* ``Base`` - the declarative base every module model inherits from, with a
+  deterministic constraint naming convention (stable Alembic diffs).
+* ``Database`` - lazily initialised engine / session factory, one per process.
+* ``get_db_session`` - FastAPI dependency yielding a unit-of-work session.
+* ``violated_constraint`` - the constraint an ``IntegrityError`` reports, for
+  race-safe uniqueness checks (catch the violation, map it by name).
+
+Transaction policy: a session never auto-commits. Services call
+``await session.commit()`` explicitly at the end of a use case; any exception
+escaping the session scope rolls the transaction back.
+
+Server-generated values: every mapper uses ``eager_defaults=True``, so values
+computed by the database (``updated_at`` on UPDATE, generated columns such as
+``species_encyclopedia.is_location_sensitive``, server defaults on INSERT)
+are fetched with ``RETURNING`` during the flush. Without it the ORM expires
+them after an UPDATE, and reading one afterwards would need implicit I/O,
+which ``AsyncSession`` forbids (``MissingGreenlet``).
+
+Mutable column values (JSONB, ARRAY) are treated as immutable: change one by
+assigning a new value, e.g. ``media.variants = {**media.variants, "thumb_256":
+key}`` or ``species.active_months = [*species.active_months, 5]``. JSONB
+columns declared as ``dict[str, Any]`` are additionally wrapped in
+``MutableDict``, which records in-place changes of *top-level* keys
+(``media.variants["thumb_256"] = key``) as a safety net. Changes nested
+deeper (``prefs["post_liked"]["push"] = True``) and in-place changes of
+ARRAY values are NOT detected and would be silently lost on commit: build a
+new value and assign it, or call
+``sqlalchemy.orm.attributes.flag_modified(obj, "column")`` after the edit.
+
+Error privacy (FOG-6, KVKK): bound parameters can contain raw GPS points,
+EXIF data or personal data, and PostgreSQL error details echo whole rows
+(``DETAIL:  Failing row contains (...)``) or key values. The engine therefore
+never renders parameters into exception messages (``hide_parameters``) and
+strips the server's DETAIL/HINT from driver errors before they propagate, so
+neither reaches logs, Celery results or stored error columns. The constraint,
+table and column names stay available on the driver error for diagnostics.
+"""
+
+from __future__ import annotations
+
+import uuid
+from collections import deque
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager
+from datetime import datetime
+from typing import Any
+
+import asyncpg
+import orjson
+from sqlalchemy import DateTime, MetaData, event, text
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import UUID as PG_UUID
+from sqlalchemy.engine.interfaces import ExceptionContext
+from sqlalchemy.exc import EmulatedDBAPIException, IntegrityError
+from sqlalchemy.ext.asyncio import (
+    AsyncAttrs,
+    AsyncEngine,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
+from sqlalchemy.ext.mutable import MutableDict
+from sqlalchemy.orm import DeclarativeBase
+from sqlalchemy.pool import NullPool, Pool
+
+from app.core.config import DatabaseSettings
+from app.core.logging import redact_sensitive_text
+
+# Deterministic names for every constraint/index (PostgreSQL limit: 63 bytes).
+NAMING_CONVENTION: dict[str, str] = {
+    "ix": "ix_%(column_0_label)s",
+    "uq": "uq_%(table_name)s_%(column_0_N_name)s",
+    "ck": "ck_%(table_name)s_%(constraint_name)s",
+    "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
+    "pk": "pk_%(table_name)s",
+}
+
+POSTGRES_IDENTIFIER_MAX_LENGTH = 63
+
+# One shared type instance: ``MutableDict.as_mutable`` associates change
+# tracking with columns whose type *is* this object, and the annotation map
+# hands the same instance to every ``Mapped[dict[str, Any]]`` column.
+JSONB_DICT = MutableDict.as_mutable(JSONB())
+
+# Fields of a PostgreSQL error that echo data: DETAIL carries failing rows and
+# key values, HINT can quote the rejected input (e.g. PostGIS parse errors
+# repeat the geometry text).
+_DATA_BEARING_ERROR_FIELDS = ("detail", "hint")
+
+
+class Base(AsyncAttrs, DeclarativeBase):
+    """Declarative base for all ORM models.
+
+    A model that declares its own ``__mapper_args__`` must merge these in
+    (``{**Base.__mapper_args__, ...}``), because a class attribute replaces
+    the inherited dict instead of extending it.
+    """
+
+    metadata = MetaData(naming_convention=NAMING_CONVENTION)
+
+    type_annotation_map = {
+        datetime: DateTime(timezone=True),
+        uuid.UUID: PG_UUID(as_uuid=True),
+        dict[str, Any]: JSONB_DICT,
+    }
+
+    __mapper_args__: Any = {"eager_defaults": True}
+
+
+def _json_dumps(value: Any) -> str:
+    return orjson.dumps(value, option=orjson.OPT_NON_STR_KEYS).decode()
+
+
+def _exception_chain(root: BaseException) -> Iterator[BaseException]:
+    """Every exception reachable from ``root`` through causes, contexts and
+    SQLAlchemy's ``orig`` links, each exactly once."""
+    seen: set[int] = set()
+    pending: list[BaseException] = [root]
+    while pending:
+        current = pending.pop()
+        if id(current) in seen:
+            continue
+        seen.add(id(current))
+        yield current
+        linked = (current.__cause__, current.__context__, getattr(current, "orig", None))
+        pending.extend(item for item in linked if isinstance(item, BaseException))
+
+
+def _strip_driver_error_details(context: ExceptionContext) -> None:
+    """``handle_error`` hook: drop data-bearing text from database errors.
+
+    asyncpg's ``PostgresError.__str__`` appends DETAIL and HINT, and
+    tracebacks render the whole exception chain, so ``hide_parameters`` alone
+    would still let ``Failing row contains (...)`` (raw point included) reach
+    the logs. SQLAlchemy's emulated DBAPI error keeps its own copy of DETAIL.
+    Messages that quote a value themselves (asyncpg's client-side "invalid
+    input for query argument $n: <value>") are redacted in place, including
+    the already formatted message of the SQLAlchemy exception about to be
+    raised.
+    """
+    roots = (context.sqlalchemy_exception, context.original_exception)
+    for root in (root for root in roots if root is not None):
+        for error in _exception_chain(root):
+            if isinstance(error, asyncpg.PostgresError | EmulatedDBAPIException):
+                for field in _DATA_BEARING_ERROR_FIELDS:
+                    if getattr(error, field, None) is not None:
+                        setattr(error, field, None)
+            if error.args and isinstance(error.args[0], str):
+                redacted = redact_sensitive_text(error.args[0])
+                if redacted != error.args[0]:
+                    error.args = (redacted, *error.args[1:])
+
+
+def violated_constraint(error: IntegrityError) -> str | None:
+    """Name of the constraint an integrity error reports (``None`` if unknown).
+
+    The name lives on the driver's error (asyncpg's ``constraint_name``),
+    which SQLAlchemy's adapter error carries as ``orig`` and, depending on
+    the driver and its version, as the ``__cause__`` or the ``__context__``
+    of the error it raises. The chain from ``orig`` is searched breadth
+    first, causes before contexts, each exception once (a cyclic chain
+    terminates), so the nearest error that names a constraint wins. The name
+    is a schema identifier, never data.
+    """
+    start: BaseException = error.orig if isinstance(error.orig, BaseException) else error
+    pending: deque[BaseException] = deque([start])
+    seen: set[int] = set()
+    while pending:
+        current = pending.popleft()
+        if id(current) in seen:
+            continue
+        seen.add(id(current))
+        name = getattr(current, "constraint_name", None)
+        if isinstance(name, str) and name:
+            return name
+        pending.extend(
+            link for link in (current.__cause__, current.__context__) if link is not None
+        )
+    return None
+
+
+def create_engine(
+    settings: DatabaseSettings,
+    *,
+    application_name: str = "circuif",
+    null_pool: bool = False,
+) -> AsyncEngine:
+    """Create an async engine.
+
+    ``null_pool=True`` is meant for Celery workers that run each task in a fresh
+    event loop (asyncpg connections are bound to the loop that created them).
+    """
+    connect_args: dict[str, Any] = {
+        "server_settings": {
+            "application_name": application_name,
+            "timezone": "UTC",
+            "statement_timeout": str(settings.statement_timeout_ms),
+            # Session-level, so it also applies to statements outside an
+            # explicit transaction and survives transaction_per_migration.
+            "lock_timeout": str(settings.lock_timeout_ms),
+        }
+    }
+    kwargs: dict[str, Any] = {
+        "echo": settings.echo,
+        # Unconditional: parameters are rendered neither into exception
+        # messages nor into echo output (see the module docstring).
+        "hide_parameters": True,
+        "pool_pre_ping": True,
+        "json_serializer": _json_dumps,
+        "json_deserializer": orjson.loads,
+        "connect_args": connect_args,
+    }
+    if null_pool:
+        kwargs["poolclass"] = NullPool
+    else:
+        kwargs.update(
+            pool_size=settings.pool_size,
+            max_overflow=settings.max_overflow,
+            pool_timeout=settings.pool_timeout_seconds,
+            pool_recycle=settings.pool_recycle_seconds,
+        )
+    engine = create_async_engine(settings.url, **kwargs)
+    event.listen(engine.sync_engine, "handle_error", _strip_driver_error_details)
+    return engine
+
+
+def create_sessionmaker(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
+    return async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
+
+
+class DatabaseNotInitializedError(RuntimeError):
+    """Raised when the database is used before ``Database.init`` was called."""
+
+
+class Database:
+    """Per-process holder of the engine and the session factory."""
+
+    def __init__(self) -> None:
+        self._engine: AsyncEngine | None = None
+        self._sessionmaker: async_sessionmaker[AsyncSession] | None = None
+        # Engines inherited across fork(), and the pools they had (which
+        # dispose(close=False) replaces), kept referenced so that no finalizer
+        # ever touches connections the parent still uses.
+        self._abandoned: list[AsyncEngine] = []
+        self._abandoned_pools: list[Pool] = []
+
+    @property
+    def is_initialized(self) -> bool:
+        return self._engine is not None
+
+    def reset_after_fork(self) -> None:
+        """Forget the engine without closing its connections (forked child).
+
+        The pooled connections' sockets are shared with the parent process;
+        closing them here would terminate the parent's sessions. The pool is
+        replaced without touching them (``dispose(close=False)``) and the
+        engine is kept referenced, then :meth:`init` creates a fresh one.
+
+        The replaced pool is kept referenced as well: ``dispose`` drops the
+        engine's only reference to it, and if the child's garbage collector
+        then finalised its asyncpg connections, their ``terminate()`` would
+        unregister the sockets from the epoll instance the child shares with
+        the parent, which would then wait forever for its next reply.
+        """
+        if self._engine is not None:
+            self._abandoned_pools.append(self._engine.sync_engine.pool)
+            self._engine.sync_engine.dispose(close=False)
+            self._abandoned.append(self._engine)
+        self._engine = None
+        self._sessionmaker = None
+
+    def init(
+        self,
+        settings: DatabaseSettings,
+        *,
+        application_name: str = "circuif",
+        null_pool: bool = False,
+    ) -> None:
+        if self._engine is not None:
+            return
+        self._engine = create_engine(
+            settings, application_name=application_name, null_pool=null_pool
+        )
+        self._sessionmaker = create_sessionmaker(self._engine)
+
+    @property
+    def engine(self) -> AsyncEngine:
+        if self._engine is None:
+            msg = "Database.init() has not been called"
+            raise DatabaseNotInitializedError(msg)
+        return self._engine
+
+    @property
+    def sessionmaker(self) -> async_sessionmaker[AsyncSession]:
+        if self._sessionmaker is None:
+            msg = "Database.init() has not been called"
+            raise DatabaseNotInitializedError(msg)
+        return self._sessionmaker
+
+    async def dispose(self) -> None:
+        if self._engine is not None:
+            await self._engine.dispose()
+        self._engine = None
+        self._sessionmaker = None
+
+    @asynccontextmanager
+    async def session(self) -> AsyncIterator[AsyncSession]:
+        """Yield a session; roll back if the block raises. Never auto-commits."""
+        async with self.sessionmaker() as session:
+            try:
+                yield session
+            except BaseException:
+                await session.rollback()
+                raise
+
+    async def ping(self) -> dict[str, str]:
+        """Round-trip to the database and report PostGIS availability."""
+        async with self.engine.connect() as conn:
+            await conn.execute(text("SELECT 1"))
+            postgis = await conn.scalar(text("SELECT postgis_lib_version()"))
+        return {"postgis": str(postgis)}
+
+
+db = Database()
+
+
+async def get_db_session() -> AsyncIterator[AsyncSession]:
+    """FastAPI dependency: one session (unit of work) per request."""
+    async with db.session() as session:
+        yield session

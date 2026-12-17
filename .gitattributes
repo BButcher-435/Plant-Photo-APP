@@ -1,0 +1,23 @@
+# Text files are stored and checked out with LF on every platform. Shell
+# scripts, the Makefile, Dockerfiles and YAML run inside Linux containers (or
+# WSL2), where CRLF breaks them: an initdb script with CRLF fails with
+# "/usr/bin/env: 'bash\r'", which leaves a half-initialised database volume.
+# This overrides Git for Windows' default core.autocrlf=true.
+* text=auto eol=lf
+
+# Binary formats: never normalise line endings or diff them as text.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.heic binary
+*.heif binary
+*.ico binary
+*.pdf binary
+*.gz binary
+*.zip binary
+*.ttf binary
+*.otf binary
+*.woff binary
+*.woff2 binary

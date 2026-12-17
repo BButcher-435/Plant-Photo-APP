@@ -1,8 +1,120 @@
 [project]
-name = "plant-photo-app"
+name = "circuif-backend"
 version = "0.1.0"
+description = "Circuif - nature observation, hybrid species verification and community platform (backend)."
 requires-python = ">=3.11"
-dependencies = []
+license = { text = "Proprietary" }
+dependencies = [
+    # Web / API
+    "fastapi>=0.120",
+    "uvicorn[standard]>=0.32",
+    "pydantic>=2.10",
+    "pydantic-settings>=2.7",
+    "email-validator>=2.2",
+    "python-multipart>=0.0.20",
+    "orjson>=3.10",
+    # Persistence (PostgreSQL + PostGIS + pgvector)
+    "sqlalchemy[asyncio]>=2.1",
+    "asyncpg>=0.30",
+    "alembic>=1.14",
+    "geoalchemy2>=0.17",
+    "shapely>=2.0",
+    "pgvector>=0.3.6",
+    # Spatial indexing (location generalisation / heatmap)
+    "h3>=4.1",
+    # Cache, rate limiting, timelines
+    "redis>=5.2",
+    # Background processing (RabbitMQ broker via py-amqp, Redis result backend)
+    "celery[redis]>=5.4",
+    # Security
+    "argon2-cffi>=23.1",
+    "pyjwt>=2.10",
+    # Object storage (S3 compatible: RustFS / AWS S3)
+    "aioboto3>=13.2",
+    # Image processing (thumbnails, EXIF, perceptual hashing). pillow-heif adds
+    # the HEIF/HEIC decoder Pillow lacks: iPhone cameras upload HEIC by default.
+    "pillow>=11.0",
+    "pillow-heif>=1.9",
+    "imagehash>=4.3",
+    # Outbound HTTP (external reference adapters), resilience, logging
+    "httpx>=0.28",
+    "tenacity>=9.0",
+    "structlog>=24.4",
+]
+
+[project.optional-dependencies]
+# Real species-recognition model adapter (Phase 2+). Heavy; not installed by default.
+ml = [
+    "torch>=2.5",
+    "torchvision>=0.20",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.25",
+    "pytest-cov>=6.0",
+    "asgi-lifespan>=2.1",
+    "moto[server,s3]>=5.0",
+    "ruff>=0.8",
+    "mypy>=1.13",
+    "celery-types>=0.22",
+    "boto3-stubs[s3]>=1.35",
+]
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["app"]
+
+[tool.uv]
+default-groups = ["dev"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+addopts = "-ra --strict-markers"
+markers = [
+    "integration: needs live infrastructure (PostgreSQL/PostGIS, Redis, ...)",
+]
+filterwarnings = [
+    "error::sqlalchemy.exc.SAWarning",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-exclude = ["alembic/versions"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "N", "S", "ASYNC", "RUF", "SIM", "PL", "DTZ"]
+ignore = [
+    "PLR0913",  # many-argument constructors are fine for settings/factories
+    "PLR2004",  # magic values in comparisons are acceptable in tests/config
+    "S101",     # assert is fine (tests)
+    "B008",     # FastAPI Depends() in defaults
+    "RUF012",   # SQLAlchemy __table_args__ class attributes
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app"]
+# backend/alembic (migration scripts) would otherwise shadow the alembic package.
+known-third-party = ["alembic"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S105", "S106", "PLR2004", "S311"]
+"alembic/**" = ["E501"]
+# Turkish documentation text (dotless i is a real letter there).
+"scripts/docs_tool.py" = ["RUF001"]
+
+[tool.mypy]
+python_version = "3.11"
+plugins = ["pydantic.mypy"]
+strict = true
+ignore_missing_imports = true
+exclude = ["alembic/versions/"]
