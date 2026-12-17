@@ -32,8 +32,14 @@ workers never consume (and re-execute) dead letters.
 Tasks are routed by name: ``circuif.<queue>.<task>`` goes to ``<queue>``.
 Exceptions are listed in :data:`TASK_ROUTES` by exact name: the outbox relay
 (``circuif.outbox.relay``) has a queue of its own, see
-:func:`outbox_relay_queue`, and the outbox cleanup and the verification
-reconcile (``circuif.verification.reconcile``) run on ``maintenance``.
+:func:`outbox_relay_queue`, and the outbox cleanup, the verification
+reconcile (``circuif.verification.reconcile``), the notifications purge
+(``circuif.maintenance.notifications_purge``) and the contest lifecycle
+(``circuif.maintenance.contest_lifecycle``) run on ``maintenance``. Tasks
+named ``circuif.default.<task>`` (the journal, notification, heatmap and
+contest consumers) fall through to the default queue; the badge consumer
+(``circuif.badges.award``) goes to ``badges`` and the feed fan-out consumer
+(``circuif.fanout.feed``) to ``fanout`` by their names.
 
 The worker heartbeat (:mod:`app.workers.heartbeat`) and the outbox relay
 have queues of their own that every worker consumes whatever ``-Q``/``-X``
@@ -94,6 +100,24 @@ REFRESH_TOKEN_PURGE_SCHEDULE = crontab(hour=3, minute=47)
 VERIFY_TASK_NAME = "circuif.verification.verify_observation"
 RECONCILE_TASK_NAME = "circuif.verification.reconcile"
 RECONCILE_INTERVAL_SECONDS = 300.0
+# Journal and notifications (app.workers.projections): the agenda and
+# notifications event consumers on the default queue, and the daily purge of
+# old read notifications on the maintenance queue.
+AGENDA_TASK_NAME = "circuif.default.agenda"
+NOTIFICATIONS_TASK_NAME = "circuif.default.notifications"
+NOTIFICATIONS_PURGE_TASK_NAME = "circuif.maintenance.notifications_purge"
+NOTIFICATIONS_PURGE_SCHEDULE = crontab(hour=4, minute=17)
+# Heatmap (app.workers.heatmap): the map event consumer, on the default queue.
+MAP_TASK_NAME = "circuif.default.map"
+# Badges (app.workers.badge): the badge engine's event consumer, on the badges queue.
+BADGES_TASK_NAME = "circuif.badges.award"
+# Feed (app.workers.fanout): the feed fan-out event consumer, on the fanout queue.
+FEED_TASK_NAME = "circuif.fanout.feed"
+# Contests (app.workers.contests): the contest entry consumer on the default queue,
+# and the lifecycle (time transitions, finalisation) on the maintenance queue every
+# contests.lifecycle_interval_seconds.
+CONTESTS_TASK_NAME = "circuif.default.contests"
+CONTEST_LIFECYCLE_TASK_NAME = "circuif.maintenance.contest_lifecycle"
 
 # Task modules every worker imports (``--include`` adds more).
 TASK_MODULES = (
@@ -101,6 +125,11 @@ TASK_MODULES = (
     "app.workers.outbox",
     "app.workers.maintenance",
     "app.workers.verify",
+    "app.workers.projections",
+    "app.workers.heatmap",
+    "app.workers.badge",
+    "app.workers.fanout",
+    "app.workers.contests",
 )
 
 # Adapter name (``verification.classifier`` / ``external_reference``) of the
@@ -166,6 +195,8 @@ TASK_ROUTES = {
     RELAY_TASK_NAME: {"queue": OUTBOX_RELAY_QUEUE_NAME},
     CLEANUP_TASK_NAME: {"queue": MAINTENANCE_QUEUE},
     RECONCILE_TASK_NAME: {"queue": MAINTENANCE_QUEUE},
+    NOTIFICATIONS_PURGE_TASK_NAME: {"queue": MAINTENANCE_QUEUE},
+    CONTEST_LIFECYCLE_TASK_NAME: {"queue": MAINTENANCE_QUEUE},
     **{
         f"circuif.{name}.*": {"queue": name} for name in WORKER_QUEUE_NAMES if name != DEFAULT_QUEUE
     },
@@ -307,6 +338,14 @@ def beat_schedule(settings: Settings) -> dict[str, dict[str, Any]]:
         "verification-reconcile": {
             "task": RECONCILE_TASK_NAME,
             "schedule": RECONCILE_INTERVAL_SECONDS,
+        },
+        "notifications-purge": {
+            "task": NOTIFICATIONS_PURGE_TASK_NAME,
+            "schedule": NOTIFICATIONS_PURGE_SCHEDULE,
+        },
+        "contest-lifecycle": {
+            "task": CONTEST_LIFECYCLE_TASK_NAME,
+            "schedule": settings.contests.lifecycle_interval_seconds,
         },
     }
 
