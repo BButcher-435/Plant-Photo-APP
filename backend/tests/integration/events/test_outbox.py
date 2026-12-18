@@ -22,6 +22,7 @@ from app.events.outbox import (
     requeue_dead_events,
 )
 from tests.integration.events.helpers import load, record, submitted
+from tests.locks import backend_pid, wait_until_blocked
 
 # --- record_event -----------------------------------------------------------------
 
@@ -94,12 +95,15 @@ async def test_concurrent_claims_admit_one_transaction(
     session_factory: async_sessionmaker[AsyncSession],
 ) -> None:
     event_id = uuid.uuid4()
-    async with session_factory() as first, session_factory() as second:
+    async with (
+        session_factory() as first,
+        session_factory() as second,
+        session_factory() as observer,
+    ):
         assert await claim_event(first, "verification", event_id) is True
         # The second claim waits for the first transaction's outcome.
         pending = asyncio.create_task(claim_event(second, "verification", event_id))
-        await asyncio.sleep(0.2)
-        assert not pending.done()
+        await wait_until_blocked(observer, pending, holder_pid=await backend_pid(first))
         await first.commit()
 
         assert await asyncio.wait_for(pending, 10) is False

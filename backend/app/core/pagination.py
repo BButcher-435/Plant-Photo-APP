@@ -247,8 +247,12 @@ def cursor_codec(settings: SecuritySettings) -> CursorCodec:
     return _codec_for_secret(settings.jwt_secret.get_secret_value())
 
 
-def get_cursor_codec(request: Request) -> CursorCodec:
-    """FastAPI dependency: the codec of the application's settings."""
+async def get_cursor_codec(request: Request) -> CursorCodec:
+    """FastAPI dependency: the codec of the application's settings.
+
+    A coroutine although it awaits nothing: FastAPI runs a plain function
+    dependency in its thread pool, a thread hop on every request.
+    """
     settings: Settings = request.app.state.settings
     return cursor_codec(settings.security)
 
@@ -264,7 +268,7 @@ class PageRequest:
     cursor: str | None = None
 
 
-def page_request(
+async def page_request(
     limit: Annotated[
         int, Query(ge=1, le=MAX_PAGE_LIMIT, description="Maximum number of items")
     ] = DEFAULT_PAGE_LIMIT,
@@ -277,7 +281,8 @@ def page_request(
         ),
     ] = None,
 ) -> PageRequest:
-    """FastAPI dependency parsing the pagination query parameters."""
+    """FastAPI dependency parsing the pagination query parameters (a coroutine: no thread
+    pool hop, see :func:`get_cursor_codec`)."""
     return PageRequest(limit=limit, cursor=cursor)
 
 

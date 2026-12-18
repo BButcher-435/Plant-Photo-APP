@@ -13,7 +13,7 @@ import math
 import secrets
 import time
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, TypeVar, cast
 
@@ -195,6 +195,79 @@ class SlidingWindowRateLimiter:
     async def reset(self, identifier: str) -> None:
         """Forget the window of ``identifier`` (e.g. after a successful login)."""
         await self._redis.delete(self._key(identifier))
+
+
+# Several sliding windows of one request in one round trip: the windows are checked in
+# order exactly like consecutive single-window scripts (one Redis TIME for all): a window
+# with room records the request; the first full window stops the run and later windows are
+# neither checked nor charged. Returns {0, 0} when every window admitted the request, else
+# {index of the refusing window (1-based), milliseconds until it has room}.
+_SLIDING_WINDOWS_LUA = """
+local now_parts = redis.call('TIME')
+local now_us = tonumber(now_parts[1]) * 1000000 + tonumber(now_parts[2])
+local member = now_parts[1] .. '.' .. now_parts[2] .. ':' .. ARGV[#ARGV]
+for i = 1, #KEYS do
+    local key = KEYS[i]
+    local limit = tonumber(ARGV[2 * i - 1])
+    local window_us = tonumber(ARGV[2 * i])
+    redis.call('ZREMRANGEBYSCORE', key, '-inf', now_us - window_us)
+    if redis.call('ZCARD', key) >= limit then
+        local oldest = redis.call('ZRANGE', key, 0, 0, 'WITHSCORES')
+        return {i, math.ceil((tonumber(oldest[2]) + window_us - now_us) / 1000)}
+    end
+    redis.call('ZADD', key, now_us, member)
+    redis.call('PEXPIRE', key, math.ceil(window_us / 1000))
+end
+return {0, 0}
+"""
+
+
+@dataclass(frozen=True, slots=True)
+class SlidingWindow:
+    """One limiter of :func:`hit_sliding_windows`, named like a sliding window limiter."""
+
+    name: str
+    limit: int
+    window_seconds: float
+
+
+@dataclass(frozen=True, slots=True)
+class WindowsResult:
+    """``refused`` is the first window without room (``None``: every window admitted)."""
+
+    refused: SlidingWindow | None
+    retry_after_seconds: int
+
+
+async def hit_sliding_windows(
+    redis: Redis, *, key_prefix: str, windows: Sequence[SlidingWindow], identifier: str
+) -> WindowsResult:
+    """Count one request of ``identifier`` against several limiters in one round trip.
+
+    Equivalent to calling :meth:`SlidingWindowRateLimiter.hit` for each window
+    in order and stopping at the first refusal: the request is recorded in the
+    windows before the refusing one only.
+    """
+    if not windows:
+        msg = "hit_sliding_windows needs at least one window"
+        raise ValueError(msg)
+    arguments: list[int | str] = []
+    for window in windows:
+        if window.limit < 1 or window.window_seconds <= 0:
+            msg = "every window needs limit >= 1 and window_seconds > 0"
+            raise ValueError(msg)
+        arguments.extend((window.limit, math.ceil(window.window_seconds * 1_000_000)))
+    arguments.append(secrets.token_hex(8))
+    script = redis.register_script(_SLIDING_WINDOWS_LUA)
+    refused_index, retry_after_ms = await script(
+        keys=[build_key(key_prefix, "ratelimit", window.name, identifier) for window in windows],
+        args=arguments,
+    )
+    if not refused_index:
+        return WindowsResult(None, 0)
+    return WindowsResult(
+        windows[int(refused_index) - 1], max(1, math.ceil(int(retry_after_ms) / 1000))
+    )
 
 
 # Deletes the lock only if it still holds our token, so a loader that outlived

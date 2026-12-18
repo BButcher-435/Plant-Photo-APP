@@ -44,6 +44,9 @@ from app.modules.observations.verification.pipeline import (
 )
 from app.modules.species.service import SpeciesBrief
 from app.workers.runtime import RetryRequested
+from tests.factories.auth import create_user
+from tests.factories.feed import bulk_observation_posts
+from tests.factories.species import create_species
 from tests.factories.verification import (
     ScriptedClassifier,
     Submission,
@@ -457,18 +460,19 @@ def _plan_nodes(plan: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 @pytest.mark.parametrize(
-    "keyset",
-    [None, (datetime(2026, 12, 1, tzinfo=UTC), uuid.UUID(int=7))],
+    "behind",
+    [None, timedelta(days=1)],
     ids=["first-page", "next-page"],
 )
 async def test_recent_repair_pages_are_read_from_the_change_order_index(
-    session: AsyncSession, keyset: tuple[datetime, uuid.UUID] | None
+    session: AsyncSession, behind: timedelta | None
 ) -> None:
     # The reconcile task runs every few minutes over the whole table: a page
     # must be a range of ix_observations_updated_at_id read in its order, not
     # a scan and sort of every observation. Sequential scans are disabled, as
-    # the planner avoids them on a large table; an empty test table would
+    # the planner avoids them on a large table; a small test table would
     # otherwise always get one.
+    keyset = None if behind is None else (datetime.now(UTC) - behind, uuid.UUID(int=7))
     query = pipeline._recent_page(
         lookback=pipeline.VISIBILITY_LOOKBACK,
         grace=pipeline.VISIBILITY_GRACE,
@@ -476,7 +480,30 @@ async def test_recent_repair_pages_are_read_from_the_change_order_index(
         keyset=keyset,
     )
     sql = query.compile(dialect=session.get_bind().dialect, compile_kwargs={"literal_binds": True})
+    # The plan depends on statistics, so the test builds its own instead of using what
+    # other tests left behind: a production-like table whose lookback window holds
+    # several pages of changes (2,000 changes ten minutes apart: about 1,000 in the
+    # seven-day window against pages of 200; with fewer rows than a page, reading the
+    # window and sorting it is rightly cheaper). The next page starts inside the window.
+    # Everything happens in one transaction that is rolled back: ANALYZE samples the
+    # transaction's own rows and its column statistics roll back with it (the row and
+    # page counts it writes in place are reset by the truncation after the test).
     try:
+        author = await create_user(session, commit=False)
+        species = await create_species(session, commit=False)
+        await bulk_observation_posts(
+            session,
+            author_ids=[author.id],
+            species_ids=[species.id],
+            posts_per_author=2_000,
+            spacing=timedelta(minutes=10),
+            commit=False,
+        )
+        await session.execute(
+            sa.text("UPDATE observations SET updated_at = observed_at WHERE user_id = :author"),
+            {"author": author.id},
+        )
+        await session.execute(sa.text("ANALYZE observations"))
         await session.execute(sa.text("SET LOCAL enable_seqscan = off"))
         explained = await session.scalar(sa.text(f"EXPLAIN (FORMAT JSON) {sql}"))
     finally:

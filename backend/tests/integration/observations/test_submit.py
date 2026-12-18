@@ -79,6 +79,7 @@ async def test_a_submission_through_the_presigned_upload_is_accepted_as_pending(
         "id": str(observer.id),
         "username": observer.username,
         "display_name": "Gözlemci",
+        "avatar_url": None,
     }
     assert body["media"] == {"thumb_url": None, "display_url": None}
     assert body["note"] == "Sabah yürüyüşünde görüldü."

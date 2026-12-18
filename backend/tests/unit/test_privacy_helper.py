@@ -89,3 +89,48 @@ def test_a_point_too_close_to_its_cell_centre_is_refused() -> None:
         check_test_point(latitude + 0.001, longitude + 0.001)
     with pytest.raises(AssertionError, match="res-6 cell centre"):
         assert_no_raw_location({}, latitude=latitude, longitude=longitude, altitude_m=None)
+
+
+# A rate limiter's sliding-window member is ``<epoch seconds>.<microseconds>:<hex>``
+# (app.core.redis): when the seconds end in a coordinate's integer part and the
+# microseconds equal its fraction, the digits read like the coordinate.
+LIMITER_MEMBERS = [
+    "1797517038.610100:9f2c4e1a7b3d5c60",
+    "1797517038.6101:9f2c4e1a7b3d5c60",
+    "1797517027.451234:0a1b2c3d4e5f6071",
+]
+
+
+@pytest.mark.parametrize("member", LIMITER_MEMBERS)
+def test_the_tail_of_a_longer_number_is_not_a_coordinate(member: str) -> None:
+    document = _generalised()
+    document["window"] = [member]
+
+    _check(document)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        f"{LATITUDE}:9f2c4e1a7b3d5c60",
+        f"1797517038-{LATITUDE}",
+        f"lat={LATITUDE:.6f}&lon={LONGITUDE:.5f}",
+        f"[{LONGITUDE},{LATITUDE}]",
+    ],
+)
+def test_a_coordinate_next_to_other_text_is_still_reported(text: str) -> None:
+    document = _generalised()
+    document["text"] = text
+
+    with pytest.raises(AssertionError, match="text contains a raw coordinate"):
+        _check(document)
+
+
+def test_a_negative_coordinate_after_a_digit_is_still_reported() -> None:
+    document = _generalised()
+    document["text"] = f"2026-12-17T09:30-{LONGITUDE:.5f}"
+
+    with pytest.raises(AssertionError, match="text contains a raw coordinate"):
+        assert_no_raw_location(
+            document, latitude=-LATITUDE, longitude=-LONGITUDE, altitude_m=ALTITUDE
+        )

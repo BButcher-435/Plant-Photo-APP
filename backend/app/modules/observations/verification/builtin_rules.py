@@ -25,7 +25,13 @@
    ``max(0, 1 - distance_km / habitat_max_distance_km)`` outside, halved when
    the observation month (UTC) is outside ``active_months``. SKIPPED without a
    decided species or a range.
-5. ``external_reference`` (weight ``external_reference``, ``on_error=retry``):
+5. ``location_consistency`` (step ``habitat_match``, no weight: it never
+   changes the score; ``on_error=skip``): the geodesic distance between the
+   photo's EXIF GPS point and the submitted point. SKIPPED without an EXIF
+   point; PASSED within ``verification.exif_location_tolerance_km``; farther:
+   FAILED with the review reason ``exif_location_mismatch`` (expert review,
+   never an automatic rejection: EXIF can be missing, stale or edited).
+6. ``external_reference`` (weight ``external_reference``, ``on_error=retry``):
    the configured external source for the decided species and the stored H3
    cell. SKIPPED without a decided species, and without calling the source
    when the location is ``hidden`` (no region of a hidden observation is
@@ -33,7 +39,7 @@
 
 The pipeline (:mod:`.pipeline`) runs whatever its
 :class:`~app.modules.observations.verification.rules.RuleRegistry` holds;
-:func:`build_rule_registry` registers these five. Every rule gets the
+:func:`build_rule_registry` registers these six. Every rule gets the
 adapters it needs through its constructor (Adapter + Strategy), so another
 classifier, source or moderation stage never changes a rule.
 
@@ -56,6 +62,10 @@ experts; plain JSON, never coordinates):
   kilometres; 0 inside), ``in_season`` (``null`` without active months),
   ``max_distance_km``; or ``reason`` (``no_species`` | ``no_range``) when
   skipped.
+* ``location_consistency``: ``distance_km`` (rounded to
+  :data:`DISTANCE_ROUNDING_KM` km) and ``tolerance_km``; or ``reason``
+  ``no_exif_location`` when skipped. Never a coordinate, a cell or an EXIF
+  value.
 * ``external_reference``: ``source``, ``source_version``, ``species_id``,
   ``matched``, ``skipped`` and ``reference`` (the source's own details); or
   ``reason`` (``no_species`` | ``hidden_location``) when skipped.
@@ -70,6 +80,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Any, Final
 
+import h3
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.media.dedup import (
@@ -109,6 +120,7 @@ CONTENT_MODERATION_RULE: Final = "content_moderation"
 DUPLICATE_CHECK_RULE: Final = "duplicate_check"
 VISUAL_RECOGNITION_RULE: Final = "visual_recognition"
 HABITAT_MATCH_RULE: Final = "habitat_match"
+LOCATION_CONSISTENCY_RULE: Final = "location_consistency"
 EXTERNAL_REFERENCE_RULE: Final = "external_reference"
 
 # Details key of a ``duplicate`` hard failure naming the earliest counted
@@ -117,6 +129,10 @@ DUPLICATE_OF_KEY: Final = "duplicate_of_id"
 # Review reason of an observation whose photo a later, already accepted
 # observation also has (see DuplicateCheckRule).
 REASON_DUPLICATE_CONFLICT: Final = "duplicate_conflict"
+# Review reason of an observation submitted far from its photo's EXIF GPS point.
+REASON_EXIF_LOCATION_MISMATCH: Final = "exif_location_mismatch"
+# location_consistency details carry the distance in multiples of this (never exact).
+DISTANCE_ROUNDING_KM: Final = 5
 # Number of predictions the visual recognition step asks the classifier for.
 DEFAULT_TOP_K: Final = 5
 # Factor applied to the habitat score when the observation month is outside
@@ -593,6 +609,59 @@ class HabitatMatchRule:
         )
 
 
+# --- Location consistency -------------------------------------------------------------------
+
+
+def rounded_distance_km(distance_km: float) -> int:
+    """``distance_km`` rounded to the nearest multiple of :data:`DISTANCE_ROUNDING_KM`."""
+    return int(round(distance_km / DISTANCE_ROUNDING_KM) * DISTANCE_ROUNDING_KM)
+
+
+class LocationConsistencyRule:
+    """The photo's EXIF GPS point against the submitted point (see the module docstring).
+
+    A photo taken far from where it is said to have been taken is the main
+    way to fake a sighting for a regional contest. The distance is computed
+    on the server and recorded only rounded to :data:`DISTANCE_ROUNDING_KM`
+    km, with the tolerance: never a coordinate, a cell or an EXIF value. A
+    mismatch asks for an expert review and never rejects (EXIF can be
+    missing, stale or edited); the rule has no weight, so it never changes
+    the score.
+    """
+
+    name = LOCATION_CONSISTENCY_RULE
+    version = "1"
+    step = VerificationStep.HABITAT_MATCH
+    on_error = OnError.SKIP
+
+    async def evaluate(self, ctx: RuleContext, session: AsyncSession) -> RuleResult:
+        point = ctx.media.exif_point
+        if point is None:
+            return RuleResult(
+                outcome=StepOutcome.SKIPPED,
+                score=None,
+                explanation="the photo carries no GPS position",
+                details={"reason": "no_exif_location"},
+            )
+        tolerance_km = ctx.settings.exif_location_tolerance_km
+        distance_km = h3.great_circle_distance(point, (ctx.latitude, ctx.longitude), unit="km")
+        details = {"distance_km": rounded_distance_km(distance_km), "tolerance_km": tolerance_km}
+        if distance_km <= tolerance_km:
+            return RuleResult(
+                outcome=StepOutcome.PASSED,
+                score=None,
+                explanation="the photo was taken near the submitted location",
+                details=details,
+            )
+        return RuleResult(
+            outcome=StepOutcome.FAILED,
+            score=None,
+            explanation="the photo was taken far from the submitted location",
+            details=details,
+            review_reasons=(REASON_EXIF_LOCATION_MISMATCH,),
+        )
+
+
 # --- External reference ---------------------------------------------------------------------
 
 
@@ -669,7 +738,8 @@ def build_rule_registry(
     external_reference: ExternalReferenceSource,
     lookup: ObservationLookup,
 ) -> RuleRegistry:
-    """The five built-in rules in pipeline order.
+    """The six built-in rules in pipeline order (``location_consistency`` right
+    after ``habitat_match``).
 
     Further rules are added to the returned registry (``register(rule,
     after=...)`` or ``register_plugin(path, settings)``); the pipeline runs
@@ -681,6 +751,7 @@ def build_rule_registry(
             DuplicateCheckRule(lookup=lookup),
             VisualRecognitionRule(classifier),
             HabitatMatchRule(),
+            LocationConsistencyRule(),
             ExternalReferenceRule(external_reference),
         ]
     )

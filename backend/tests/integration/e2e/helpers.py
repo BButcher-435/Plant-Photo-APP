@@ -114,6 +114,7 @@ RULES: Final = (
     "duplicate_check",
     "visual_recognition",
     "habitat_match",
+    "location_consistency",
     "external_reference",
 )
 SENSITIVE_RESOLUTION: Final = 6

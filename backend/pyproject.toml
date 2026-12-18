@@ -22,8 +22,9 @@ dependencies = [
     "pgvector>=0.3.6",
     # Spatial indexing (location generalisation / heatmap)
     "h3>=4.1",
-    # Cache, rate limiting, timelines
-    "redis>=5.2",
+    # Cache, rate limiting, timelines. hiredis is the C reply parser: a feed read
+    # parses the metadata of hundreds of posts, which the pure-Python parser doubles.
+    "redis[hiredis]>=5.2",
     # Background processing (RabbitMQ broker via py-amqp, Redis result backend)
     "celery[redis]>=5.4",
     # Security
@@ -56,6 +57,8 @@ dev = [
     "pytest-cov>=6.0",
     "asgi-lifespan>=2.1",
     "moto[server,s3]>=5.0",
+    # WebSocket client of the direct-message tests (also installed by uvicorn[standard]).
+    "websockets>=13.0",
     "ruff>=0.8",
     "mypy>=1.13",
     "celery-types>=0.22",
@@ -80,10 +83,30 @@ asyncio_default_fixture_loop_scope = "session"
 asyncio_default_test_loop_scope = "session"
 addopts = "-ra --strict-markers"
 markers = [
-    "integration: needs live infrastructure (PostgreSQL/PostGIS, Redis, ...)",
+    "integration: needs live infrastructure (PostgreSQL/PostGIS, Redis, ...); automatic for tests/integration",
+    "e2e: end-to-end scenario over the real API and consumers; automatic for tests/integration/e2e",
+    "perf: latency and load measurement; automatic for tests/integration/perf (make perf)",
+    "slow: runs worker or server subprocesses, load tests or the seed; seconds per test",
+    "no_cover: pytest-cov measures nothing while the test body runs; automatic for perf",
 ]
 filterwarnings = [
     "error::sqlalchemy.exc.SAWarning",
+]
+
+[tool.coverage.run]
+source = ["app"]
+branch = true
+concurrency = ["greenlet", "thread"]
+
+[tool.coverage.report]
+fail_under = 90
+show_missing = true
+skip_covered = true
+exclude_also = [
+    "if TYPE_CHECKING:",
+    "@overload",
+    "^\\s*\\.\\.\\.$",
+    "if __name__ == .__main__.:",
 ]
 
 [tool.ruff]

@@ -64,6 +64,8 @@ async def create_user(
     password: str = DEFAULT_PASSWORD,
     username: str | None = None,
     display_name: str | None = None,
+    bio: str | None = None,
+    location_label: str | None = None,
     status: UserStatus = UserStatus.ACTIVE,
     token_version: int = 0,
     specialties: Iterable[str] = (),
@@ -92,6 +94,8 @@ async def create_user(
                 user_id=user.id,
                 username=username or unique_username(),
                 display_name=display_name,
+                bio=bio,
+                location_label=location_label,
             )
         )
     await session.flush()

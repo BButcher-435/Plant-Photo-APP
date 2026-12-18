@@ -35,10 +35,37 @@ def test_comments_have_a_length_limit_after_normalisation() -> None:
         schemas.normalize_comment("x" * (COMMENT_MAX_LENGTH + 1))
 
 
-@pytest.mark.parametrize("text", ["nul\x00", "bell\x07", "esc\x1b[31m", "rtl\u202eoverride"])
-def test_comments_reject_control_and_bidi_characters(text: str) -> None:
+@pytest.mark.parametrize("text", ["nul\x00", "bell\x07", "esc\x1b[31m", "c1\x85control"])
+def test_comments_reject_control_characters(text: str) -> None:
     with pytest.raises(ValueError, match="control characters"):
         schemas.normalize_comment(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "rtl\u202eoverride",
+        "iso\u2066x",
+        "word\u2060joiner",
+        "invisible\u2061times",
+        "invisible\u2064plus",
+        "bom\ufeffinside",
+        "gizli\ufff9not\ufffaek\ufffb",
+    ],
+)
+def test_comments_reject_directional_and_invisible_formatting_characters(text: str) -> None:
+    """The rule of every stored user text (``app.core.text.normalize_user_text``)."""
+    with pytest.raises(ValueError, match="formatting characters"):
+        schemas.normalize_comment(text)
+
+    with pytest.raises(PydanticValidationError) as excinfo:
+        DECISION.validate_python({"action": "approve", "version_id": 1, "comment": text})
+    assert [error["loc"][-1] for error in excinfo.value.errors()] == ["comment"]
+
+
+def test_comment_line_and_paragraph_separators_become_line_breaks() -> None:
+    assert schemas.normalize_comment("ilk\u2028ikinci\u2029son") == "ilk\nikinci\nson"
+    assert schemas.normalize_comment("a" + "\n" * 6 + "b") == "a\n\n\nb"
 
 
 def test_each_action_parses_to_its_variant() -> None:

@@ -11,3 +11,11 @@ class MessageKind(StrEnum):
     TEXT = "text"
     IMAGE = "image"
     OBSERVATION_CARD = "observation_card"
+
+
+class SyncEventKind(StrEnum):
+    """What a per-user sync log entry is about (``dm_sync_events.kind``)."""
+
+    MESSAGE = "message"
+    READ = "read"
+    CONVERSATION = "conversation"

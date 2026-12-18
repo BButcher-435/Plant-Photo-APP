@@ -133,6 +133,7 @@ async def _submit_at_spil(
         "id": str(observer.user_id),
         "username": observer.username,
         "display_name": "Doğa Gözlemcisi",
+        "avatar_url": None,
     }
     assert accepted["media"] == {"thumb_url": None, "display_url": None}
     # Sensitive until verified (fail closed): already only the res-6 cell.
@@ -240,7 +241,8 @@ async def _assert_verified_state(
     assert verified.headers == {"correlation_id": request_id, "causation_id": str(submitted.id)}
     SPIL.assert_not_in(verified.payload)
     assert await is_processed(session, submitted.id, VERIFICATION_CONSUMER)
-    # observation.verified has no Phase 2 subscriber: published, nothing sent.
+    # observation.verified goes to the Phase 3 projection consumers (other queues):
+    # published, and no verify task is sent.
     assert await platform.background.relay() == 1
     await platform.background.assert_no_delivery()
     assert {row.status for row in await outbox_rows(session, observation_id)} == {

@@ -1,7 +1,12 @@
 """Observations API (``/api/v1/observations``).
 
 * ``POST /observations`` - submit an observation for an uploaded photo
-  (permission ``observation:submit``). The photo's upload is confirmed, the
+  (permission ``observation:submit``; limiter ``observation-write``, checked
+  before any database or storage work). A non-empty ``note`` passes content
+  moderation (surface ``observation_note``) before the upload is confirmed:
+  a refused note is 422 ``content_rejected`` and nothing is stored (the
+  upload stays unconfirmed); an unreachable moderation rule is 503
+  ``moderation_unavailable``. The photo's upload is confirmed, the
   observation is stored as ``pending`` together with an
   ``observation.submitted`` outbox event in one transaction, and the answer
   is **202** with the observation and a ``Location`` header; verification
@@ -12,11 +17,35 @@
   newest first, optionally filtered by ``status``; keyset cursor.
 * ``GET /observations/{id}`` - one observation. Anonymous callers are
   allowed (a present but invalid token is still 401). The observer sees it
-  in any status; everyone else only when it is ``verified`` and ``public``.
-  Followers-only content is owner-only until Phase 4. Otherwise 404.
+  in any status; everyone else only when it is ``verified``, the observer is
+  not block-related to them and it is ``public``, or ``followers`` and they
+  are an accepted follower of an active observer. Otherwise 404. The
+  ``user`` object is shown only when the observer is active and the caller
+  may view the observer's profile.
+* ``PATCH /observations/{id}`` - the observer changes its content
+  visibility and/or requested location visibility (limiter
+  ``observation-write``). The location is re-generalised from the raw point
+  (a sensitive observation asked to be exact stays generalised); a change
+  records ``observation.visibility_changed`` and, when the photo's bucket
+  changes, moves the derivatives after the commit. Another user's or a
+  deleted observation is 404 ``observation_not_found``. 200 with the
+  observation (owner view).
 * ``DELETE /observations/{id}`` - the observer soft-deletes it (records
   ``observation.deleted``) and its photo derivatives become private; 204,
   also when it was already deleted.
+
+:data:`species_observations_router` (mounted next to the species API; the
+species module does not import observations):
+
+* ``GET /species/{species_id}/observations?cursor&limit`` - the species'
+  verified observations the caller may read (the detail's rule: public,
+  followers-only for accepted followers, the caller's own; never a
+  block-related or non-active observer), newest verification first, keyset
+  cursor, ``limit`` 1..50 (default 20). Anonymous callers are allowed; the
+  map read limit applies (``map-read``). ``location`` is the detail's public
+  representation, but ``null`` for a location-sensitive species and a hidden
+  location; ``observer`` follows the detail's ``user`` rule. 404
+  ``species_not_found`` for an unknown or retired species.
 
 Responses never contain the raw point, the GPS altitude, EXIF or an original
 upload key, not even for the observer (see
@@ -28,7 +57,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Final
 
 import structlog
 from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request, Response, status
@@ -36,10 +65,26 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.core.db import get_db_session
-from app.core.enums import ContentVisibility
-from app.core.pagination import CursorCodecDep, CursorPage, PageRequestDep
+from app.core.db import db, get_db_session, get_read_db_session
+from app.core.enums import ContentVisibility, LocationVisibility
+from app.core.limits import enforce_user_limit
+from app.core.moderation import (
+    ContentModerationPipeline,
+    ContentSurface,
+    TextSubject,
+    get_moderation_pipeline,
+    require_allowed_text,
+)
+from app.core.pagination import (
+    DEFAULT_PAGE_LIMIT,
+    MAX_CURSOR_LENGTH,
+    CursorCodecDep,
+    CursorPage,
+    PageRequestDep,
+)
+from app.core.public_read import map_read_rate_limit
 from app.core.security import Permission
+from app.core.viewer import ViewerRelations
 from app.events.publisher import schedule_relay
 from app.modules.auth import service as auth_service
 from app.modules.auth.dependencies import (
@@ -48,6 +93,7 @@ from app.modules.auth.dependencies import (
     Principal,
     require_permission,
 )
+from app.modules.auth.schemas import public_user_out
 from app.modules.media import service as media_service
 from app.modules.media.enums import MediaPurpose
 from app.modules.observations import service
@@ -55,23 +101,37 @@ from app.modules.observations.enums import ObservationStatus
 from app.modules.observations.models import Observation
 from app.modules.observations.schemas import (
     H3CellOut,
+    ObservationCardOut,
     ObservationCreate,
     ObservationLocationOut,
     ObservationMediaOut,
     ObservationOut,
     ObservationSpeciesOut,
     ObservationUserOut,
+    ObservationVisibilityUpdate,
 )
+from app.modules.settings import service as settings_service
+from app.modules.social import service as social_service
 from app.modules.species import service as species_service
 
 logger = structlog.get_logger(__name__)
 
 router = APIRouter(prefix="/observations", tags=["observations"])
+species_observations_router = APIRouter(
+    tags=["observations"], dependencies=[Depends(map_read_rate_limit)]
+)
 
 SessionDep = Annotated[AsyncSession, Depends(get_db_session)]
+# Read-only routes: no BEGIN/ROLLBACK round trips (app.core.db.get_read_db_session).
+ReadSessionDep = Annotated[AsyncSession, Depends(get_read_db_session)]
 SubmitterDep = Annotated[Principal, Depends(require_permission(Permission.OBSERVATION_SUBMIT))]
+PipelineDep = Annotated[ContentModerationPipeline, Depends(get_moderation_pipeline)]
 
 GET_OBSERVATION_ROUTE = "get_observation"
+# Page size of the species observation list.
+SPECIES_PAGE_MAX: Final = 50
+# Shared by POST and PATCH /observations; DELETE is never limited.
+WRITE_LIMITER = "observation-write"
 
 
 def _settings(request: Request) -> Settings:
@@ -83,8 +143,10 @@ def _settings(request: Request) -> Settings:
 
 
 def _species_out(brief: species_service.SpeciesBrief | None) -> ObservationSpeciesOut | None:
-    if brief is None:
-        return None
+    return _species_body(brief) if brief is not None else None
+
+
+def _species_body(brief: species_service.SpeciesBrief) -> ObservationSpeciesOut:
     return ObservationSpeciesOut(
         id=brief.id,
         scientific_name=brief.scientific_name,
@@ -93,11 +155,15 @@ def _species_out(brief: species_service.SpeciesBrief | None) -> ObservationSpeci
         category_code=brief.category_code,
         is_endemic=brief.is_endemic,
         is_protected=brief.is_protected,
+        is_location_sensitive=brief.is_location_sensitive,
     )
 
 
 def _location_out(observation: Observation) -> ObservationLocationOut:
-    location = service.public_location(observation)
+    return _public_location_out(service.public_location(observation))
+
+
+def _public_location_out(location: service.PublicLocation) -> ObservationLocationOut:
     cell = (
         H3CellOut(h3=location.cell, resolution=location.cell_resolution)
         if location.cell is not None and location.cell_resolution is not None
@@ -121,12 +187,41 @@ async def _media_out(brief: media_service.MediaBrief | None) -> ObservationMedia
     )
 
 
+async def _visible_observers(
+    session: AsyncSession, owner_ids: set[uuid.UUID], viewer: ViewerRelations
+) -> dict[uuid.UUID, ObservationUserOut]:
+    """The observer objects ``viewer`` may see: active owners whose profile is viewable.
+
+    The ``can_view_profile`` rule in batch: the viewer, or an active owner not
+    block-related to the viewer whose profile is public or followed by them.
+    """
+    briefs = await auth_service.get_user_briefs(session, owner_ids)
+    restricted = await settings_service.restricted_profile_ids(
+        session, {owner_id for owner_id, brief in briefs.items() if brief.is_active}
+    )
+    users: dict[uuid.UUID, ObservationUserOut] = {}
+    for owner_id, brief in briefs.items():
+        if not brief.is_active or brief.username is None:
+            continue
+        if not viewer.is_self(owner_id) and (
+            viewer.blocks(owner_id) or (owner_id in restricted and not viewer.follows(owner_id))
+        ):
+            continue
+        users[owner_id] = ObservationUserOut(
+            id=owner_id,
+            username=brief.username,
+            display_name=brief.display_name,
+            avatar_url=brief.avatar_url,
+        )
+    return users
+
+
 async def _present(
-    session: AsyncSession, observations: Sequence[Observation], *, viewer_id: uuid.UUID | None
+    session: AsyncSession, observations: Sequence[Observation], *, viewer: ViewerRelations
 ) -> list[ObservationOut]:
-    """Response bodies of ``observations`` (which ``viewer_id`` may see)."""
-    profiles = await auth_service.get_public_profiles(
-        session, {observation.user_id for observation in observations}
+    """Response bodies of ``observations`` (which ``viewer`` may see)."""
+    users = await _visible_observers(
+        session, {observation.user_id for observation in observations}, viewer
     )
     species_ids = {
         species_id
@@ -140,20 +235,11 @@ async def _present(
     )
     bodies = []
     for observation in observations:
-        profile = profiles.get(observation.user_id)
-        is_owner = viewer_id is not None and observation.user_id == viewer_id
+        is_owner = viewer.is_self(observation.user_id)
         bodies.append(
             ObservationOut(
                 id=observation.id,
-                user=(
-                    ObservationUserOut(
-                        id=profile.user_id,
-                        username=profile.username,
-                        display_name=profile.display_name,
-                    )
-                    if profile is not None
-                    else None
-                ),
+                user=users.get(observation.user_id),
                 status=observation.status,
                 category_code=observation.category_code,
                 species=_species_out(
@@ -183,10 +269,15 @@ async def _present(
 
 
 async def _present_one(
-    session: AsyncSession, observation: Observation, *, viewer_id: uuid.UUID | None
+    session: AsyncSession, observation: Observation, *, viewer: ViewerRelations
 ) -> ObservationOut:
-    (body,) = await _present(session, [observation], viewer_id=viewer_id)
+    (body,) = await _present(session, [observation], viewer=viewer)
     return body
+
+
+def _owner_view(user_id: uuid.UUID) -> ViewerRelations:
+    """The observer looking at their own observations (no relations needed)."""
+    return ViewerRelations(user_id=user_id)
 
 
 def _accepted(request: Request, response: Response, observation: Observation) -> None:
@@ -232,15 +323,17 @@ async def submit_observation(
     request: Request,
     response: Response,
     background_tasks: BackgroundTasks,
+    pipeline: PipelineDep,
 ) -> ObservationOut:
     """Submit an observation for an uploaded photo; verification runs in the background."""
     settings = _settings(request)
     user_id = principal.user_id
+    await enforce_user_limit(WRITE_LIMITER, settings.observations.write_limit, user_id)
     existing = await _existing_submission(session, body.media_id, user_id=user_id)
     if existing is not None:
         await session.commit()
         _accepted(request, response, existing)
-        return await _present_one(session, existing, viewer_id=user_id)
+        return await _present_one(session, existing, viewer=_owner_view(user_id))
 
     prepared = await service.prepare_submission(
         session,
@@ -261,8 +354,14 @@ async def submit_observation(
         ),
         geo=settings.geo,
     )
-    # End the read transaction: confirm_upload owns its transactions.
+    # End the read transaction: moderation and confirm_upload run outside it.
     await session.commit()
+    if body.note is not None:
+        # Before the upload is confirmed: a refused note stores nothing.
+        note = TextSubject(
+            surface=ContentSurface.OBSERVATION_NOTE, author_id=user_id, text=body.note
+        )
+        await require_allowed_text(pipeline, [note])
     await media_service.confirm_upload(
         session, media_id=body.media_id, owner_id=user_id, purpose=MediaPurpose.OBSERVATION
     )
@@ -282,7 +381,7 @@ async def submit_observation(
         await session.commit()
         logger.info("observation_submitted_concurrently", observation_id=str(existing.id))
         _accepted(request, response, existing)
-        return await _present_one(session, existing, viewer_id=user_id)
+        return await _present_one(session, existing, viewer=_owner_view(user_id))
 
     logger.info(
         "observation_submitted",
@@ -293,7 +392,7 @@ async def submit_observation(
     )
     schedule_relay(background_tasks, settings)
     _accepted(request, response, observation)
-    return await _present_one(session, observation, viewer_id=user_id)
+    return await _present_one(session, observation, viewer=_owner_view(user_id))
 
 
 @router.get("/mine", response_model=CursorPage[ObservationOut])
@@ -316,7 +415,7 @@ async def list_my_observations(
         cursor=page.cursor,
     )
     return CursorPage[ObservationOut](
-        items=await _present(session, observations, viewer_id=principal.user_id),
+        items=await _present(session, observations, viewer=_owner_view(principal.user_id)),
         next_cursor=next_cursor,
     )
 
@@ -326,11 +425,57 @@ async def get_observation(
     observation_id: uuid.UUID, principal: OptionalPrincipal, session: SessionDep
 ) -> ObservationOut:
     """One observation the caller (or an anonymous visitor) may see; else 404."""
-    viewer_id = principal.user_id if principal is not None else None
-    observation = await service.get_visible_observation(
-        session, observation_id, viewer_id=viewer_id
+    viewer = await social_service.load_viewer(
+        session, principal.user_id if principal is not None else None
     )
-    return await _present_one(session, observation, viewer_id=viewer_id)
+    observation = await service.get_visible_observation(session, observation_id, viewer=viewer)
+    return await _present_one(session, observation, viewer=viewer)
+
+
+@router.patch("/{observation_id}", response_model=ObservationOut)
+async def change_observation_visibility(
+    observation_id: uuid.UUID,
+    body: ObservationVisibilityUpdate,
+    principal: CurrentPrincipal,
+    session: SessionDep,
+    *,
+    request: Request,
+    background_tasks: BackgroundTasks,
+) -> ObservationOut:
+    """Change the caller's observation's content and/or location visibility.
+
+    The row lock serialises the change with deletion, finalisation and expert
+    decisions (a decision based on the old version then fails with
+    ``stale_version``). Errors: 404 ``observation_not_found``, 422
+    ``empty_update`` (no field), 429 ``rate_limited``."""
+    settings = _settings(request)
+    await enforce_user_limit(WRITE_LIMITER, settings.observations.write_limit, principal.user_id)
+    if not body.model_fields_set:
+        raise service.EmptyVisibilityUpdateError
+    change = await service.change_visibility(
+        session,
+        observation_id,
+        user_id=principal.user_id,
+        visibility=body.visibility,
+        location_visibility=body.location_visibility,
+        geo=settings.geo,
+        now=datetime.now(UTC),
+    )
+    await session.commit()
+    observation = change.observation
+    if change.changed:
+        schedule_relay(background_tasks, settings)
+    if change.media_target_changed:
+        try:
+            await service.sync_media_visibility(db.sessionmaker, observation_id)
+        except Exception as exc:
+            # The change is committed; the reconcile task repairs the bucket.
+            logger.warning(
+                "observation_media_sync_failed",
+                observation_id=str(observation_id),
+                error_type=type(exc).__name__,
+            )
+    return await _present_one(session, observation, viewer=_owner_view(principal.user_id))
 
 
 @router.delete("/{observation_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -362,3 +507,66 @@ async def delete_observation(
             error_type=type(exc).__name__,
         )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# --- Observations of one species ------------------------------------------------
+
+
+def _card_location(
+    card: service.ObservationCard, species: species_service.SpeciesBrief
+) -> ObservationLocationOut | None:
+    """The card's public location; none for a sensitive species or a hidden location."""
+    if species.is_location_sensitive or card.location.visibility is LocationVisibility.HIDDEN:
+        return None
+    return _public_location_out(card.location)
+
+
+@species_observations_router.get(
+    "/species/{species_id}/observations", response_model=CursorPage[ObservationCardOut]
+)
+async def list_species_observations(
+    species_id: uuid.UUID,
+    principal: OptionalPrincipal,
+    session: ReadSessionDep,
+    *,
+    codec: CursorCodecDep,
+    limit: Annotated[
+        int, Query(ge=1, le=SPECIES_PAGE_MAX, description="Maximum number of items")
+    ] = DEFAULT_PAGE_LIMIT,
+    cursor: Annotated[
+        str | None,
+        Query(
+            min_length=1,
+            max_length=MAX_CURSOR_LENGTH,
+            description="Opaque cursor from the previous page's next_cursor",
+        ),
+    ] = None,
+) -> CursorPage[ObservationCardOut]:
+    """Recent verified observations of one species the caller may read."""
+    species = (await species_service.get_species_briefs(session, [species_id])).get(species_id)
+    if species is None or not species.is_active:
+        raise species_service.SpeciesNotFoundError
+    viewer = await social_service.load_viewer(
+        session, principal.user_id if principal is not None else None
+    )
+    cards, next_cursor = await service.list_species_observations(
+        session, species_id, viewer=viewer, limit=limit, codec=codec, cursor=cursor
+    )
+    observers = await social_service.viewable_authors(
+        session, viewer, {card.user_id for card in cards}
+    )
+    media = await media_service.get_media_briefs(session, [card.media_id for card in cards])
+    species_body = _species_body(species)
+    items = [
+        ObservationCardOut(
+            id=card.observation_id,
+            species=species_body,
+            observed_at=card.observed_at,
+            verified_at=card.verified_at,
+            media=await _media_out(media.get(card.media_id)),
+            observer=public_user_out(observers.get(card.user_id), viewer),
+            location=_card_location(card, species),
+        )
+        for card in cards
+    ]
+    return CursorPage[ObservationCardOut](items=items, next_cursor=next_cursor)

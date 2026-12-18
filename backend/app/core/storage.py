@@ -17,7 +17,8 @@ live in three spaces (:class:`KeySpace`) that are never confused:
   it. Originals may carry EXIF GPS coordinates, so they are never handed to a
   client: experts review EXIF-stripped private derivatives instead.
 * ``derived/...`` - EXIF-stripped derivatives of content that is not public
-  (direct messages, followers-only and private posts/observations).
+  (direct messages, every post photo, followers-only and private
+  observations, avatars until moderation allowed them).
 
 ``public`` (:attr:`Bucket.PUBLIC`) grants anonymous ``s3:GetObject`` on every
 object (never listing) and is the origin a CDN fronts. It only receives
@@ -27,7 +28,10 @@ Derivatives
 -----------
 :func:`derivative_bucket` decides where the derivatives of an asset live. A
 derivative has the same key (:func:`build_derivative_key`) in either bucket,
-so a visibility change is a copy to the other bucket plus a delete. Private
+so a visibility change is a copy to the other bucket plus a delete.
+Derivative keys carry no owner id (``derived/<purpose>/<yyyy>/<mm>/<media_id>/
+<variant>.<ext>``): a served URL must not link content to its author;
+ownership lives only in ``media_assets.owner_id``. Private
 derivatives are served with :meth:`ObjectStorage.presigned_download_url`
 (short TTL), public ones with :meth:`ObjectStorage.public_url`.
 ``media_assets.variants`` records each derivative as
@@ -39,7 +43,14 @@ Server-side requests go to ``settings.endpoint_url``. URLs handed to clients
 are signed for ``settings.client_endpoint_url`` by a separate client: SigV4
 signs the host, so a URL cannot be rewritten for another host afterwards.
 Presigning is a local HMAC computation, so that client never needs to reach
-the (possibly container-external) host itself.
+the (possibly container-external) host itself. Presigned GET URLs are
+computed by :class:`QueryPresigner` (SigV4 query authentication, byte for
+byte what botocore's ``generate_presigned_url("get_object")`` returns): a
+page of post photos signs dozens of URLs, and botocore's per-call request
+machinery costs about a millisecond each where the HMACs take microseconds.
+The URL layout (scheme, host, bucket addressing) is taken once per bucket
+from the presign client itself, so endpoint and addressing-style resolution
+stay botocore's.
 
 Object keys are only built by the ``build_*_key`` functions below from
 server-side values; no user supplied string ever becomes part of a key.
@@ -47,15 +58,18 @@ server-side values; no user supplied string ever becomes part of a key.
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import re
 import uuid
+from collections.abc import Collection
 from contextlib import AsyncExitStack
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from types import MappingProxyType
 from typing import Any, Final
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 import aioboto3
 import orjson
@@ -94,6 +108,8 @@ _NOT_FOUND_STATUS = 404
 _PRECONDITION_FAILED_STATUS = 412
 # Error codes S3 compatible stores use for a missing key.
 _MISSING_KEY_CODES = frozenset({"NoSuchKey", "NotFound", "404"})
+# The most keys one S3 DeleteObjects request takes.
+DELETE_BATCH: Final = 1000
 # Server-side downloads are streamed in chunks of this size, so an object
 # larger than the caller's limit is never held in memory as a whole.
 _DOWNLOAD_CHUNK_BYTES = 1024 * 1024
@@ -124,10 +140,10 @@ _UPLOAD_KEY = re.compile(
 # Media purposes (app.modules.media.enums.MediaPurpose values; core does not
 # import modules) by the audience of their derivatives.
 _PUBLIC_PURPOSES: Final = frozenset(
-    {"avatar", "species_reference", "badge_icon", "contest_cover", "event_gallery"}
+    {"species_reference", "badge_icon", "contest_cover", "event_gallery"}
 )
-_VISIBILITY_SCOPED_PURPOSES: Final = frozenset({"observation", "post"})
-_PRIVATE_PURPOSES: Final = frozenset({"message"})
+_VISIBILITY_SCOPED_PURPOSES: Final = frozenset({"observation", "avatar"})
+_PRIVATE_PURPOSES: Final = frozenset({"message", "post"})
 
 
 class StorageNotInitializedError(RuntimeError):
@@ -154,6 +170,10 @@ class ObjectNotFoundError(LookupError):
     """The object does not exist (``get_object_bytes``, ``copy_object``)."""
 
 
+class ObjectDeletionError(RuntimeError):
+    """The store did not delete some objects of a ``DeleteObjects`` request."""
+
+
 class ObjectTooLargeError(ValueError):
     """The object is larger than the caller allows (``get_object_bytes``)."""
 
@@ -174,6 +194,13 @@ def _require_name(kind: str, value: str) -> str:
     return value
 
 
+def _date_prefix(purpose: str, now: datetime | None) -> str:
+    # The date prefix spreads keys for listing and lifecycle rules.
+    _require_name("purpose", purpose)
+    timestamp = (now or datetime.now(UTC)).astimezone(UTC)
+    return f"{purpose}/{timestamp:%Y}/{timestamp:%m}"
+
+
 def _object_path(
     *,
     purpose: str,
@@ -181,12 +208,10 @@ def _object_path(
     owner_id: uuid.UUID | None,
     now: datetime | None,
 ) -> str:
-    # The date prefix spreads keys for listing/lifecycle rules; the owner
-    # segment records whose object it is (KVKK erasure can verify by key).
-    _require_name("purpose", purpose)
-    timestamp = (now or datetime.now(UTC)).astimezone(UTC)
+    # Upload and ingested keys only: those objects are never served. The owner
+    # segment is informational; ownership is checked in media_assets.owner_id.
     owner = str(owner_id) if owner_id is not None else "system"
-    return f"{purpose}/{timestamp:%Y}/{timestamp:%m}/{owner}/{media_id}"
+    return f"{_date_prefix(purpose, now)}/{owner}/{media_id}"
 
 
 def build_upload_key(
@@ -221,30 +246,34 @@ def build_derivative_key(
     media_id: uuid.UUID,
     variant: str,
     content_type: str,
-    owner_id: uuid.UUID | None = None,
     now: datetime | None = None,
 ) -> str:
-    """``derived/<purpose>/<yyyy>/<mm>/<owner_id|system>/<media_id>/<variant>.<ext>``.
+    """``derived/<purpose>/<yyyy>/<mm>/<media_id>/<variant>.<ext>``.
 
-    ``now`` should be the asset's creation time so every derivative of one
-    asset shares the original's prefix.
+    No owner id: derivatives are served (public URLs, presigned links), and a
+    URL must never attribute content to its author. ``now`` should be the
+    asset's creation time so every derivative of one asset shares a prefix.
     """
     _require_name("variant", variant)
     extension = IMAGE_CONTENT_TYPES[normalize_content_type(content_type)]
-    path = _object_path(purpose=purpose, media_id=media_id, owner_id=owner_id, now=now)
-    return f"{KeySpace.DERIVED}/{path}/{variant}.{extension}"
+    return f"{KeySpace.DERIVED}/{_date_prefix(purpose, now)}/{media_id}/{variant}.{extension}"
 
 
 def derivative_bucket(purpose: str, visibility: ContentVisibility | None) -> Bucket:
     """The bucket that holds the derivatives of a media asset.
 
-    * ``message`` - always the private bucket, whatever ``visibility`` says:
-      a direct message is never public.
-    * ``observation``, ``post`` - public only for ``ContentVisibility.PUBLIC``
+    * ``message``, ``post`` - always the private bucket, whatever
+      ``visibility`` says: a direct message is never public, and a post's
+      audience also depends on its author's profile privacy, follows and
+      blocks, so post photos are served only as presigned URLs after the
+      request's visibility check.
+    * ``observation`` - public only for ``ContentVisibility.PUBLIC``
       content; followers-only and private content stays in the private bucket
       (under ``derived/``) and is served through short-lived presigned GET
       URLs, so access can be checked per request and expires.
-    * ``avatar``, ``species_reference``, ``badge_icon``, ``contest_cover``,
+    * ``avatar`` - processed private, public once moderation allowed it
+      (``ContentVisibility.PUBLIC``).
+    * ``species_reference``, ``badge_icon``, ``contest_cover``,
       ``event_gallery`` - public by nature.
 
     Unknown purposes raise :class:`ValueError` so that a new purpose cannot
@@ -261,6 +290,18 @@ def derivative_bucket(purpose: str, visibility: ContentVisibility | None) -> Buc
         return Bucket.PUBLIC if visibility == ContentVisibility.PUBLIC else Bucket.ORIGINALS
     msg = f"unknown media purpose: {purpose!r}"
     raise ValueError(msg)
+
+
+def derivative_buckets(purpose: str) -> frozenset[Bucket]:
+    """Every bucket that can ever hold derivatives of ``purpose`` (see :func:`derivative_bucket`).
+
+    A purpose that is always private, or always public, has one: a crashed
+    run can never have left its derivatives in the other bucket, so there is
+    nothing to clean up there.
+    """
+    if purpose in _VISIBILITY_SCOPED_PURPOSES:
+        return frozenset(Bucket)
+    return frozenset({derivative_bucket(purpose, None)})
 
 
 def public_read_policy(bucket_name: str) -> dict[str, Any]:
@@ -348,6 +389,103 @@ def _client_config(
     )
 
 
+_SIGV4_ALGORITHM: Final = "AWS4-HMAC-SHA256"
+_SIGV4_TIMESTAMP: Final = "%Y%m%dT%H%M%SZ"
+_SIGV4_SERVICE: Final = "s3"
+_UNSIGNED_PAYLOAD: Final = "UNSIGNED-PAYLOAD"
+# The key botocore presigns once per bucket to learn the URL layout.
+_LAYOUT_PROBE_KEY: Final = "layout-probe"
+_DEFAULT_PORTS: Final = {"http": 80, "https": 443}
+
+
+@dataclass(frozen=True, slots=True)
+class PresignLayout:
+    """Where the presigned URLs of one bucket point: ``scheme://netloc<prefix><key>``."""
+
+    scheme: str
+    netloc: str
+    prefix: str
+
+    @classmethod
+    def from_url(cls, url: str, probe_key: str) -> PresignLayout:
+        """The layout of a botocore presigned URL of ``probe_key``."""
+        parts = urlsplit(url)
+        if not parts.path.endswith(f"/{probe_key}"):
+            msg = "unexpected presigned URL layout"
+            raise ValueError(msg)
+        return cls(parts.scheme, parts.netloc, parts.path[: -len(probe_key)])
+
+    @property
+    def host(self) -> str:
+        """The signed ``host`` header: the netloc without a default port."""
+        host, _, port = self.netloc.rpartition(":")
+        if host and port.isdigit() and int(port) == _DEFAULT_PORTS.get(self.scheme):
+            return host
+        return self.netloc
+
+
+def _encode(value: str) -> str:
+    """SigV4 percent-encoding (RFC 3986 unreserved characters kept)."""
+    return quote(value, safe="-_.~")
+
+
+class QueryPresigner:
+    """SigV4 query-string presigning of S3 GET object URLs, computed locally.
+
+    The result equals botocore's ``S3SigV4QueryAuth`` output for the same
+    moment (a unit test compares them): the key is percent-encoded with
+    ``/`` and ``~`` kept (botocore's greedy ``{Key+}`` label), the canonical
+    query string holds the five ``X-Amz-*`` parameters in sorted order, the
+    only signed header is ``host`` and the payload is ``UNSIGNED-PAYLOAD``.
+    The derived signing key is kept per day.
+    """
+
+    def __init__(self, *, access_key: str, secret_key: str, region: str) -> None:
+        self._access_key = access_key
+        self._secret_key = secret_key
+        self._region = region
+        self._signing_keys: dict[str, bytes] = {}
+
+    def _signing_key(self, day: str) -> bytes:
+        key = self._signing_keys.get(day)
+        if key is None:
+            key = f"AWS4{self._secret_key}".encode()
+            for part in (day, self._region, _SIGV4_SERVICE, "aws4_request"):
+                key = hmac.new(key, part.encode(), hashlib.sha256).digest()
+            # Only today's (and at midnight yesterday's) key is ever needed again.
+            self._signing_keys = {day: key}
+        return key
+
+    def url(self, layout: PresignLayout, key: str, *, expires_in: int, now: datetime) -> str:
+        """The presigned GET URL of ``key`` valid for ``expires_in`` seconds from ``now``."""
+        timestamp = now.astimezone(UTC).strftime(_SIGV4_TIMESTAMP)
+        day = timestamp[:8]
+        scope = f"{day}/{self._region}/{_SIGV4_SERVICE}/aws4_request"
+        path = layout.prefix + quote(key, safe="/~")
+        query = (
+            f"X-Amz-Algorithm={_SIGV4_ALGORITHM}"
+            f"&X-Amz-Credential={_encode(f'{self._access_key}/{scope}')}"
+            f"&X-Amz-Date={timestamp}"
+            f"&X-Amz-Expires={expires_in}"
+            "&X-Amz-SignedHeaders=host"
+        )
+        canonical_request = "\n".join(
+            ("GET", path, query, f"host:{layout.host}\n", "host", _UNSIGNED_PAYLOAD)
+        )
+        string_to_sign = "\n".join(
+            (
+                _SIGV4_ALGORITHM,
+                timestamp,
+                scope,
+                hashlib.sha256(canonical_request.encode()).hexdigest(),
+            )
+        )
+        signature = hmac.new(
+            self._signing_key(day), string_to_sign.encode(), hashlib.sha256
+        ).hexdigest()
+        return f"{layout.scheme}://{layout.netloc}{path}?{query}&X-Amz-Signature={signature}"
+
+
 def _validated_ttl(requested: int | None, maximum: int) -> int:
     ttl = maximum if requested is None else requested
     if not 1 <= ttl <= maximum:
@@ -370,6 +508,8 @@ class ObjectStorage:
         self._presign_client: Any = None
         self._probe_client: Any = None
         self._settings: StorageSettings | None = None
+        self._presigner: QueryPresigner | None = None
+        self._layouts: dict[str, PresignLayout] = {}
         # Client stacks inherited across fork(), kept referenced so that the
         # HTTP sessions' finalizers never close (or, over TLS, shut down)
         # connections the parent still uses.
@@ -392,6 +532,8 @@ class ObjectStorage:
         self._presign_client = None
         self._probe_client = None
         self._settings = None
+        self._presigner = None
+        self._layouts = {}
 
     async def init(self, settings: StorageSettings) -> None:
         if self._client is not None:
@@ -444,6 +586,12 @@ class ObjectStorage:
         self._presign_client = presign_client
         self._probe_client = probe_client
         self._settings = settings
+        self._presigner = QueryPresigner(
+            access_key=settings.access_key.get_secret_value(),
+            secret_key=settings.secret_key.get_secret_value(),
+            region=settings.region,
+        )
+        self._layouts = {}
 
     async def close(self) -> None:
         if self._stack is not None:
@@ -453,6 +601,8 @@ class ObjectStorage:
         self._presign_client = None
         self._probe_client = None
         self._settings = None
+        self._presigner = None
+        self._layouts = {}
 
     @property
     def settings(self) -> StorageSettings:
@@ -587,12 +737,15 @@ class ObjectStorage:
             msg = "client-writable upload keys are never served; promote the upload first"
             raise ValueError(msg)
         ttl = _validated_ttl(ttl_seconds, self.settings.presign_ttl_seconds)
-        url = await self._signer.generate_presigned_url(
-            "get_object",
-            Params={"Bucket": self.bucket_name(bucket), "Key": key},
-            ExpiresIn=ttl,
-        )
-        return str(url)
+        name = self.bucket_name(bucket)
+        layout = self._layouts.get(name)
+        if layout is None:
+            probe = await self._signer.generate_presigned_url(
+                "get_object", Params={"Bucket": name, "Key": _LAYOUT_PROBE_KEY}, ExpiresIn=ttl
+            )
+            layout = self._layouts[name] = PresignLayout.from_url(str(probe), _LAYOUT_PROBE_KEY)
+        assert self._presigner is not None  # set together with the presign client
+        return self._presigner.url(layout, key, expires_in=ttl, now=datetime.now(UTC))
 
     def public_url(self, key: str) -> str:
         """Anonymous URL of an object in the public bucket (CDN if configured)."""
@@ -616,8 +769,9 @@ class ObjectStorage:
         replay of the form only creates an orphan under ``uploads/`` (expired
         by :func:`originals_lifecycle`) and never touches the ingested copy.
 
-        Returns the metadata of the ingested object; its ETag pins the exact
-        bytes every later check and derivative is computed from.
+        Returns the metadata of the ingested object (from the copy's answer: no
+        further request); its ETag pins the exact bytes every later check and
+        derivative is computed from.
         """
         destination = ingested_key(upload_key)
         expected_type = _CONTENT_TYPES_BY_EXTENSION[upload_key.rsplit(".", 1)[1]]
@@ -639,7 +793,7 @@ class ObjectStorage:
 
         bucket = self.bucket_name(Bucket.ORIGINALS)
         try:
-            await self.client.copy_object(
+            copied = await self.client.copy_object(
                 Bucket=bucket,
                 Key=destination,
                 CopySource={"Bucket": bucket, "Key": upload_key},
@@ -655,11 +809,25 @@ class ObjectStorage:
             raise
         await self.client.delete_object(Bucket=bucket, Key=upload_key)
 
-        promoted = await self.head_object(Bucket.ORIGINALS, destination)
-        if promoted is None:
-            msg = f"ingested copy {destination!r} is missing right after the copy"
-            raise UploadNotFoundError(msg)
-        return promoted
+        # The copy answered with the new object's ETag: it holds exactly the bytes that
+        # were checked (CopySourceIfMatch), so their size and type are the upload's.
+        # A store that does not report the ETag is asked once more.
+        result = copied.get("CopyObjectResult") or {}
+        etag = result.get("ETag")
+        if etag is None:
+            promoted = await self.head_object(Bucket.ORIGINALS, destination)
+            if promoted is None:
+                msg = f"ingested copy {destination!r} is missing right after the copy"
+                raise UploadNotFoundError(msg)
+            return promoted
+        last_modified = result.get("LastModified")
+        return ObjectInfo(
+            key=destination,
+            size=source.size,
+            content_type=source.content_type,
+            etag=str(etag).strip('"'),
+            last_modified=last_modified if isinstance(last_modified, datetime) else None,
+        )
 
     async def put_object(
         self,
@@ -702,6 +870,31 @@ class ObjectStorage:
     async def delete_object(self, bucket: Bucket, key: str) -> None:
         """Delete an object; deleting a missing object is not an error."""
         await self.client.delete_object(Bucket=self.bucket_name(bucket), Key=key)
+
+    async def delete_objects(self, bucket: Bucket, keys: Collection[str]) -> None:
+        """Delete objects of one bucket with as few requests as possible.
+
+        One ``DeleteObjects`` request per :data:`DELETE_BATCH` keys (a single
+        key is a plain :meth:`delete_object`); missing objects are not an
+        error. A key the store reports as not deleted raises
+        :class:`ObjectDeletionError` (with error codes only, never the keys).
+        """
+        ordered = sorted(set(keys))
+        if len(ordered) == 1:
+            await self.delete_object(bucket, ordered[0])
+            return
+        name = self.bucket_name(bucket)
+        for start in range(0, len(ordered), DELETE_BATCH):
+            chunk = ordered[start : start + DELETE_BATCH]
+            response = await self.client.delete_objects(
+                Bucket=name,
+                Delete={"Objects": [{"Key": key} for key in chunk], "Quiet": True},
+            )
+            errors = response.get("Errors") or []
+            if errors:
+                codes = sorted({str(error.get("Code", "unknown")) for error in errors})
+                msg = f"{len(errors)} of {len(chunk)} objects were not deleted: {', '.join(codes)}"
+                raise ObjectDeletionError(msg)
 
     async def get_object_bytes(self, bucket: Bucket, key: str, *, max_bytes: int) -> bytes:
         """The whole object, read server-side (image processing reads ``ingested/``).

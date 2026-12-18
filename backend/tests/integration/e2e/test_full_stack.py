@@ -199,7 +199,7 @@ def assert_clean_worker_log(worker: WorkerProcess) -> None:
 async def test_scenario_5_a_real_worker_verifies_the_anemone_within_five_seconds(
     platform: Platform,
     verification_worker: WorkerProcess,
-    record_property: Callable[[str, object], None],
+    record_testsuite_property: Callable[[str, object], None],
 ) -> None:
     session = platform.session
     observer = await platform.register("observer")
@@ -215,8 +215,8 @@ async def test_scenario_5_a_real_worker_verifies_the_anemone_within_five_seconds
     status = await wait_for_decision(observer, observation_id, verification_worker)
     verified_at = time.perf_counter()
     after_202, after_request = verified_at - accepted, verified_at - sent
-    record_property("verified_after_202_seconds", round(after_202, 3))
-    record_property("verified_after_request_seconds", round(after_request, 3))
+    record_testsuite_property("verified_after_202_seconds", round(after_202, 3))
+    record_testsuite_property("verified_after_request_seconds", round(after_request, 3))
     print(
         f"\nFOG-2: verified {after_202:.3f} s after the 202 "
         f"({after_request:.3f} s after sending the POST; target {LATENCY_TARGET_SECONDS} s)"

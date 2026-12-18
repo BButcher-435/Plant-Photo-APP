@@ -7,6 +7,10 @@ Other modules use only the functions and value types of this module, never
   :func:`find_species_by_scientific_names` -> :class:`SpeciesBrief`;
 * :func:`category_exists`, :func:`list_categories`, :func:`cached_categories`;
 * :func:`habitat_relation` -> :class:`HabitatRelation` (computed in PostGIS);
+* :func:`rarity_facts` -> :class:`RarityFacts` and :func:`rarity_of` (feed
+  ranking, contest scores, badges), :func:`species_in_habitat` ("discoverable
+  here"), :func:`category_codes` (the verified species' category of
+  projections), :func:`species_ids_in_category` (map filters);
 * :func:`create_species`, :func:`add_reference_media` (tests now, the seed and
   curation tools later).
 
@@ -63,6 +67,7 @@ from sqlalchemy.orm import defer
 from app.core.db import violated_constraint
 from app.core.errors import ConflictError, NotFoundError, ValidationError
 from app.core.geo import SRID_WGS84
+from app.core.orm import uuid_array_param, uuid_in
 from app.core.pagination import CursorCodec, keyset_condition, paginate
 from app.core.redis import JsonCache, redis_manager
 from app.core.storage import KeySpace
@@ -297,14 +302,20 @@ async def get_species_brief(session: AsyncSession, species_id: uuid.UUID) -> Spe
     return _row_brief(row) if row is not None else None
 
 
+# Batch lookups built once (the feed and map read paths run them on every request).
+_SPECIES_BRIEFS: Final = sa.select(*_BRIEF_COLUMNS).where(
+    Species.id == sa.any_(uuid_array_param("species_ids"))
+)
+
+
 async def get_species_briefs(
     session: AsyncSession, ids: Iterable[uuid.UUID]
 ) -> dict[uuid.UUID, SpeciesBrief]:
     """Briefs of the existing entries among ``ids`` (active or not), by id."""
-    wanted = set(ids)
+    wanted = list(set(ids))
     if not wanted:
         return {}
-    rows = await session.execute(sa.select(*_BRIEF_COLUMNS).where(Species.id.in_(wanted)))
+    rows = await session.execute(_SPECIES_BRIEFS, {"species_ids": wanted})
     return {row.id: _row_brief(row) for row in rows}
 
 
@@ -849,3 +860,125 @@ async def get_species_profile(session: AsyncSession, species_id: uuid.UUID) -> S
         images=tuple(images),
         cover=choose_cover(images),
     )
+
+
+# --- Projections (Phase 3) -------------------------------------------------------------------
+
+# Rarity floors of the protection flags (see rarity_of).
+ENDEMIC_RARITY: Final = 1.0
+PROTECTED_RARITY: Final = 0.8
+_MONTHS: Final = range(1, 13)
+
+
+@dataclass(frozen=True, slots=True)
+class RarityFacts:
+    """What ranking, contest scoring and badges need to know about an entry."""
+
+    species_id: uuid.UUID
+    category_code: str
+    is_endemic: bool
+    is_protected: bool
+    rarity_score: float
+
+
+async def rarity_facts(
+    session: AsyncSession, ids: Iterable[uuid.UUID]
+) -> dict[uuid.UUID, RarityFacts]:
+    """:class:`RarityFacts` of the existing entries among ``ids`` (active or not), by id."""
+    wanted = set(ids)
+    if not wanted:
+        return {}
+    rows = await session.execute(
+        sa.select(
+            Species.id,
+            Species.category_code,
+            Species.is_endemic,
+            Species.is_protected,
+            Species.rarity_score,
+        ).where(uuid_in(Species.id, wanted))
+    )
+    return {
+        row.id: RarityFacts(
+            species_id=row.id,
+            category_code=row.category_code,
+            is_endemic=row.is_endemic,
+            is_protected=row.is_protected,
+            rarity_score=float(row.rarity_score),
+        )
+        for row in rows
+    }
+
+
+def rarity_of(facts: RarityFacts) -> float:
+    """The rarity of an entry in [0, 1]: its ``rarity_score``, raised to
+    :data:`ENDEMIC_RARITY` for endemic and to :data:`PROTECTED_RARITY` for
+    protected species. A non-finite score counts as 0."""
+    score = facts.rarity_score if math.isfinite(facts.rarity_score) else 0.0
+    if facts.is_endemic:
+        score = max(score, ENDEMIC_RARITY)
+    if facts.is_protected:
+        score = max(score, PROTECTED_RARITY)
+    return min(1.0, max(0.0, score))
+
+
+async def species_in_habitat(
+    session: AsyncSession, *, latitude: float, longitude: float, month: int
+) -> list[uuid.UUID]:
+    """Active, NOT location-sensitive entries whose habitat range covers the point
+    and that are observable in ``month`` (``active_months`` NULL or containing it).
+
+    Location-sensitive species are never returned: "discoverable here" must
+    not confirm where an endemic or protected species lives. The point is
+    tested against the polygon in planar WGS84 coordinates (``ST_Covers`` on
+    ``geometry``, answered with the GiST index); it is a bound parameter and
+    never logged. Ordered by id. Raises :class:`ValueError` for coordinates
+    that are not finite WGS84 degrees or a month outside 1..12.
+    """
+    _check_point(latitude, longitude)
+    if isinstance(month, bool) or month not in _MONTHS:
+        msg = "month must be an integer from 1 to 12"
+        raise ValueError(msg)
+    point = sa.func.ST_SetSRID(
+        sa.func.ST_MakePoint(
+            sa.bindparam(None, float(longitude), type_=sa.Double()),
+            sa.bindparam(None, float(latitude), type_=sa.Double()),
+        ),
+        SRID_WGS84,
+    )
+    rows = await session.scalars(
+        sa.select(Species.id)
+        .where(
+            Species.is_active,
+            Species.is_location_sensitive.is_(False),
+            sa.func.ST_Covers(Species.habitat_polygon, point),
+            sa.or_(
+                Species.active_months.is_(None),
+                sa.literal(month, sa.SmallInteger()) == sa.any_(Species.active_months),
+            ),
+        )
+        .order_by(Species.id)
+    )
+    return list(rows)
+
+
+_CATEGORY_CODES: Final = sa.select(Species.id, Species.category_code).where(
+    Species.id == sa.any_(uuid_array_param("species_ids"))
+)
+
+
+async def category_codes(session: AsyncSession, ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, str]:
+    """The category code of every existing entry among ``ids`` (active or not)."""
+    wanted = list(set(ids))
+    if not wanted:
+        return {}
+    rows = await session.execute(_CATEGORY_CODES, {"species_ids": wanted})
+    return {row.id: row.category_code for row in rows}
+
+
+async def species_ids_in_category(session: AsyncSession, code: str) -> list[uuid.UUID]:
+    """Ids of every entry of a category (active or retired: retired entries keep
+    their verified observations), ordered by id; empty for an unknown code."""
+    rows = await session.scalars(
+        sa.select(Species.id).where(Species.category_code == code).order_by(Species.id)
+    )
+    return list(rows)

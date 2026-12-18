@@ -28,6 +28,33 @@ is normalised like at registration):
 They are idempotent (repeating one changes nothing and succeeds). Exit codes:
 0 success (also when nothing had to change), 1 database or Redis error,
 2 usage error, 3 unknown account or category.
+
+``heatmap-rebuild [--batch-size N]`` recomputes every ``heatmap_cells`` row
+from the ``heatmap_contributions`` ledger, one ``(species, month, res-4
+cell)`` group per short transaction under the same advisory lock as the map
+consumer (which may keep running), then deletes rows that no contribution
+backs and rows at resolutions outside ``geo.heatmap_h3_resolutions``.
+Idempotent; logs what it changed; exit code 0 on success, 1 on a database
+error, 2 on a usage error.
+
+``contest-finalize SLUG`` finalises a finished contest at once, without
+waiting for ``contests.finalize_grace_hours``: final ranks, winners, the
+winners summary of linked community events and the ``contest.finalized``
+event (the outbox relay is kicked afterwards). An active or scheduled
+contest whose end has passed is moved to ``finished`` first. Idempotent (an
+already finalised contest succeeds unchanged). Exit codes: 0 finalised or
+already finalised, 1 database error, 2 usage error, 3 unknown slug, 4 the
+contest has not ended yet (or is a draft).
+
+``seed [--password PW]`` loads the idempotent demo world (Turkish nature
+content: users, species, observations, posts, messages, contests; see
+:mod:`app.seed`) through the real API in process, then verifies it. It
+refuses staging and production, missing buckets, a database that is not at
+the head revision and a running Celery worker (``make seed`` stops worker
+and beat meanwhile); nothing is written then. A second run writes nothing.
+It prints counts, contest states and the shared development password, never
+a location. Exit codes: 0 success, 1 the built world failed its
+verification (or a step failed), 2 refused (or a usage error).
 """
 
 from __future__ import annotations
@@ -49,7 +76,10 @@ from app.core.logging import configure_logging
 from app.core.redis import RedisManager
 from app.core.storage import ObjectStorage
 from app.events.outbox import requeue_dead_events
+from app.events.publisher import request_relay_sync
 from app.modules.auth import service as auth_service
+from app.modules.contests import lifecycle as contest_lifecycle
+from app.modules.map import service as map_service
 
 logger = structlog.get_logger(__name__)
 
@@ -223,6 +253,101 @@ def _run_revoke_specialty(args: argparse.Namespace, settings: Settings) -> int:
     )
 
 
+async def heatmap_rebuild(settings: Settings, *, batch_size: int) -> int:
+    database = _cli_database(settings)
+    try:
+        report = await map_service.rebuild_heatmap(
+            database.sessionmaker,
+            resolutions=settings.geo.heatmap_h3_resolutions,
+            batch_size=batch_size,
+        )
+    except Exception:
+        logger.exception("heatmap_rebuild_failed")
+        return EXIT_FAILURE
+    finally:
+        await database.dispose()
+    logger.info("heatmap_rebuild_completed", **report.as_dict())
+    return EXIT_OK
+
+
+def _run_heatmap_rebuild(args: argparse.Namespace, settings: Settings) -> int:
+    return asyncio.run(heatmap_rebuild(settings, batch_size=args.batch_size))
+
+
+# contest-finalize: the contest has not ended (or is a draft).
+EXIT_NOT_ENDED = 4
+
+
+async def contest_finalize(settings: Settings, *, slug: str) -> int:
+    database = _cli_database(settings)
+    try:
+        result = await contest_lifecycle.finalize_by_slug(
+            database.sessionmaker, slug, settings=settings, kick=request_relay_sync
+        )
+    except Exception:
+        logger.exception("contest_finalize_failed")
+        return EXIT_FAILURE
+    finally:
+        await database.dispose()
+    outcome = result.outcome
+    if outcome is contest_lifecycle.FinalizeOutcome.NOT_FOUND:
+        logger.error("contest_not_found", command="contest-finalize")
+        return EXIT_NOT_FOUND
+    if outcome is contest_lifecycle.FinalizeOutcome.NOT_DUE:
+        logger.error("contest_not_ended", command="contest-finalize")
+        return EXIT_NOT_ENDED
+    if outcome is contest_lifecycle.FinalizeOutcome.ALREADY_FINALIZED:
+        logger.info("contest_already_finalized")
+        return EXIT_OK
+    finalized = result.contest
+    assert finalized is not None
+    logger.info(
+        "contest_finalize_completed",
+        contest_id=str(finalized.contest_id),
+        participants=finalized.participant_count,
+        winners=len(finalized.winners),
+    )
+    return EXIT_OK
+
+
+def _run_contest_finalize(args: argparse.Namespace, settings: Settings) -> int:
+    return asyncio.run(contest_finalize(settings, slug=args.slug))
+
+
+# seed: the run was refused (nothing written); argparse uses 2 for usage errors too.
+EXIT_REFUSED = 2
+
+
+def _run_seed(args: argparse.Namespace, settings: Settings) -> int:
+    # Imported here: the seed loads the whole application, which no other command needs.
+    from app.seed.runner import (  # noqa: PLC0415
+        DEFAULT_SEED_PASSWORD,
+        SeedRefusedError,
+        SeedVerificationError,
+        run_seed,
+    )
+
+    try:
+        asyncio.run(run_seed(settings, password=args.password or DEFAULT_SEED_PASSWORD))
+    except SeedRefusedError as exc:
+        logger.error("seed_refused", reason=str(exc))
+        print(f"seed refused: {exc}", file=sys.stderr)
+        return EXIT_REFUSED
+    except SeedVerificationError as exc:
+        logger.error("seed_verification_failed")
+        print(f"seed failed: {exc}", file=sys.stderr)
+        return EXIT_FAILURE
+    return EXIT_OK
+
+
+def _positive_int(value: str) -> int:
+    number = int(value)
+    if number < 1:
+        msg = "must be a positive integer"
+        raise argparse.ArgumentTypeError(msg)
+    return number
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m app.cli", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -265,6 +390,30 @@ def _build_parser() -> argparse.ArgumentParser:
         specialty.add_argument("--email", required=True, help="e-mail address of the account")
         specialty.add_argument("--category", required=True, help="taxon category code, e.g. flower")
         specialty.set_defaults(handler=handler)
+    rebuild = commands.add_parser(
+        "heatmap-rebuild", help="recompute the heatmap counts from the contribution ledger"
+    )
+    rebuild.add_argument(
+        "--batch-size",
+        type=_positive_int,
+        default=map_service.DEFAULT_REBUILD_BATCH_SIZE,
+        help="groups read per query",
+    )
+    rebuild.set_defaults(handler=_run_heatmap_rebuild)
+    finalize = commands.add_parser(
+        "contest-finalize", help="finalise a finished contest now (idempotent)"
+    )
+    finalize.add_argument("slug", help="the contest's slug")
+    finalize.set_defaults(handler=_run_contest_finalize)
+    seed = commands.add_parser(
+        "seed", help="load the idempotent demo data (development and test only)"
+    )
+    seed.add_argument(
+        "--password",
+        default=None,
+        help="password of the demo accounts (default: the documented development password)",
+    )
+    seed.set_defaults(handler=_run_seed)
     return parser
 
 

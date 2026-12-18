@@ -34,6 +34,7 @@ from typing import Annotated, Final
 
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from starlette.requests import HTTPConnection
 
 from app.core.config import Settings
 from app.core.db import db
@@ -61,6 +62,7 @@ __all__ = [
     "CurrentPrincipal",
     "OptionalPrincipal",
     "Principal",
+    "authenticate_token",
     "client_ip",
     "client_rate_limit_key",
     "get_access_token_codec",
@@ -111,18 +113,19 @@ class Principal:
         return has_permission(self.role, permission)
 
 
-def _settings(request: Request) -> Settings:
-    settings: Settings = request.app.state.settings
+def _settings(connection: HTTPConnection) -> Settings:
+    settings: Settings = connection.app.state.settings
     return settings
 
 
-def client_ip(request: Request) -> str:
+def client_ip(connection: HTTPConnection) -> str:
     """The peer address as the ASGI server reports it.
 
     uvicorn rewrites it from ``X-Forwarded-For`` only for proxies listed in
     ``FORWARDED_ALLOW_IPS``; application code never parses forwarding headers.
     """
-    return request.client.host if request.client and request.client.host else UNKNOWN_CLIENT
+    client = connection.client
+    return client.host if client and client.host else UNKNOWN_CLIENT
 
 
 def rate_limit_network(host: str) -> str:
@@ -147,21 +150,22 @@ def rate_limit_network(host: str) -> str:
     return str(ipaddress.IPv6Network((int(address), IPV6_RATE_LIMIT_PREFIX), strict=False))
 
 
-def client_rate_limit_key(request: Request) -> str:
+def client_rate_limit_key(connection: HTTPConnection) -> str:
     """The identifier every per-client rate limit counts the request under.
 
     :func:`rate_limit_network` of :func:`client_ip`; used only for limiter
-    keys, never as the client's address.
+    keys, never as the client's address. Works for HTTP requests and
+    WebSocket connections alike.
     """
-    return rate_limit_network(client_ip(request))
+    return rate_limit_network(client_ip(connection))
 
 
-def get_access_token_codec(request: Request) -> AccessTokenCodec:
+def get_access_token_codec(connection: HTTPConnection) -> AccessTokenCodec:
     """The application's access token codec (created once per application)."""
-    codec: AccessTokenCodec | None = getattr(request.app.state, "access_token_codec", None)
+    codec: AccessTokenCodec | None = getattr(connection.app.state, "access_token_codec", None)
     if codec is None:
-        codec = AccessTokenCodec(_settings(request).security)
-        request.app.state.access_token_codec = codec
+        codec = AccessTokenCodec(_settings(connection).security)
+        connection.app.state.access_token_codec = codec
     return codec
 
 
@@ -203,13 +207,25 @@ async def _load_state_from_database(user_id: uuid.UUID) -> AuthState | None:
         return await load_auth_state(session, user_id)
 
 
-async def _authenticate(request: Request, token: str) -> Principal:
-    claims = get_access_token_codec(request).decode(token)
+async def authenticate_token(connection: HTTPConnection, token: str) -> Principal:
+    """Authenticate an access token exactly like a bearer header (HTTP or WebSocket).
+
+    Signature and claims, the denylist, the cached auth state, an active
+    account with the token's ``ver`` and ``role``; otherwise 401
+    ``invalid_token`` / ``token_revoked``.
+    """
+    claims = get_access_token_codec(connection).decode(token)
     denylist = AccessTokenDenylist(redis_manager.client, key_prefix=redis_manager.key_prefix)
-    if await denylist.is_revoked(claims.jti):
+    cache = AuthStateCache.from_redis_manager(_settings(connection).security)
+    # One round trip for both checks of every authenticated request.
+    revoked, cached = await redis_manager.client.mget(
+        [denylist.key(claims.jti), cache.key(claims.user_id)]
+    )
+    if revoked is not None:
         raise TokenRevokedError
-    cache = AuthStateCache.from_redis_manager(_settings(request).security)
-    state = await cache.resolve(claims.user_id, lambda: _load_state_from_database(claims.user_id))
+    state = await cache.resolve(
+        claims.user_id, lambda: _load_state_from_database(claims.user_id), cached=cached
+    )
     if (
         state is None
         or state.status is not UserStatus.ACTIVE
@@ -226,14 +242,6 @@ async def _authenticate(request: Request, token: str) -> Principal:
     )
 
 
-async def get_current_principal(request: Request, _: _BearerCredentials) -> Principal:
-    """The authenticated caller; 401 without a valid bearer token."""
-    token = _bearer_token(request)
-    if token is None:
-        raise MissingCredentialsError
-    return await _authenticate(request, token)
-
-
 async def get_optional_principal(request: Request, _: _BearerCredentials) -> Principal | None:
     """The caller, or ``None`` for a request without an ``Authorization`` header.
 
@@ -242,11 +250,25 @@ async def get_optional_principal(request: Request, _: _BearerCredentials) -> Pri
     token = _bearer_token(request)
     if token is None:
         return None
-    return await _authenticate(request, token)
+    return await authenticate_token(request, token)
+
+
+OptionalPrincipal = Annotated[Principal | None, Depends(get_optional_principal)]
+
+
+async def get_current_principal(principal: OptionalPrincipal) -> Principal:
+    """The authenticated caller; 401 without a valid bearer token.
+
+    Built on :func:`get_optional_principal`, so a request whose dependencies
+    ask for both (a route needing a caller behind the public read limit)
+    authenticates once: FastAPI caches a dependency's result per request.
+    """
+    if principal is None:
+        raise MissingCredentialsError
+    return principal
 
 
 CurrentPrincipal = Annotated[Principal, Depends(get_current_principal)]
-OptionalPrincipal = Annotated[Principal | None, Depends(get_optional_principal)]
 
 
 def require_permission(permission: Permission) -> Callable[[Principal], Awaitable[Principal]]:

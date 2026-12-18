@@ -94,6 +94,33 @@ class MediaAsset(UUIDPrimaryKeyMixin, TimestampMixin, SoftDeleteMixin, Base):
             "(width IS NULL OR width > 0) AND (height IS NULL OR height > 0)",
             name="dimensions_positive",
         ),
+        sa.CheckConstraint(
+            "objects_purged_at IS NULL OR status = 'deleted'", name="objects_purged_when_deleted"
+        ),
+        # Discarded assets whose objects the media GC has not removed yet.
+        sa.Index(
+            "ix_media_assets_discarded",
+            "deleted_at",
+            postgresql_where=sa.text("status = 'deleted' AND objects_purged_at IS NULL"),
+        ),
+        # Post, message and avatar uploads never attached (the GC discards them).
+        sa.Index(
+            "ix_media_assets_unattached",
+            "created_at",
+            postgresql_where=sa.text(
+                "attached_at IS NULL AND status <> 'deleted' "
+                "AND purpose IN ('post', 'message', 'avatar')"
+            ),
+        ),
+        # Attached post, message and avatar media whose original is still stored.
+        sa.Index(
+            "ix_media_assets_original_pending",
+            "attached_at",
+            postgresql_where=sa.text(
+                "attached_at IS NOT NULL AND original_purged_at IS NULL "
+                "AND purpose IN ('post', 'message', 'avatar')"
+            ),
+        ),
     )
 
     # NULL for system assets (badge icons, contest covers).
@@ -127,6 +154,12 @@ class MediaAsset(UUIDPrimaryKeyMixin, TimestampMixin, SoftDeleteMixin, Base):
     exif: Mapped[dict[str, Any] | None] = sensitive_column()
     # EXIF DateTimeOriginal.
     captured_at: Mapped[datetime | None]
+    # The ingested original was deleted; only the EXIF-free derivatives remain.
+    original_purged_at: Mapped[datetime | None] = mapped_column(sort_order=200)
+    # A discarded asset's objects (original and derivatives) were deleted by the GC.
+    objects_purged_at: Mapped[datetime | None] = mapped_column(sort_order=201)
+    # A post, message or avatar referenced this asset (unattached ones are discarded).
+    attached_at: Mapped[datetime | None] = mapped_column(sort_order=202)
 
 
 class MediaEmbedding(CreatedAtMixin, Base):

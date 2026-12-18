@@ -17,9 +17,12 @@ from app.core.redis import (
     JsonCache,
     RedisManager,
     RedisNotInitializedError,
+    SlidingWindow,
     SlidingWindowRateLimiter,
+    WindowsResult,
     build_key,
     get_redis,
+    hit_sliding_windows,
     redis_manager,
 )
 from app.core.security import JWT_LEEWAY_SECONDS, AccessTokenDenylist
@@ -355,3 +358,50 @@ async def test_denylist_ignores_long_expired_tokens(redis_client: Redis, key_pre
     await denylist.revoke(jti, datetime.now(UTC) - timedelta(hours=1))
 
     assert not await denylist.is_revoked(jti)
+
+
+async def test_several_windows_count_like_consecutive_limiters(
+    redis_client: Redis, key_prefix: str
+) -> None:
+    """One round trip for several limiters (the DM send's per-minute and daily windows):
+    each window with room records the request; the first full one refuses it and the
+    windows after it are neither checked nor charged."""
+    short = SlidingWindow(name="burst", limit=2, window_seconds=10)
+    long = SlidingWindow(name="daily", limit=3, window_seconds=60)
+    windows = [short, long]
+
+    async def hit() -> WindowsResult:
+        return await hit_sliding_windows(
+            redis_client, key_prefix=key_prefix, windows=windows, identifier="user:1"
+        )
+
+    async def recorded(window: SlidingWindow) -> int:
+        return int(
+            await redis_client.zcard(build_key(key_prefix, "ratelimit", window.name, "user:1"))
+        )
+
+    assert (await hit()).refused is None
+    assert (await hit()).refused is None
+    refused = await hit()
+    assert refused.refused == short
+    assert 9 <= refused.retry_after_seconds <= 10
+    # The refusal stopped the run: the daily window kept the two admitted requests.
+    assert (await recorded(short), await recorded(long)) == (2, 2)
+
+    # A window that admits records the request; the full one after it refuses.
+    windows = [SlidingWindow(name="other", limit=5, window_seconds=10), long]
+    assert (await hit()).refused is None
+    daily_full = await hit()
+    assert daily_full.refused == long
+    assert 59 <= daily_full.retry_after_seconds <= 60
+    assert await recorded(windows[0]) == 2
+    assert await recorded(long) == 3
+    # The single-window limiter reads the same keys.
+    single = SlidingWindowRateLimiter(
+        redis_client, key_prefix=key_prefix, name="daily", limit=3, window_seconds=60
+    )
+    assert not (await single.hit("user:1")).allowed
+    with pytest.raises(ValueError, match="at least one window"):
+        await hit_sliding_windows(
+            redis_client, key_prefix=key_prefix, windows=[], identifier="user:1"
+        )

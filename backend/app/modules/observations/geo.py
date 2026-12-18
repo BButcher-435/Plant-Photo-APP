@@ -23,23 +23,28 @@ standard lowercase hex string (:func:`cell_to_str`) and never output the cell
 of a hidden location.
 
 Everything here is pure (no I/O). Errors never quote coordinates.
+:func:`regeneralize` applies the rule to a loaded observation (verification,
+expert decisions and visibility changes).
 """
 
 from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Final
+from typing import TYPE_CHECKING, Final
 
 import h3
 from geoalchemy2.elements import WKBElement
-from geoalchemy2.shape import from_shape
+from geoalchemy2.shape import from_shape, to_shape
 from shapely.geometry import Point
 
 from app.core.config import GeoSettings
 from app.core.enums import LocationVisibility
 from app.core.errors import ValidationError
 from app.core.geo import H3_MAX_RESOLUTION, MAX_SENSITIVE_H3_RESOLUTION, SRID_WGS84
+
+if TYPE_CHECKING:
+    from app.modules.observations.models import Observation
 
 MIN_LATITUDE: Final = -90.0
 MAX_LATITUDE: Final = 90.0
@@ -225,3 +230,35 @@ def point_wkb(latitude: float, longitude: float) -> WKBElement:
     """
     validate_coordinates(latitude, longitude)
     return from_shape(Point(float(longitude), float(latitude)), srid=SRID_WGS84, extended=True)
+
+
+def _raw_point(observation: Observation) -> tuple[float, float]:
+    """``(latitude, longitude)`` of the raw point (``raw_location`` must be undeferred)."""
+    point = to_shape(observation.raw_location)
+    return float(point.y), float(point.x)
+
+
+def regeneralize(observation: Observation, *, sensitive: bool, geo: GeoSettings) -> None:
+    """Set the sensitivity snapshot and recompute the public location from the raw point.
+
+    The observation must be loaded with ``raw_location`` and ``altitude_m``
+    undeferred.
+    """
+    latitude, longitude = _raw_point(observation)
+    location = generalize_location(
+        latitude=latitude,
+        longitude=longitude,
+        altitude_m=observation.altitude_m,
+        requested=observation.requested_location_visibility,
+        is_sensitive=sensitive,
+        geo=geo,
+    )
+    observation.is_location_sensitive = sensitive
+    observation.location_visibility = location.location_visibility
+    observation.generalized_grid_id = location.grid_id
+    observation.grid_resolution = location.grid_resolution
+    if location.public_latitude is None or location.public_longitude is None:
+        observation.public_location = None
+    else:
+        observation.public_location = point_wkb(location.public_latitude, location.public_longitude)
+    observation.public_altitude_m = location.public_altitude_m

@@ -22,8 +22,8 @@ export APP_UID ?= $(HOST_UID)
 export APP_GID ?= $(shell id -g)
 endif
 
-.PHONY: help up down logs ps build restart migrate makemigration seed test test-broker \
-	test-local lint format typecheck docs docs-check shell psql redis-cli clean
+.PHONY: help up down logs ps build restart migrate makemigration seed test perf coverage \
+	test-broker test-local lint format typecheck docs openapi docs-check shell psql redis-cli clean
 
 help: ## Show this help
 	@echo "Usage: make <target> [var=value]"
@@ -62,11 +62,26 @@ makemigration: ## Autogenerate a migration from model changes: make makemigratio
 	@if [ -z "$(m)" ]; then echo 'Usage: make makemigration m="short description"' >&2; exit 2; fi
 	$(COMPOSE) run --rm api alembic revision --autogenerate -m "$(m)"
 
-seed: ## Load seed data (arrives in Phase 4; currently a no-op)
-	@echo "Seed data is not part of Phase 1: it arrives in Phase 4. Nothing to do."
+# The seed refuses to run next to a live Celery worker (the dev lifecycle beat and
+# relay would process seeded data before the seed completes it), so worker and
+# beat are stopped while it runs and started again afterwards. `run` starts the
+# dependencies first (init: migrations and buckets).
+seed: ## Load idempotent demo data (Turkish nature content); stops worker and beat meanwhile: make seed [password=...]
+	@running="$$($(COMPOSE) ps --status running --services worker beat | tr '\n' ' ')"; \
+	if [ -n "$${running// /}" ]; then echo "Stopping $$running while seeding"; $(COMPOSE) stop $$running; fi; \
+	status=0; $(COMPOSE) run --rm api python -m app.cli seed $(if $(password),--password "$(password)") || status=$$?; \
+	if [ -n "$${running// /}" ]; then $(COMPOSE) start $$running; fi; \
+	exit $$status
 
-test: test-broker ## Run the test suite in a container: make test args="-k auth -x"
-	$(COMPOSE) run --rm api pytest $(args)
+# A -m inside args overrides the default selection (pytest keeps the last -m).
+test: test-broker ## Run the test suite except perf in a container: make test args="-k auth -x"
+	$(COMPOSE) run --rm api pytest -m "not perf" $(args)
+
+perf: test-broker ## Run the latency tests: make perf args="-k feed"
+	$(COMPOSE) run --rm api pytest -m perf $(args)
+
+coverage: ## Run make test with line and branch coverage of app/ (gate: 90 %)
+	$(MAKE) test args="--cov --cov-report=term-missing:skip-covered $(args)"
 
 # The tests use their own vhost (RABBITMQ_TEST_VHOST, default circuif_test):
 # sharing the dev vhost would let the running dev worker consume test tasks and
@@ -95,7 +110,10 @@ typecheck: ## Static type check (mypy, strict)
 docs: ## Regenerate docs/er-diagram.md from the models (template: docs/templates/)
 	$(COMPOSE) run --rm --no-deps -v "$(CURDIR):/repo" api python scripts/docs_tool.py --repo-root /repo er
 
-docs-check: ## Check the docs against the code (ER document, names, FK policies, links)
+openapi: ## Regenerate docs/openapi.json (the OpenAPI document of the real API, default settings)
+	$(COMPOSE) run --rm --no-deps -v "$(CURDIR):/repo" api python scripts/docs_tool.py --repo-root /repo openapi
+
+docs-check: ## Check the docs against the code (ER document, OpenAPI export, names, FK policies, links)
 	$(COMPOSE) run --rm --no-deps -v "$(CURDIR):/repo:ro" api python scripts/docs_tool.py --repo-root /repo check
 
 shell: ## Open a shell in the running api container

@@ -101,6 +101,7 @@ async def test_a_verified_public_observation_is_visible_to_everyone(
         "category_code": "flower",
         "is_endemic": True,
         "is_protected": False,
+        "is_location_sensitive": True,
     }
     assert anonymous["species"] == species
     assert anonymous["suggested_species"] == species
@@ -113,6 +114,7 @@ async def test_a_verified_public_observation_is_visible_to_everyone(
         "id": str(observer.id),
         "username": observer.username,
         "display_name": "Gözlemci",
+        "avatar_url": None,
     }
     # The requested visibility is the observer's own business.
     assert anonymous["requested_location_visibility"] is None

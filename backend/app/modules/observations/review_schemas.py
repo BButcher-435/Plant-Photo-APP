@@ -18,13 +18,14 @@ public representation (``location.public``), see
 
 from __future__ import annotations
 
-import unicodedata
 import uuid
 from typing import Annotated, Any, Final, Literal
 
 from pydantic import AwareDatetime, Field, field_validator
 
+from app.core.request_text import normalised
 from app.core.schemas import PublicSchema, RequestSchema
+from app.core.text import normalize_optional_text
 from app.modules.media.enums import MediaPurpose
 from app.modules.observations.enums import (
     ObservationStatus,
@@ -33,50 +34,30 @@ from app.modules.observations.enums import (
     VerificationMethod,
     VerificationStep,
 )
-from app.modules.observations.review_service import COMMENT_MAX_LENGTH, ReviewAction
+from app.modules.observations.review_service import COMMENT_MAX_LENGTH, CopyAction, ReviewAction
 from app.modules.observations.schemas import (
     ObservationLocationOut,
     ObservationSpeciesOut,
 )
 
-# Raw input bound, so an oversized comment costs no normalisation work.
-COMMENT_INPUT_MAX_LENGTH: Final = 4 * COMMENT_MAX_LENGTH
 # ``observations.version_id`` is a 32-bit integer.
 MAX_VERSION_ID: Final = 2**31 - 1
 CATEGORY_FILTER_MAX_LENGTH: Final = 32
-# Line breaks and tabs are text; every other control character is rejected.
-_ALLOWED_CONTROLS: Final = frozenset("\n\t")
-# Bidirectional embedding/override/isolate controls (rendering spoofing).
-_BIDI_CONTROLS: Final = frozenset(
-    chr(code) for code in (0x061C, 0x200E, 0x200F, *range(0x202A, 0x202F), *range(0x2066, 0x206A))
-)
 
 
 def normalize_comment(value: str | None) -> str | None:
-    """NFC normalised, line endings unified to ``\\n`` and stripped; blank becomes ``None``.
+    """:func:`app.core.text.normalize_optional_text` with at most
+    :data:`~app.modules.observations.review_service.COMMENT_MAX_LENGTH`
+    characters; blank becomes ``None``.
 
-    At most :data:`~app.modules.observations.review_service.COMMENT_MAX_LENGTH`
-    characters. Control characters other than line breaks and tabs (NUL
-    included, which PostgreSQL cannot store) and bidirectional controls are
-    rejected.
+    The rule of every stored user text: NFC, line endings (U+2028 and U+2029
+    included) unified to ``\\n``, stripped, more than two blank lines in a row
+    collapsed; control characters other than line breaks and tabs (NUL
+    included, which PostgreSQL cannot store), bidirectional controls,
+    invisible operators (U+2060..U+2064), the byte order mark and the
+    interlinear annotation characters are rejected.
     """
-    if value is None:
-        return None
-    candidate = unicodedata.normalize("NFC", value.replace("\r\n", "\n").replace("\r", "\n"))
-    candidate = candidate.strip()
-    if not candidate:
-        return None
-    if len(candidate) > COMMENT_MAX_LENGTH:
-        msg = f"comment must be at most {COMMENT_MAX_LENGTH} characters"
-        raise ValueError(msg)
-    if any(
-        char in _BIDI_CONTROLS
-        or (unicodedata.category(char) == "Cc" and char not in _ALLOWED_CONTROLS)
-        for char in candidate
-    ):
-        msg = "comment must not contain control characters"
-        raise ValueError(msg)
-    return candidate
+    return normalize_optional_text(value, max_length=COMMENT_MAX_LENGTH)
 
 
 # --- Decision request -------------------------------------------------------------
@@ -90,14 +71,14 @@ class _DecisionBody(RequestSchema):
     )
     comment: str | None = Field(
         default=None,
-        max_length=COMMENT_INPUT_MAX_LENGTH,
+        max_length=COMMENT_MAX_LENGTH,
         description=f"Optional note for the audit trail, at most {COMMENT_MAX_LENGTH} characters",
     )
 
-    @field_validator("comment")
+    @field_validator("comment", mode="before")
     @classmethod
-    def _comment(cls, value: str | None) -> str | None:
-        return normalize_comment(value)
+    def _comment(cls, value: object) -> object:
+        return normalised(value, normalize_comment, max_length=COMMENT_MAX_LENGTH)
 
 
 _UNUSED_SPECIES = "Only for correct_and_approve: absent or null here"
@@ -146,7 +127,10 @@ class ReviewQueueItem(PublicSchema):
     ``predicted_species`` is the stored top-1 prediction (what ``approve``
     decides) and ``predicted_confidence`` the classifier's confidence for it;
     ``confidence_score`` is the aggregate automatic score and ``reasons`` the
-    review reasons of the pipeline's last decision.
+    review reasons of the pipeline's last decision. ``exif_distance_km`` is
+    the distance between the photo's EXIF GPS position and the submitted
+    point, rounded to 5 km (``null`` without a GPS position); the reason
+    ``exif_location_mismatch`` marks a distance above the tolerance.
     """
 
     observation_id: uuid.UUID
@@ -158,6 +142,7 @@ class ReviewQueueItem(PublicSchema):
     suggested_species: ObservationSpeciesOut | None
     confidence_score: float | None
     reasons: list[str]
+    exif_distance_km: int | None
     is_location_sensitive: bool
 
 
@@ -255,8 +240,25 @@ class ReviewDetailOut(ReviewQueueItem):
     similar: list[ReviewSimilarOut]
 
 
+class ReviewDuplicateCopyOut(PublicSchema):
+    """A later copy the approval rejected as a duplicate of the approved original.
+
+    ``revoked``: it was verified (its verification is revoked); ``rejected``:
+    it was waiting in expert review. Either way it is now ``rejected`` with
+    ``rejection_reason = duplicate``.
+    """
+
+    observation_id: uuid.UUID
+    action: CopyAction
+
+
 class ReviewDecisionOut(PublicSchema):
-    """The observation after the decision (``version_id`` is the new version)."""
+    """The observation after the decision (``version_id`` is the new version).
+
+    ``duplicate_copies`` lists the later copies an approval settled (see
+    :func:`app.modules.observations.review_service.settle_duplicate_copies`);
+    empty for rejections and for observations without conflicting copies.
+    """
 
     observation_id: uuid.UUID
     status: ObservationStatus
@@ -266,3 +268,4 @@ class ReviewDecisionOut(PublicSchema):
     verified_at: AwareDatetime | None
     is_location_sensitive: bool
     version_id: int
+    duplicate_copies: list[ReviewDuplicateCopyOut]
