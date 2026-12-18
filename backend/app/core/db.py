@@ -55,7 +55,6 @@ from datetime import datetime
 from typing import Any, Final
 
 import asyncpg
-import orjson
 from sqlalchemy import DateTime, MetaData, event, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
@@ -72,6 +71,7 @@ from sqlalchemy.ext.mutable import MutableDict
 from sqlalchemy.orm import DeclarativeBase
 from sqlalchemy.pool import NullPool, Pool
 
+from app.core import jsoncodec
 from app.core.config import DatabaseSettings
 from app.core.fair_pool import FairAsyncAdaptedQueuePool
 from app.core.logging import redact_sensitive_text
@@ -118,7 +118,7 @@ class Base(AsyncAttrs, DeclarativeBase):
 
 
 def _json_dumps(value: Any) -> str:
-    return orjson.dumps(value, option=orjson.OPT_NON_STR_KEYS).decode()
+    return jsoncodec.dumps_text(value)
 
 
 def _exception_chain(root: BaseException) -> Iterator[BaseException]:
@@ -238,7 +238,7 @@ def create_engine(
         "hide_parameters": True,
         "pool_pre_ping": True,
         "json_serializer": _json_dumps,
-        "json_deserializer": orjson.loads,
+        "json_deserializer": jsoncodec.loads,
         "connect_args": connect_args,
     }
     if null_pool:

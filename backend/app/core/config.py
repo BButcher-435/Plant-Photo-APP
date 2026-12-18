@@ -17,6 +17,7 @@ from collections.abc import Mapping
 from enum import StrEnum
 from functools import lru_cache
 from typing import Any, Final, Literal
+from urllib.parse import urlsplit
 
 from pydantic import (
     AnyHttpUrl,
@@ -142,6 +143,18 @@ class HttpSettings(BaseModel):
     that found no free database connection within
     ``database.pool_timeout_seconds``.
 
+    ``max_request_body_bytes`` caps a request body (413 ``payload_too_large``
+    beyond it; 0 disables the cap). Files go straight to object storage, so
+    every body is a small JSON document; without a cap one request could make
+    the process buffer gigabytes before validation refuses it. The largest
+    body is a contest with its region: the settings refuse a
+    ``contests.region_max_vertices`` whose regions would not fit.
+
+    ``hsts_max_age_seconds`` is the ``Strict-Transport-Security`` max-age every
+    response carries when ``public_base_url`` is an https URL (always in
+    staging and production); 0 leaves the header out, e.g. when the
+    TLS-terminating proxy sets it (``app.core.security_headers``).
+
     ``gc_thresholds`` are the cyclic garbage collector's thresholds while the
     process serves (``gc.set_threshold``; ``None`` keeps the interpreter's
     ``(700, 10, 10)``). An API process holds a large long-lived heap and
@@ -152,6 +165,8 @@ class HttpSettings(BaseModel):
 
     max_in_flight_requests: int = Field(default=256, ge=0)
     retry_after_seconds: int = Field(default=2, ge=1, le=300)
+    max_request_body_bytes: int = Field(default=1024 * 1024, ge=0)
+    hsts_max_age_seconds: int = Field(default=365 * 24 * 3600, ge=0)
     gc_thresholds: tuple[int, int, int] | None = (10_000, 20, 20)
 
     @field_validator("gc_thresholds")
@@ -587,6 +602,14 @@ class MapSettings(BaseModel):
 # One H3 cell at resolution 6 covers ~36.13 km^2 on average: a smaller contest
 # region could identify a sensitive observation's cell from its membership.
 MIN_CONTEST_REGION_AREA_KM2: Final = 36.2
+# A region travels in a JSON request body, so every region the vertex limit
+# admits must fit in ``http.max_request_body_bytes``. One position as compact
+# JSON at full double precision ("[-179.12345678901235,-89.12345678901235],"
+# is 42 bytes) with its share of the ring brackets, and room for the other
+# fields of a contest body (two 20 000-character texts at up to 4 UTF-8 bytes
+# a character, title, slug and names).
+REGION_POSITION_JSON_BYTES: Final = 48
+CONTEST_BODY_ALLOWANCE_BYTES: Final = 192 * 1024
 
 
 class ContestSettings(BaseModel):
@@ -967,6 +990,17 @@ class Settings(BaseSettings):
         if self.account.avatar_max_bytes > self.storage.max_upload_bytes:
             msg = "account.avatar_max_bytes must not exceed storage.max_upload_bytes"
             raise ValueError(msg)
+        body_limit = self.http.max_request_body_bytes
+        region_body = (
+            self.contests.region_max_vertices * REGION_POSITION_JSON_BYTES
+            + CONTEST_BODY_ALLOWANCE_BYTES
+        )
+        if body_limit and region_body > body_limit:
+            msg = (
+                f"contests.region_max_vertices needs request bodies of up to {region_body} "
+                f"bytes: raise http.max_request_body_bytes ({body_limit}) or lower the limit"
+            )
+            raise ValueError(msg)
         return self
 
     @model_validator(mode="after")
@@ -993,10 +1027,38 @@ class Settings(BaseSettings):
             problems.append("storage.secret_key must not use the development default")
         if "*" in self.cors_origins:
             problems.append("cors_origins must not contain '*'")
+        problems.extend(self._plain_http_client_urls())
         if problems:
             msg = f"insecure configuration for {self.environment.value}: " + "; ".join(problems)
             raise ValueError(msg)
         return self
+
+    def _plain_http_client_urls(self) -> list[str]:
+        """Client-facing addresses that are not https, as configuration problems.
+
+        Clients send bearer tokens to ``public_base_url``, upload originals
+        (with GPS EXIF) through presigned forms signed for the client storage
+        endpoint and load photos from ``storage.public_base_url``; browsers
+        send credentials to the CORS origins. None of it may travel in clear
+        text outside development and test.
+        """
+        problems: list[str] = []
+        if self.public_base_url.scheme != "https":
+            problems.append("public_base_url must be an https URL")
+        if self.storage.client_endpoint_url and not _is_https(self.storage.client_endpoint_url):
+            problems.append(
+                "storage.presign_endpoint_url (or storage.endpoint_url when it is unset) "
+                "must be an https URL"
+            )
+        if self.storage.public_base_url and not _is_https(self.storage.public_base_url):
+            problems.append("storage.public_base_url must be an https URL")
+        if any(origin != "*" and not _is_https(origin) for origin in self.cors_origins):
+            problems.append("cors_origins must be https origins")
+        return problems
+
+
+def _is_https(url: str) -> bool:
+    return urlsplit(url.strip()).scheme.lower() == "https"
 
 
 @lru_cache(maxsize=1)

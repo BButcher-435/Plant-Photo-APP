@@ -64,7 +64,6 @@ from datetime import datetime, timedelta
 from typing import Any, Final, TypeVar
 
 import anyio
-import orjson
 import sqlalchemy as sa
 import structlog
 from email_validator import EmailNotValidError, validate_email
@@ -73,6 +72,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core import jsoncodec
 from app.core.config import AccountSettings, SecuritySettings, get_settings
 from app.core.db import violated_constraint
 from app.core.enums import UserRole
@@ -473,7 +473,7 @@ class AuthState:
     token_version: int
 
     def to_json(self) -> bytes:
-        return orjson.dumps(
+        return jsoncodec.dumps(
             {
                 "role": self.role.value,
                 "status": self.status.value,
@@ -485,12 +485,12 @@ class AuthState:
     def from_json(cls, raw: bytes | str) -> AuthState | None:
         """The decoded state, or ``None`` for anything else (tombstone, garbage)."""
         try:
-            data = orjson.loads(raw)
+            data = jsoncodec.loads(raw)
             version = data["token_version"]
             if not isinstance(version, int) or isinstance(version, bool) or version < 0:
                 return None
             return cls(UserRole(data["role"]), UserStatus(data["status"]), version)
-        except (orjson.JSONDecodeError, KeyError, TypeError, ValueError):
+        except (KeyError, TypeError, ValueError):
             return None
 
 

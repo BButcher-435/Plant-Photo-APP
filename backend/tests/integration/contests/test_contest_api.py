@@ -10,12 +10,12 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
-import orjson
 import sqlalchemy as sa
 from fastapi import FastAPI
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import jsoncodec
 from app.core.config import SecuritySettings, Settings
 from app.core.redis import redis_manager
 from app.core.storage import Bucket
@@ -420,7 +420,7 @@ async def test_the_leaderboard_caches_the_shared_part_only(
         f"{api_settings.redis.key_prefix}:cache:contest-leaderboard:cached-board:{limit}"
     )
     assert raw is not None
-    cached = orjson.loads(raw)
+    cached = jsoncodec.loads(raw)
     assert set(cached) == {"items", "finalized"}
     assert b'"me"' not in raw
     assert str(leader) in raw.decode()

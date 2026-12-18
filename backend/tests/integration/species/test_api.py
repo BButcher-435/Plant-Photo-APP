@@ -10,10 +10,10 @@ import uuid
 from typing import Any
 
 import httpx
-import orjson
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import jsoncodec
 from app.core.config import Settings
 from app.core.pagination import CursorCodec
 from app.core.storage import object_storage
@@ -393,7 +393,7 @@ async def test_the_detail_shows_the_entry_without_its_habitat_polygon(
         ],
     }
     # Nothing of the range: no geometry text and none of its vertices.
-    text = orjson.dumps(body).decode()
+    text = jsoncodec.dumps_text(body)
     assert "POLYGON" not in text.upper()
     assert "habitat_polygon" not in text
     for vertex in ("27.2", "27.8", "38.45", "38.8"):

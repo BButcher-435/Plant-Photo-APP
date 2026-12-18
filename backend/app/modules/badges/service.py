@@ -71,6 +71,7 @@ from app.modules.species import service as species_service
 AWARDS_CURSOR_SCOPE: Final = "badges.awards"
 _CODE_CONSTRAINT: Final = "uq_badges_code"
 _UNSERVABLE_KEY_PREFIXES: Final = ("/", f"{KeySpace.UPLOADS}/", f"{KeySpace.INGESTED}/")
+_UNSERVABLE_KEY_SEGMENTS: Final = frozenset({"", ".", ".."})
 _ICON_KEY_MAX_LENGTH: Final = 512
 
 
@@ -230,11 +231,19 @@ class NewAward:
 
 def is_servable_icon_key(key: str) -> bool:
     """Whether ``key`` may name a badge icon: not an upload, not an ingested original,
-    not absolute, no surrounding whitespace, at most 512 characters."""
+    not absolute, no surrounding whitespace, at most 512 characters.
+
+    Every ``/``-separated segment must be a plain name: an empty, ``.`` or
+    ``..`` segment or a backslash would let the public URL resolve outside the
+    public bucket once a client normalises it (``<public>/../<other bucket>/...``)
+    and would slip past the prefix check (``./ingested/...``).
+    """
     return (
         bool(key)
         and len(key) <= _ICON_KEY_MAX_LENGTH
         and key == key.strip()
+        and "\\" not in key
+        and not any(segment in _UNSERVABLE_KEY_SEGMENTS for segment in key.split("/"))
         and not key.startswith(_UNSERVABLE_KEY_PREFIXES)
     )
 

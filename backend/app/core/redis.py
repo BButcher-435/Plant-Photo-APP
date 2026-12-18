@@ -17,9 +17,9 @@ from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, TypeVar, cast
 
-import orjson
 from redis.asyncio import BlockingConnectionPool, Redis
 
+from app.core import jsoncodec
 from app.core.config import RedisSettings
 
 T = TypeVar("T")
@@ -281,7 +281,7 @@ return 0
 
 
 class JsonCache:
-    """JSON (orjson) cache with single-flight recomputation.
+    """JSON cache with single-flight recomputation.
 
     ``get_or_set`` lets exactly one caller per key recompute an expired entry
     (guarded by a ``SET NX PX`` lock) while concurrent callers poll for the
@@ -313,12 +313,12 @@ class JsonCache:
     async def get(self, key: str) -> Any | None:
         """Cached value, or ``None`` on a miss (a cached JSON ``null`` also reads as ``None``)."""
         raw = await self._redis.get(self.key(key))
-        return None if raw is None else orjson.loads(raw)
+        return None if raw is None else jsoncodec.loads(raw)
 
     async def set(self, key: str, value: Any, *, ttl_seconds: float) -> None:
         await self._redis.set(
             self.key(key),
-            orjson.dumps(value, option=orjson.OPT_NON_STR_KEYS),
+            jsoncodec.dumps(value),
             px=math.ceil(ttl_seconds * 1000),
         )
 
@@ -344,7 +344,7 @@ class JsonCache:
         full_key = self.key(key)
         raw = await self._redis.get(full_key)
         if raw is not None:
-            return cast("T", orjson.loads(raw))
+            return cast("T", jsoncodec.loads(raw))
 
         lock_key = f"{full_key}:lock"
         token = secrets.token_hex(16)
@@ -356,7 +356,7 @@ class JsonCache:
                     # miss and acquiring the lock.
                     raw = await self._redis.get(full_key)
                     if raw is not None:
-                        return cast("T", orjson.loads(raw))
+                        return cast("T", jsoncodec.loads(raw))
                     value = await loader()
                     await self.set(key, value, ttl_seconds=ttl_seconds)
                     return value
@@ -366,7 +366,7 @@ class JsonCache:
             await asyncio.sleep(self._poll_interval_seconds)
             raw = await self._redis.get(full_key)
             if raw is not None:
-                return cast("T", orjson.loads(raw))
+                return cast("T", jsoncodec.loads(raw))
             if time.monotonic() >= deadline:
                 value = await loader()
                 await self.set(key, value, ttl_seconds=ttl_seconds)

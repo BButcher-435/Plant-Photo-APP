@@ -63,11 +63,11 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, ClassVar, Final, Protocol, TypeVar, cast
 
-import orjson
 import structlog
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic import ValidationError as PydanticValidationError
 
+from app.core import jsoncodec
 from app.core.config import Settings, get_settings
 from app.core.plugins import PluginLoadError, instantiate_plugin
 from app.events.events import ContestFinalized, ObservationVerified
@@ -426,7 +426,7 @@ class EarnedBadge:
 def _fingerprint(badge: CandidateBadge) -> bytes:
     """Identifies a badge's definition, so a changed definition is reported again."""
     try:
-        params = orjson.dumps(dict(badge.rule_params), option=orjson.OPT_SORT_KEYS)
+        params = jsoncodec.dumps(dict(badge.rule_params), sort_keys=True)
     except TypeError:
         params = repr(sorted(badge.rule_params.items(), key=repr)).encode()
     return badge.rule_type.encode() + b"\x00" + params

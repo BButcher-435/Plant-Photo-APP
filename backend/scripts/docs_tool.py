@@ -59,6 +59,7 @@ CHECKED_DOCUMENTS = (
     Path("README.md"),
     Path("docs/architecture.md"),
     Path("docs/api.md"),
+    Path("docs/guvenlik-testi.md"),
     ER_DOCUMENT,
 )
 

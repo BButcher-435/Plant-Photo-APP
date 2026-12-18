@@ -95,9 +95,9 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any, Final
 
-import orjson
 from redis.asyncio import Redis
 
+from app.core import jsoncodec
 from app.core.config import FeedSettings
 from app.core.enums import ContentVisibility
 from app.core.geo import PublicPoint
@@ -612,15 +612,17 @@ class SnapshotReuse:
     fingerprint: str
 
     def to_json(self) -> bytes:
-        return orjson.dumps({"s": self.snapshot_id, "k": list(self.sources), "f": self.fingerprint})
+        return jsoncodec.dumps(
+            {"s": self.snapshot_id, "k": list(self.sources), "f": self.fingerprint}
+        )
 
     @classmethod
     def from_json(cls, raw: bytes | str) -> SnapshotReuse | None:
         """The decoded value, or ``None`` for anything malformed."""
         try:
-            data = orjson.loads(raw)
+            data = jsoncodec.loads(raw)
             snapshot_id, sources, fingerprint = data["s"], data["k"], data["f"]
-        except (orjson.JSONDecodeError, KeyError, TypeError):
+        except (jsoncodec.JSONDecodeError, KeyError, TypeError):
             return None
         if (
             not isinstance(snapshot_id, str)

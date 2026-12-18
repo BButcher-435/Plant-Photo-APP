@@ -42,8 +42,12 @@ async def test_docs_are_disabled_in_production() -> None:
     production = Settings.model_validate(
         {
             "environment": "production",
+            "public_base_url": "https://api.circuif.example",
             "security": {"jwt_secret": _STRONG, "refresh_token_pepper": _STRONG[::-1]},
-            "storage": {"secret_key": "production-storage-secret"},
+            "storage": {
+                "secret_key": "production-storage-secret",
+                "presign_endpoint_url": "https://s3.circuif.example",
+            },
         }
     )
 

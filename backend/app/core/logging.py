@@ -28,12 +28,12 @@ import time
 import uuid
 from typing import Any
 
-import orjson
 import structlog
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from structlog.typing import EventDict, Processor
 
+from app.core import jsoncodec
 from app.core.config import Settings
 
 REQUEST_ID_HEADER = "X-Request-ID"
@@ -72,8 +72,8 @@ _REDACTION_MARKERS = ("[parameters: ", "DETAIL:  ", "HINT:  ", "invalid input fo
 logger = structlog.get_logger(__name__)
 
 
-def _orjson_dumps(value: Any, **kwargs: Any) -> str:
-    return orjson.dumps(value, **kwargs).decode()
+def _json_dumps(value: Any, **kwargs: Any) -> str:
+    return jsoncodec.dumps_text(value, default=kwargs.get("default"))
 
 
 def redact_sensitive_text(text: str) -> str:
@@ -127,7 +127,7 @@ def configure_logging(settings: Settings) -> None:
     ]
     renderer: Processor
     if settings.log_json:
-        renderer = structlog.processors.JSONRenderer(serializer=_orjson_dumps)
+        renderer = structlog.processors.JSONRenderer(serializer=_json_dumps)
     else:
         # format_exc_info (below) turns exc_info into plain text before this
         # renderer runs, so it never produces a rich traceback, which would

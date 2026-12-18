@@ -86,7 +86,6 @@ from zoneinfo import ZoneInfo
 
 import anyio
 import h3
-import orjson
 import sqlalchemy as sa
 import structlog
 from redis.asyncio import Redis
@@ -95,6 +94,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import InstrumentedAttribute
 
+from app.core import jsoncodec
 from app.core.config import MapSettings, SecuritySettings
 from app.core.enums import ContentVisibility, LocationVisibility
 from app.core.errors import ValidationError
@@ -712,7 +712,7 @@ class TileCache:
     async def get_many(self, keys: Sequence[str]) -> dict[str, Any]:
         """The cached values among ``keys`` (misses are absent)."""
         raws = await self.get_raw_many(keys)
-        return {key: orjson.loads(raw) for key, raw in raws.items()}
+        return {key: jsoncodec.loads(raw) for key, raw in raws.items()}
 
     async def get_raw_many(self, keys: Sequence[str]) -> dict[str, bytes]:
         """The cached JSON documents among ``keys``, undecoded (misses are absent)."""
@@ -731,7 +731,7 @@ class TileCache:
         expiry_ms = max(1, math.ceil(ttl_seconds * 1000))
         async with self._redis.pipeline(transaction=False) as pipeline:
             for key, value in values.items():
-                pipeline.set(self.key(key), orjson.dumps(value), px=expiry_ms)
+                pipeline.set(self.key(key), jsoncodec.dumps(value), px=expiry_ms)
             await pipeline.execute()
 
 
@@ -1198,8 +1198,8 @@ class DecodedTiles:
                 self._tiles.move_to_end(raw)
                 return tile
         try:
-            rows = _decode_points(orjson.loads(raw))
-        except orjson.JSONDecodeError:
+            rows = _decode_points(jsoncodec.loads(raw))
+        except jsoncodec.JSONDecodeError:
             rows = None
         if rows is None:
             return None

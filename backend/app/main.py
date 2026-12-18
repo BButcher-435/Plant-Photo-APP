@@ -17,6 +17,7 @@ from app.api.health import build_readiness_cache
 from app.api.health import router as health_router
 from app.api.openapi import build_openapi
 from app.api.router import api_router
+from app.core.body_limit import RequestBodyLimitMiddleware
 from app.core.config import Environment, Settings, get_settings
 from app.core.db import db
 from app.core.errors import register_exception_handlers
@@ -25,6 +26,7 @@ from app.core.logging import REQUEST_ID_HEADER, RequestContextMiddleware, config
 from app.core.moderation import build_moderation_pipeline, warn_if_mock_image_adapter
 from app.core.overload import InFlightLimitMiddleware
 from app.core.redis import redis_manager
+from app.core.security_headers import SecurityHeadersMiddleware, security_headers
 from app.core.storage import object_storage
 from app.modules.messages.realtime import DeliveryHub
 
@@ -86,6 +88,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     app.state.readiness = build_readiness_cache(settings)
+    # Also read by the 500 handler, which answers outside the middleware stack.
+    app.state.security_headers = security_headers(settings)
     # The document describes the real API: problem+json errors, optional and
     # required bearer authentication, settings.public_base_url (contract 16.1).
     app.openapi = functools.partial(build_openapi, app)  # type: ignore[method-assign]
@@ -97,6 +101,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # zlib's fast deflate (level 3): Starlette's default (9) costs three times the CPU
     # per feed page for bodies about 9% smaller.
     app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=3)
+    # Inside the load shedder, so an overloaded process answers 503 before it
+    # reads any of a chunked body, and inside CORS (browsers can read the 413).
+    app.add_middleware(
+        RequestBodyLimitMiddleware, max_body_bytes=settings.http.max_request_body_bytes
+    )
     # Inside the request context (shed requests get a request id and an access log
     # line) and CORS (browsers can read the 503), outside everything else.
     app.add_middleware(
@@ -113,6 +122,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             allow_headers=["Authorization", "Content-Type", "Accept-Language", REQUEST_ID_HEADER],
             expose_headers=[REQUEST_ID_HEADER, "Retry-After"],
         )
+    # Outside CORS, overload and body limit, so their answers carry the headers
+    # too; the documentation pages (outside production) keep their CDN scripts.
+    app.add_middleware(
+        SecurityHeadersMiddleware,
+        headers=app.state.security_headers,
+        html_paths=[
+            path
+            for path in (app.docs_url, app.redoc_url, app.swagger_ui_oauth2_redirect_url)
+            if path and expose_docs
+        ],
+    )
     app.add_middleware(RequestContextMiddleware)
 
     app.include_router(health_router)

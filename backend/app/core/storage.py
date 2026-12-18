@@ -72,10 +72,10 @@ from typing import Any, Final
 from urllib.parse import quote, urlsplit
 
 import aioboto3
-import orjson
 from aiobotocore.config import AioConfig
 from botocore.exceptions import ClientError
 
+from app.core import jsoncodec
 from app.core.config import StorageSettings
 from app.core.enums import ContentVisibility
 
@@ -646,7 +646,7 @@ class ObjectStorage:
         public = self.bucket_name(Bucket.PUBLIC)
         originals = self.bucket_name(Bucket.ORIGINALS)
         await self.client.put_bucket_policy(
-            Bucket=public, Policy=orjson.dumps(public_read_policy(public)).decode()
+            Bucket=public, Policy=jsoncodec.dumps_text(public_read_policy(public))
         )
         try:
             await self.client.delete_bucket_policy(Bucket=originals)

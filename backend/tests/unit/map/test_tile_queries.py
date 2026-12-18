@@ -8,9 +8,9 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import h3
-import orjson
 import pytest
 
+from app.core import jsoncodec
 from app.core.config import GeoSettings, MapSettings
 from app.core.geo import BBox
 from app.core.public_read import parse_bbox
@@ -41,7 +41,7 @@ class FakeTileCache:
     async def get_raw_many(self, keys: Sequence[str]) -> dict[str, bytes]:
         """The cached values as the JSON documents Redis would return."""
         self.reads.append(list(keys))
-        return {key: orjson.dumps(self.values[key]) for key in keys if key in self.values}
+        return {key: jsoncodec.dumps(self.values[key]) for key in keys if key in self.values}
 
     async def set_many(self, values: Mapping[str, Any], *, ttl_seconds: float) -> None:
         assert ttl_seconds > 0

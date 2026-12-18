@@ -6,9 +6,9 @@ import uuid
 from datetime import UTC, datetime
 
 import h3
-import orjson
 import pytest
 
+from app.core import jsoncodec
 from app.core.enums import LocationVisibility
 from app.core.geo import BBox
 from app.core.public_read import FEED_READ_LIMITER, MAP_READ_LIMITER, PUBLIC_READ_LIMITER
@@ -52,7 +52,7 @@ def test_points_keep_their_location_fields_through_the_tile_cache(
 ) -> None:
     row = _row(visibility=visibility, cell=cell)
 
-    assert decode_point(orjson.loads(orjson.dumps(encode_point(row)))) == row
+    assert decode_point(jsoncodec.loads(jsoncodec.dumps(encode_point(row)))) == row
 
 
 def test_points_cached_before_the_location_fields_are_misses() -> None:
@@ -61,7 +61,7 @@ def test_points_cached_before_the_location_fields_are_misses() -> None:
 
     with pytest.raises(ValueError, match="not enough values"):
         decode_point(legacy)
-    assert DecodedTiles(row_budget=10).get(orjson.dumps([legacy])) is None
+    assert DecodedTiles(row_budget=10).get(jsoncodec.dumps([legacy])) is None
 
 
 def test_the_sensitivity_filter_is_part_of_the_heatmap_tile_key() -> None:

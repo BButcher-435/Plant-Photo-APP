@@ -6,8 +6,8 @@ import uuid
 from datetime import UTC, datetime
 
 import h3
-import orjson
 
+from app.core import jsoncodec
 from app.modules.map.service import DecodedTiles, encode_point
 from app.modules.observations.service import MapPointRow
 
@@ -28,7 +28,7 @@ def _rows(count: int) -> list[MapPointRow]:
 
 
 def _raw(rows: list[MapPointRow]) -> bytes:
-    return orjson.dumps([encode_point(row) for row in rows])
+    return jsoncodec.dumps([encode_point(row) for row in rows])
 
 
 def test_the_same_document_is_decoded_once() -> None:

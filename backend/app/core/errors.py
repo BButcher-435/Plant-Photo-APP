@@ -24,7 +24,6 @@ from collections.abc import Mapping
 from http import HTTPStatus
 from typing import Any, ClassVar, cast
 
-import orjson
 import structlog
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -34,6 +33,7 @@ from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.responses import Response
 
+from app.core import jsoncodec
 from app.core.logging import REQUEST_ID_HEADER, get_request_id
 
 PROBLEM_CONTENT_TYPE = "application/problem+json"
@@ -293,7 +293,7 @@ def problem_response(
     if request_id is not None:
         response_headers[REQUEST_ID_HEADER] = request_id
     return Response(
-        content=orjson.dumps({key: value for key, value in body.items() if value is not None}),
+        content=jsoncodec.dumps({key: value for key, value in body.items() if value is not None}),
         status_code=status_code,
         media_type=PROBLEM_CONTENT_TYPE,
         headers=response_headers,
@@ -357,11 +357,14 @@ async def _handle_unexpected(request: Request, exc: Exception) -> Response:
         path=request.url.path,
         exc_info=exc,
     )
+    # Starlette sends this answer outside every middleware: the security
+    # headers the other responses get from app.core.security_headers are set here.
     return problem_response(
         status_code=HTTPStatus.INTERNAL_SERVER_ERROR,
         code=AppError.default_code,
         detail=_INTERNAL_ERROR_DETAIL,
         instance=request.url.path,
+        headers=getattr(request.app.state, "security_headers", None),
     )
 
 

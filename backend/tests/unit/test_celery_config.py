@@ -583,8 +583,12 @@ def _deployed(environment: str, **verification: str) -> Settings:
     return Settings.model_validate(
         {
             "environment": environment,
+            "public_base_url": "https://api.circuif.example",
             "security": {"jwt_secret": secret, "refresh_token_pepper": secret[::-1]},
-            "storage": {"secret_key": "a-production-storage-secret"},
+            "storage": {
+                "secret_key": "a-production-storage-secret",
+                "presign_endpoint_url": "https://s3.circuif.example",
+            },
             "verification": verification,
         }
     )
