@@ -40,6 +40,7 @@ async def test_me_returns_the_callers_account(
         "status": "active",
         "username": "Spil.Uzmani",
         "display_name": "Spil Dağ\u0131 Uzman\u0131",
+        "avatar_url": None,
         "specialties": ["flower", "tree"],
     }
 

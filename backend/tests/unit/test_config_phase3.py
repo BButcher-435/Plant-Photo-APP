@@ -74,7 +74,8 @@ def test_map_defaults_match_the_contract() -> None:
     assert map_settings.discoverable_month_window == 1
     assert map_settings.recent_radius_km == 25.0
     assert map_settings.recent_days == 30
-    assert (map_settings.requests_per_window, map_settings.window_seconds) == (120, 60)
+    # Raised from 120 in Phase 4 (contract 16.3: the map read limit has its own window).
+    assert (map_settings.requests_per_window, map_settings.window_seconds) == (240, 60)
 
 
 def test_map_has_no_heatmap_resolutions_of_its_own() -> None:

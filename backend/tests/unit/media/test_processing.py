@@ -6,6 +6,7 @@ import io
 import uuid
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta, timezone
+from typing import Any
 
 import pillow_heif
 import pytest
@@ -16,7 +17,9 @@ from app.core.storage import IMAGE_CONTENT_TYPES
 from app.modules.media.embedding import GrayscaleThumbnailEmbedder
 from app.modules.media.enums import MediaPurpose
 from app.modules.media.processing import (
+    DERIVATIVE_METHOD,
     FORMAT_BY_CONTENT_TYPE,
+    REQUEST_DERIVATIVE_METHOD,
     TOO_MANY_PIXELS,
     UNDECODABLE_IMAGE,
     UNSUPPORTED_FORMAT,
@@ -24,6 +27,7 @@ from app.modules.media.processing import (
     ProcessedMedia,
     analyse_image,
     decode_image,
+    derivative_method,
     encode_derivative,
     extract_exif,
 )
@@ -349,6 +353,50 @@ def test_derivative_sizes_follow_the_settings() -> None:
 
     assert Image.open(io.BytesIO(encode_derivative(picture, 300))).size == (300, 150)
     assert Image.open(io.BytesIO(encode_derivative(picture, 1280))).size == (1280, 640)
+
+
+@pytest.mark.parametrize("purpose", list(MediaPurpose))
+def test_photos_processed_in_their_request_use_the_faster_encoder_effort(
+    purpose: MediaPurpose,
+) -> None:
+    in_request = purpose in {MediaPurpose.POST, MediaPurpose.MESSAGE, MediaPurpose.AVATAR}
+    assert derivative_method(purpose) == (
+        REQUEST_DERIVATIVE_METHOD if in_request else DERIVATIVE_METHOD
+    )
+
+
+def test_the_encoder_effort_keeps_size_and_metadata_free_output(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    data = image_bytes(9, gps=_POINT)
+    efforts: list[object] = []
+    save = Image.Image.save
+
+    def recording_save(self: Image.Image, fp: Any, *args: Any, **kwargs: Any) -> None:
+        efforts.append(kwargs.get("method"))
+        save(self, fp, *args, **kwargs)
+
+    monkeypatch.setattr(Image.Image, "save", recording_save)
+
+    fast = analyse_image(
+        data,
+        "image/jpeg",
+        media=MediaSettings(),
+        embedder=GrayscaleThumbnailEmbedder(),
+        method=REQUEST_DERIVATIVE_METHOD,
+    )
+    default = analyse_image(
+        data, "image/jpeg", media=MediaSettings(), embedder=GrayscaleThumbnailEmbedder()
+    )
+
+    assert efforts == [REQUEST_DERIVATIVE_METHOD] * 2 + [DERIVATIVE_METHOD] * 2
+    for analysis in (fast, default):
+        assert _assert_metadata_free_webp(analysis.derivatives[DISPLAY_VARIANT]).size == (
+            640,
+            480,
+        )
+    # Same pixels and hashes: only the encoder's effort differs.
+    assert fast.hashes == default.hashes
 
 
 def test_analysis_combines_hashes_exif_and_embedding() -> None:

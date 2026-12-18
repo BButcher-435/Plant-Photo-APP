@@ -356,7 +356,7 @@ async def test_malformed_cached_tiles_are_reloaded(data: FakeData) -> None:
 
     assert [point.row for point in result.points] == [row]
     assert all(
-        isinstance(value[0][0], str) and len(value[0]) == 7
+        isinstance(value[0][0], str) and len(value[0]) == len(service.encode_point(row))
         for value in cache.values.values()
         if value
     )

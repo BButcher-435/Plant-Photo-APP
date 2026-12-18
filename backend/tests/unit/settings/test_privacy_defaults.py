@@ -16,6 +16,7 @@ def test_the_default_privacy_is_the_column_defaults() -> None:
     assert DEFAULT_PRIVACY.profile_visibility == _column_default("profile_visibility")
     assert DEFAULT_PRIVACY.show_in_leaderboards == _column_default("show_in_leaderboards")
     assert DEFAULT_PRIVACY.show_journal_publicly == _column_default("show_journal_publicly")
+    assert DEFAULT_PRIVACY.messages_from == _column_default("messages_from")
 
 
 def test_preferences_only_disable_with_an_explicit_false() -> None:

@@ -20,6 +20,7 @@ from app.modules.auth.schemas import (
     RegisterRequest,
     TokenPair,
     UserMe,
+    normalize_display_name,
 )
 from app.modules.auth.service import AccountView
 
@@ -61,11 +62,40 @@ def test_display_names_are_normalised_and_blank_ones_dropped() -> None:
 
 @pytest.mark.parametrize(
     "display_name",
-    ["Ali\nVeli", "Ali\x00", "evil\u202etxt.exe", "a" * 81, "\u2066Ali\u2069"],
+    [
+        "Ali\nVeli",
+        "Ali\tVeli",
+        "Ali\x00",
+        "evil\u202etxt.exe",
+        "a" * 81,
+        "\u2066Ali\u2069",
+        # Invisible operators, the byte order mark and interlinear annotations
+        # hide or overlay text (app.core.text.normalize_user_text rejects them).
+        "Ali\u2060Veli",
+        "A\u2061B",
+        "Ali\u2064",
+        "Ali\ufeffVeli",
+        "Ali\ufff9Destek\ufffa\ufffb",
+    ],
 )
 def test_display_names_with_controls_or_too_long_are_rejected(display_name: str) -> None:
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError) as excinfo:
         _register(display_name=display_name)
+
+    assert [error["loc"] for error in excinfo.value.errors()] == [("display_name",)]
+
+
+@pytest.mark.parametrize("separator", ["\u2028", "\u2029"])
+def test_display_names_with_a_line_or_paragraph_separator_are_rejected(separator: str) -> None:
+    """U+2028 and U+2029 render as line breaks, so a single-line name refuses them like LF."""
+    with pytest.raises(ValidationError) as excinfo:
+        _register(display_name=f"Ayşe{separator}Y\u0131lmaz")
+
+    assert [error["loc"] for error in excinfo.value.errors()] == [("display_name",)]
+    with pytest.raises(ValueError, match="single line"):
+        normalize_display_name(f"Ayşe{separator}Y\u0131lmaz")
+    # Surrounding separators are whitespace and are removed like spaces.
+    assert normalize_display_name(f"{separator}Ayşe Y\u0131lmaz{separator}") == "Ayşe Y\u0131lmaz"
 
 
 @pytest.mark.parametrize(
@@ -124,6 +154,7 @@ def test_user_me_is_built_from_the_account_view() -> None:
         status=UserStatus.ACTIVE,
         username="ali",
         display_name=None,
+        avatar_url="https://cdn.example/derived/avatar/2026/12/m/thumb_256.webp",
         specialties=("flower", "tree"),
     )
 
@@ -136,6 +167,7 @@ def test_user_me_is_built_from_the_account_view() -> None:
         "status": "active",
         "username": "ali",
         "display_name": None,
+        "avatar_url": "https://cdn.example/derived/avatar/2026/12/m/thumb_256.webp",
         "specialties": ["flower", "tree"],
     }
     # The e-mail address is kept out of reprs (and so out of logged objects).

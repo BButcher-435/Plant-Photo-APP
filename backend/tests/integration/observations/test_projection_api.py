@@ -43,6 +43,7 @@ from tests.factories.observations import (
     create_observation,
 )
 from tests.factories.species import create_species
+from tests.locks import backend_pid, wait_until_blocked
 from tests.privacy import check_test_point
 
 # Near Spil (about 2.3 km away) and far from it (about 38 km north).
@@ -255,8 +256,7 @@ async def test_a_consumer_waits_for_a_pending_deletion_and_then_sees_it(
                 return await service.lock_projection_facts(consumer, observation.id)
 
         waiting = asyncio.create_task(read_facts())
-        await asyncio.sleep(0.3)
-        assert not waiting.done()
+        await wait_until_blocked(session, waiting, holder_pid=await backend_pid(deleter))
 
         await deleter.commit()
         facts = await asyncio.wait_for(waiting, timeout=10)

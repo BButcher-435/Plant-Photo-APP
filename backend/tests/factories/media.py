@@ -287,9 +287,15 @@ async def create_processed_media(
     content_type: str = "image/jpeg",
     visibility: ContentVisibility = ContentVisibility.PRIVATE,
     settings: Settings | None = None,
+    store_exif: bool = True,
+    store_embedding: bool = True,
     commit: bool = True,
 ) -> ProcessedMedia:
-    """A ``processed`` asset: ``data`` (default ``image_bytes(seed)``) through the real pipeline."""
+    """A ``processed`` asset: ``data`` (default ``image_bytes(seed)``) through the real pipeline.
+
+    Post, message and avatar photos are processed with ``store_exif=False``
+    and ``store_embedding=False`` in production.
+    """
     media_id = await create_uploaded_media(
         session,
         owner_id=owner_id,
@@ -299,7 +305,12 @@ async def create_processed_media(
         commit=commit,
     )
     processed = await process_media(
-        session, media_id, visibility=visibility, settings=settings or get_settings()
+        session,
+        media_id,
+        visibility=visibility,
+        settings=settings or get_settings(),
+        store_exif=store_exif,
+        store_embedding=store_embedding,
     )
     if commit:
         await session.commit()

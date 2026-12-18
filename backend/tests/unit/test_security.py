@@ -521,6 +521,7 @@ _EXPECTED_MATRIX: dict[UserRole, set[Permission]] = {
         Permission.ANNOUNCEMENT_MANAGE,
         Permission.EVENT_MANAGE,
         Permission.BADGE_MANAGE,
+        Permission.SUPPORT_HANDLE,
     },
 }
 
@@ -554,4 +555,5 @@ def test_permission_values_are_stable() -> None:
         "announcement:manage",
         "event:manage",
         "badge:manage",
+        "support:handle",
     }

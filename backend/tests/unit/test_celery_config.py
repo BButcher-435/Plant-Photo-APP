@@ -31,6 +31,7 @@ from app.workers.celery_app import (
     HEARTBEAT_QUEUE_NAME,
     HEARTBEAT_TASK_NAME,
     MAP_TASK_NAME,
+    MEDIA_GC_TASK_NAME,
     OUTBOX_CLEANUP_SCHEDULE,
     OUTBOX_RELAY_QUEUE_NAME,
     RELAY_TASK_NAME,
@@ -51,6 +52,7 @@ from app.workers.contests import contest_lifecycle, record_contest_entries
 from app.workers.fanout import fanout_feed
 from app.workers.heartbeat import heartbeat
 from app.workers.heatmap import update_heatmap
+from app.workers.maintenance import media_gc
 from app.workers.outbox import cleanup_outbox, relay
 from tests.logs import capture_module_logs
 
@@ -307,6 +309,10 @@ def test_every_worker_consumes_the_heartbeat_queue(
         ("circuif.fanout.feed", "fanout"),
         ("circuif.default.contests", "default"),
         ("circuif.maintenance.contest_lifecycle", "maintenance"),
+        ("circuif.maintenance.media_gc", "maintenance"),
+        ("circuif.default.account_erasure", "default"),
+        ("circuif.default.observation_privacy", "default"),
+        ("circuif.maintenance.account_erasure_sweep", "maintenance"),
         ("circuif.unknown.task", "default"),
         ("celery.chord_unlock", "default"),
     ],
@@ -328,6 +334,8 @@ def test_beat_schedules_heartbeat_relay_and_cleanup(app: Celery, settings: Setti
         "verification-reconcile",
         "notifications-purge",
         "contest-lifecycle",
+        "media-gc",
+        "account-erasure-sweep",
     ]
     entry = schedule["worker-heartbeat"]
     assert entry["task"] == HEARTBEAT_TASK_NAME
@@ -440,6 +448,26 @@ def test_contest_lifecycle_interval_follows_the_settings(settings: Settings) -> 
     app = create_celery_app(settings.model_copy(update={"contests": contests}))
     try:
         assert app.conf.beat_schedule["contest-lifecycle"]["schedule"] == 12.5
+    finally:
+        celery_app.set_current()
+
+
+def test_media_gc_is_a_maintenance_beat_task(app: Celery, settings: Settings) -> None:
+    task = celery_app.tasks[MEDIA_GC_TASK_NAME]
+    assert task.name == media_gc.name == "circuif.maintenance.media_gc"
+    assert isinstance(task, CircuifTask)
+    assert task.ignore_result is True
+    assert app.conf.task_routes[MEDIA_GC_TASK_NAME] == {"queue": "maintenance"}
+    entry = app.conf.beat_schedule["media-gc"]
+    assert entry["task"] == MEDIA_GC_TASK_NAME
+    assert entry["schedule"] == settings.media.gc_interval_seconds
+
+
+def test_media_gc_interval_follows_the_settings(settings: Settings) -> None:
+    media = settings.media.model_copy(update={"gc_interval_seconds": 900})
+    app = create_celery_app(settings.model_copy(update={"media": media}))
+    try:
+        assert app.conf.beat_schedule["media-gc"]["schedule"] == 900
     finally:
         celery_app.set_current()
 

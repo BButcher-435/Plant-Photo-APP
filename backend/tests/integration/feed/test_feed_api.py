@@ -110,7 +110,12 @@ async def test_the_home_feed_hydrates_followed_own_and_note_posts(
         "bookmark_count": 0,
         "liked_by_me": True,
         "bookmarked_by_me": True,
+        # Phase 4 post card fields (the author's own status only for the author).
+        "edited_at": None,
+        "status": None,
+        "moderation_reason": None,
     }
+    assert item["media"] == []
     assert item["author"] == {
         "id": str(author.id),
         "username": "ayse_feed",
@@ -127,12 +132,14 @@ async def test_the_home_feed_hydrates_followed_own_and_note_posts(
         "category_code": "tree",
         "is_endemic": False,
         "is_protected": False,
+        "is_location_sensitive": False,
     }
     assert shared["category_code"] == "tree"
     assert shared["media"] == {"thumb_url": None, "display_url": None}
     assert shared["location"]["visibility"] == "exact"
     assert shared["location"]["cell"]["resolution"] == observation.grid_resolution
     assert items[str(own)]["post"]["liked_by_me"] is False
+    assert items[str(own)]["post"]["status"] == "published"
     assert items[str(note.id)]["observation"] is None
     assert items[str(note.id)]["post"]["kind"] == "note"
     assert items[str(note.id)]["post"]["body"] == "Bugün yağmur var."
@@ -180,8 +187,9 @@ async def test_a_private_post_is_never_shown_even_if_a_timeline_holds_it(
     response = await fetch(client, FEED_API, settings=api_settings, viewer=viewer)
 
     assert item_ids(response) == [str(public.id)]
-    tombstone = await world.redis.hgetall(world.store.post_key(private.id))
-    assert tombstone[b"deleted"] == b"1"
+    # Not publishable but not gone for good (Phase 4 10.1): dropped from the
+    # timeline it was read from, never tombstoned.
+    assert await world.redis.hget(world.store.post_key(private.id), "deleted") != b"1"
     assert str(private.id).encode() not in await world.redis.zrange(home, 0, -1)
 
 
@@ -471,8 +479,8 @@ async def test_page_sizes_follow_the_settings(
     assert too_large.status_code == 422
 
 
-@pytest.mark.parametrize("map_overrides", [{"requests_per_window": 2}])
-async def test_feed_reads_share_the_public_read_limit(
+@pytest.mark.parametrize("feed_overrides", [{"requests_per_window": 2}])
+async def test_feed_reads_share_the_feed_read_limit(
     client: httpx.AsyncClient, world: FeedWorld, api_settings: Settings
 ) -> None:
     viewer = await create_user(world.session, settings=world.security)

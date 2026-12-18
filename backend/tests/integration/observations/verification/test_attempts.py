@@ -131,7 +131,7 @@ async def test_an_unavailable_classifier_keeps_the_observation_and_retries_until
     observation = await load_observation(session, submission.observation_id)
     assert observation.verification_attempts == 2
     logs = await verification_logs(session, submission.observation_id)
-    assert [log.seq for log in logs if log.attempt == 2] == [0, 1, 2, 3, 4, 5]
+    assert [log.seq for log in logs if log.attempt == 2] == [0, 1, 2, 3, 4, 5, 6]
     assert logs[-1].details["decision"] == "verified"
     assert await is_processed(session, submission.event_id, VERIFICATION_CONSUMER)
     assert classifier.calls == 2
@@ -182,6 +182,7 @@ async def test_on_the_last_attempt_an_outage_sends_the_observation_to_experts(
         ("duplicate_check", StepOutcome.PASSED),
         ("visual_recognition", StepOutcome.PASSED),
         ("habitat_match", StepOutcome.PASSED),
+        ("location_consistency", StepOutcome.SKIPPED),
         ("external_reference", StepOutcome.ERROR),
         ("aggregate", StepOutcome.INCONCLUSIVE),
     ]
@@ -209,6 +210,7 @@ async def test_on_the_last_attempt_the_remaining_rules_still_run_for_the_experts
         ("duplicate_check", StepOutcome.PASSED),
         ("visual_recognition", StepOutcome.ERROR),
         ("habitat_match", StepOutcome.SKIPPED),
+        ("location_consistency", StepOutcome.SKIPPED),
         ("external_reference", StepOutcome.SKIPPED),
         ("aggregate", StepOutcome.INCONCLUSIVE),
     ]
@@ -506,6 +508,7 @@ async def test_an_observation_deleted_while_processing_is_never_decided(
         "duplicate_check",
         "visual_recognition",
         "habitat_match",
+        "location_consistency",
         "external_reference",
         "side_effect",
         "aggregate",

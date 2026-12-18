@@ -43,6 +43,7 @@ AGENDA_EVENTS = {
     "observation.verified",
     "observation.deleted",
     "observation.verification_revoked",
+    "observation.visibility_changed",
 }
 NOTIFICATION_EVENTS = {
     "observation.verified",
@@ -51,6 +52,13 @@ NOTIFICATION_EVENTS = {
     "observation.verification_revoked",
     "badge.awarded",
     "contest.finalized",
+    "post.liked",
+    "comment.published",
+    "follow.created",
+    "follow.accepted",
+    "message.sent",
+    "support.ticket_answered",
+    "announcement.published",
 }
 
 

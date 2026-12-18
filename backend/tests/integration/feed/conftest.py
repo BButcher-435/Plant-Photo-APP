@@ -8,6 +8,10 @@ fixture, or parametrize it).
 ``redis`` is a plain client on the test Redis database for assertions.
 ``world`` bundles the session, the consumer dependencies, Redis and the
 account settings. Accounts use cheap Argon2 parameters.
+``counters_consistent`` checks the counter invariants of :mod:`tests.invariants`
+when the test ends (contract 15.13): the share-post consumer tests request it
+and arrange follows and posts with the counter-keeping helpers of
+:mod:`tests.integration.feed.helpers`.
 """
 
 from __future__ import annotations
@@ -25,6 +29,7 @@ from app.core.db import db
 from app.core.redis import redis_manager
 from app.modules.feed.consumers import FeedDeps
 from app.modules.feed.timeline import TimelineStore
+from tests.invariants import assert_post_counters_consistent, assert_profile_counters_consistent
 
 FAST_ARGON2: Final[dict[str, Any]] = {
     "argon2_time_cost": 1,
@@ -41,7 +46,7 @@ def feed_overrides() -> dict[str, Any]:
 
 @pytest.fixture
 def map_overrides() -> dict[str, Any]:
-    """``MapSettings`` fields to replace (the shared public read limit lives there)."""
+    """``MapSettings`` fields to replace (none by default)."""
     return {}
 
 
@@ -76,6 +81,15 @@ def feed_deps(worker_resources: Settings) -> FeedDeps:
 @pytest.fixture
 def store(feed_deps: FeedDeps) -> TimelineStore:
     return feed_deps.store
+
+
+@pytest.fixture
+async def counters_consistent(session: AsyncSession) -> AsyncIterator[None]:
+    """Assert the profile and post counter invariants when the test ends."""
+    yield
+    await session.rollback()
+    await assert_profile_counters_consistent(session)
+    await assert_post_counters_consistent(session)
 
 
 @pytest.fixture

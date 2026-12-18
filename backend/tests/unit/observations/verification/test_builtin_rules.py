@@ -88,7 +88,7 @@ async def _no_observations(
     return {}
 
 
-def test_the_registry_holds_the_five_rules_in_contract_order() -> None:
+def test_the_registry_holds_the_six_rules_in_contract_order() -> None:
     registry = build_rule_registry(
         moderation=_moderation(),
         classifier=MockClassifier(confidence=0.9),
@@ -102,6 +102,7 @@ def test_the_registry_holds_the_five_rules_in_contract_order() -> None:
         "duplicate_check",
         "visual_recognition",
         "habitat_match",
+        "location_consistency",
         "external_reference",
     )
     rules = registry.rules()
@@ -110,6 +111,7 @@ def test_the_registry_holds_the_five_rules_in_contract_order() -> None:
         VerificationStep.DUPLICATE_CHECK,
         VerificationStep.VISUAL_RECOGNITION,
         VerificationStep.HABITAT_MATCH,
+        VerificationStep.HABITAT_MATCH,
         VerificationStep.EXTERNAL_REFERENCE,
     ]
     assert [rule.on_error for rule in rules] == [
@@ -117,6 +119,7 @@ def test_the_registry_holds_the_five_rules_in_contract_order() -> None:
         OnError.RETRY,
         OnError.RETRY,
         OnError.RETRY,
+        OnError.SKIP,
         OnError.RETRY,
     ]
     for rule in rules:
@@ -124,7 +127,7 @@ def test_the_registry_holds_the_five_rules_in_contract_order() -> None:
     # A rule's version changes with its behaviour: v2 of the duplicate check
     # weighs later copies by their state, v2 of the external reference never
     # sends a hidden location's cell.
-    assert [rule.version for rule in rules] == ["1", "2", "1", "1", "2"]
+    assert [rule.version for rule in rules] == ["1", "2", "1", "1", "1", "2"]
 
 
 def test_rule_names_are_the_keys_of_the_default_weights(settings: Settings) -> None:

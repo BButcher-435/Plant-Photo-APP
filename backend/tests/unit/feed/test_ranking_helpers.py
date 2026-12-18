@@ -60,7 +60,7 @@ def test_a_short_lived_cache_drops_the_oldest_entries_beyond_its_size() -> None:
     assert cache.get_many([4], ttl_seconds=60) == ({}, [4])
 
 
-def test_a_post_meta_carries_its_scoring_candidate() -> None:
+def test_a_post_meta_builds_its_scoring_candidate_with_the_given_counters() -> None:
     meta = PostMeta(
         post_id=uuid.uuid4(),
         author_id=uuid.uuid4(),
@@ -73,13 +73,11 @@ def test_a_post_meta_carries_its_scoring_candidate() -> None:
         confidence=0.9,
         latitude=38.5,
         longitude=27.4,
-        likes=3,
-        comments=1,
-        bookmarks=2,
         deleted=False,
         eligible=True,
+        revision=5,
     )
-    candidate = meta.candidate
+    candidate = meta.candidate(likes=3, comments=1, bookmarks=2)
 
     assert (candidate.post_id, candidate.author_id, candidate.kind) == (
         meta.post_id,
@@ -90,5 +88,5 @@ def test_a_post_meta_carries_its_scoring_candidate() -> None:
     assert (candidate.species_rarity, candidate.verification_confidence) == (0.4, 0.9)
     assert (candidate.like_count, candidate.comment_count, candidate.bookmark_count) == (3, 1, 2)
     assert candidate.location == meta.location
-    # The candidate is derived data: it takes no part in equality or the hash fields.
-    assert "candidate" not in meta.fields()
+    # Counters are ranking inputs read from PostgreSQL, never stored in the hash.
+    assert not {"likes", "comments", "bookmarks", "candidate"} & set(meta.fields())

@@ -119,11 +119,13 @@ async def test_a_followers_only_post_is_hidden_once_the_follow_ends(
     rest = await fetch(client, FEED_API, settings=api_settings, viewer=viewer, cursor=cursor)
     fresh = await fetch(client, FEED_API, settings=api_settings, viewer=viewer)
 
-    # The ranking made while the follow was accepted holds the post, and so does
-    # the home timeline (nothing removes it there): only the read filter hides it.
+    # The ranking made while the follow was accepted holds the post: the read
+    # filter hides it. The fresh ranking removes it from the home timeline (its
+    # only source, and its author is no accepted followee any more: Phase 4 10.1
+    # lazy clean-up); the public post still comes from the explore top-up.
     assert str(followers_only) not in item_ids(rest)
     assert item_ids(fresh) == [str(public)]
-    assert str(followers_only) in await members(world.redis, home)
+    assert str(followers_only) not in await members(world.redis, home)
 
 
 async def test_a_post_whose_observation_became_followers_only_is_hidden_from_non_followers(

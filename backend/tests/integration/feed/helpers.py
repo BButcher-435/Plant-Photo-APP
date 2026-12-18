@@ -1,5 +1,6 @@
-"""Helpers of the feed integration tests: verified observations and their shares, feed
-requests and Redis reads (accounts come from :func:`tests.factories.auth.create_user`)."""
+"""Helpers of the feed integration tests: verified observations and their shares, follows
+and posts that keep the profile counters (contract 15.13), feed requests and Redis reads
+(accounts come from :func:`tests.factories.auth.create_user`)."""
 
 from __future__ import annotations
 
@@ -16,11 +17,13 @@ from app.core.enums import ContentVisibility
 from app.core.orm import uuid7
 from app.core.pagination import cursor_codec
 from app.modules.auth.models import User
+from app.modules.auth.service import ProfileCounterDelta, adjust_profile_counters
 from app.modules.feed.consumers import FeedDeps, FeedOutcome, handle
 from app.modules.observations.enums import ObservationStatus
 from app.modules.observations.models import Observation
-from app.modules.social.enums import PostKind
+from app.modules.social.enums import ContentStatus, FollowStatus, PostKind
 from app.modules.social.models import Post
+from tests.factories import social as social_factories
 from tests.factories.auth import auth_headers
 from tests.factories.events import envelope, verified_event
 from tests.factories.observations import create_observation
@@ -112,11 +115,51 @@ async def seed_timeline(redis: Redis, key: str) -> str:
     return member
 
 
+async def follow(
+    session: AsyncSession,
+    follower_id: uuid.UUID,
+    followee_id: uuid.UUID,
+    *,
+    status: FollowStatus = FollowStatus.ACCEPTED,
+) -> None:
+    """A follow edge (no event) whose accepted state is counted on both profiles."""
+    await social_factories.follow(session, follower_id, followee_id, status=status, commit=False)
+    if status is FollowStatus.ACCEPTED:
+        await adjust_profile_counters(
+            session,
+            {
+                followee_id: ProfileCounterDelta(followers=1),
+                follower_id: ProfileCounterDelta(following=1),
+            },
+        )
+    await session.commit()
+
+
+async def create_post(session: AsyncSession, *, author_id: uuid.UUID, **values: Any) -> Post:
+    """A post (no event; :func:`tests.factories.social.create_post` arguments) counted in
+    its author's ``post_count`` when it is live and published."""
+    post = await social_factories.create_post(session, author_id=author_id, commit=False, **values)
+    if post.deleted_at is None and post.status is ContentStatus.PUBLISHED:
+        await adjust_profile_counters(session, {author_id: ProfileCounterDelta(posts=1)})
+    await session.commit()
+    return post
+
+
 async def soft_delete_post(session: AsyncSession, post_id: uuid.UUID) -> None:
-    """Delete a post in PostgreSQL only (no event: Redis still says live)."""
-    await session.execute(
-        sa.update(Post).where(Post.id == post_id).values(deleted_at=sa.func.now())
-    )
+    """Delete a post in PostgreSQL only (no event: Redis still says live).
+
+    The author's ``post_count`` follows, as the social service's deletion does.
+    """
+    deleted = (
+        await session.execute(
+            sa.update(Post)
+            .where(Post.id == post_id, Post.deleted_at.is_(None))
+            .values(deleted_at=sa.func.now())
+            .returning(Post.author_id, Post.status)
+        )
+    ).one_or_none()
+    if deleted is not None and deleted.status == ContentStatus.PUBLISHED:
+        await adjust_profile_counters(session, {deleted.author_id: ProfileCounterDelta(posts=-1)})
     await session.commit()
 
 

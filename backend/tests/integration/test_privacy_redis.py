@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import secrets
 from collections.abc import Awaitable, Callable
 
 import h3
@@ -9,6 +10,7 @@ import pytest
 
 from app.core.config import Settings
 from app.core.redis import redis_manager
+from app.seed import data as seed_data
 from tests.factories.observations import SPIL_ALTITUDE_M, SPIL_LATITUDE, SPIL_LONGITUDE
 from tests.privacy import RawPoint, assert_no_raw_location_in_redis
 
@@ -119,3 +121,31 @@ async def test_points_too_close_to_their_cell_centre_are_refused(
 ) -> None:
     with pytest.raises(AssertionError, match="cell centre"):
         await assert_no_raw_location_in_redis(redis_manager.client, [CENTRE])
+
+
+def _limiter_member(coordinate: float) -> str:
+    """A sliding-window member (``<seconds>.<microseconds>:<hex>``, app.core.redis) whose
+    seconds end in the coordinate's integer part and whose microseconds are its fraction."""
+    whole, fraction = f"{abs(coordinate):.6f}".split(".")
+    return f"1797517{int(whole):03d}.{fraction}:{secrets.token_hex(8)}"
+
+
+async def test_rate_limiter_windows_never_read_as_raw_coordinates(
+    worker_resources: Settings,
+) -> None:
+    """The seed's privacy sweep scans every key: limiter timestamps are not locations."""
+    points = [RawPoint(latitude, longitude) for latitude, longitude in seed_data.RAW_POINTS]
+    members = {
+        _limiter_member(coordinate): float(index)
+        for index, point in enumerate(points)
+        for coordinate in (point.latitude, point.longitude)
+    }
+    await redis_manager.client.zadd(_key("ratelimit", "social-reaction", "user", "x"), members)
+
+    await assert_no_raw_location_in_redis(redis_manager.client, points)
+
+    await redis_manager.client.zadd(
+        _key("ratelimit", "social-reaction", "user", "y"), {f"{points[0].latitude:.5f}:a": 1.0}
+    )
+    with pytest.raises(AssertionError, match="raw coordinate"):
+        await assert_no_raw_location_in_redis(redis_manager.client, points)

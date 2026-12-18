@@ -1,5 +1,6 @@
 """The feed's Redis layer against a real Redis: the one post script (sticky
-tombstones, existing timelines only, caps), marker-based rebuilds, snapshots and flags."""
+tombstones, revision guards, existing timelines only, caps), marker-based rebuilds,
+backfills, snapshots and flags."""
 
 from __future__ import annotations
 
@@ -20,6 +21,7 @@ from app.modules.feed.timeline import (
     PostTombstone,
     SnapshotSlice,
     TimelineStore,
+    WriteResult,
     created_ms,
 )
 from app.modules.social.enums import PostKind
@@ -39,11 +41,9 @@ def _meta(**overrides: object) -> PostMeta:
         "confidence": 0.9,
         "latitude": 38.62,
         "longitude": 27.44,
-        "likes": 0,
-        "comments": 0,
-        "bookmarks": 0,
         "deleted": False,
         "eligible": True,
+        "revision": 0,
     }
     values.update(overrides)
     return PostMeta(**values)  # type: ignore[arg-type]
@@ -57,7 +57,7 @@ async def test_a_live_write_reaches_only_existing_timelines(
     missing = store.home(uuid7())
     seeded = await seed_timeline(redis, existing.key)
 
-    assert await store.write_live(meta, [existing, missing])
+    assert await store.write_live(meta, [existing, missing]) is WriteResult.WRITTEN
 
     assert await members(redis, existing.key) == [str(meta.post_id), seeded]
     assert not await redis.exists(missing.key)
@@ -90,13 +90,13 @@ async def test_a_tombstone_is_sticky(store: TimelineStore, redis: Redis) -> None
     )
 
     assert str(meta.post_id) not in await members(redis, home.key)
-    assert not await store.write_live(meta, [home])
-    assert not await store.push(meta.post_id, meta.created_ms, [home])
+    assert await store.write_live(meta, [home]) is WriteResult.TOMBSTONED
+    assert await store.push(meta.post_id, meta.created_ms, [home]) is WriteResult.TOMBSTONED
     await store.fill_missing([meta])
     assert str(meta.post_id) not in await members(redis, home.key)
     stored = await post_hash(redis, store.post_key(meta.post_id))
-    assert stored["deleted"] == "1"
-    assert stored["kind"] == "observation"
+    # The tombstone replaces the hash: nothing of the live hash survives it.
+    assert stored == {"author_id": str(meta.author_id), "deleted": "1"}
     assert await store.load([meta.post_id]) == {
         meta.post_id: PostTombstone(post_id=meta.post_id, author_id=meta.author_id)
     }
@@ -125,12 +125,12 @@ async def test_a_tombstone_is_written_when_no_hash_existed(
 async def test_read_path_write_backs_only_create_missing_hashes(
     store: TimelineStore, redis: Redis
 ) -> None:
-    written = _meta(likes=7)
+    written = _meta(revision=7)
     await store.write_live(written, [])
 
-    await store.fill_missing([replace(written, likes=1), (fresh := _meta())])
+    await store.fill_missing([replace(written, revision=1), (fresh := _meta())])
 
-    assert (await post_hash(redis, store.post_key(written.post_id)))["likes"] == "7"
+    assert (await post_hash(redis, store.post_key(written.post_id)))["rev"] == "7"
     assert await post_hash(redis, store.post_key(fresh.post_id)) == fresh.fields()
     assert await redis.ttl(store.post_key(fresh.post_id)) > 0
 
@@ -142,7 +142,7 @@ async def test_a_push_adds_to_existing_timelines_only(store: TimelineStore, redi
     for home in homes[:2]:
         await seed_timeline(redis, home.key)
 
-    assert await store.push(meta.post_id, meta.created_ms, homes)
+    assert await store.push(meta.post_id, meta.created_ms, homes) is WriteResult.WRITTEN
 
     for home in homes[:2]:
         assert (await members(redis, home.key))[0] == str(meta.post_id)
@@ -175,7 +175,8 @@ async def test_a_rebuild_keeps_posts_fanned_out_while_it_queries(
     async def loader() -> list[tuple[uuid.UUID, int]]:
         seen_during_load.append(await members(redis, timeline.key))
         # A fan-out arrives while the database is being read: the key exists.
-        assert await store.push(concurrent.post_id, concurrent.created_ms, [timeline])
+        pushed = await store.push(concurrent.post_id, concurrent.created_ms, [timeline])
+        assert pushed is WriteResult.WRITTEN
         return list(reversed(old))
 
     assert await store.ensure(timeline, loader) is None
@@ -316,10 +317,10 @@ async def test_the_state_of_a_timeline_changes_with_every_add_and_removal(
 
     states = [await state()]
     older = uuid7()
-    assert await store.push(older, base + 15, [timeline])
+    assert await store.push(older, base + 15, [timeline]) is WriteResult.WRITTEN
     states.append(await state())
     newer = uuid7()
-    assert await store.push(newer, base + 40, [timeline])
+    assert await store.push(newer, base + 40, [timeline]) is WriteResult.WRITTEN
     states.append(await state())
     await store.remove(newer, [timeline.key])
     states.append(await state())
@@ -399,3 +400,124 @@ async def test_milliseconds_are_the_timeline_score(store: TimelineStore, redis: 
     await store.write_live(meta, [timeline])
 
     assert await redis.zscore(timeline.key, str(meta.post_id)) == created_ms(now)
+
+
+# --- Revision guards (Phase 4, contract 10.1) ---------------------------------------------
+
+
+async def test_an_older_revision_never_overwrites_a_newer_one(
+    store: TimelineStore, redis: Redis
+) -> None:
+    newer = _meta(revision=5, eligible=False)
+    home = store.home(uuid7())
+    await seed_timeline(redis, home.key)
+    assert await store.write_live(newer, []) is WriteResult.WRITTEN
+
+    older = replace(newer, revision=4, eligible=True)
+    assert await store.write_live(older, [home]) is WriteResult.STALE
+    assert await store.push(older.post_id, older.created_ms, [home], revision=4) is (
+        WriteResult.STALE
+    )
+
+    stored = await post_hash(redis, store.post_key(newer.post_id))
+    assert (stored["rev"], stored["eligible"]) == ("5", "0")
+    assert str(newer.post_id) not in await members(redis, home.key)
+    # The same revision may be written again (redeliveries are idempotent).
+    assert await store.write_live(newer, []) is WriteResult.WRITTEN
+
+
+async def test_a_stale_drop_never_undoes_a_newer_publish(
+    store: TimelineStore, redis: Redis
+) -> None:
+    published = _meta(revision=7)
+    explore = store.explore()
+    await seed_timeline(redis, explore.key)
+    assert await store.write_live(published, [explore]) is WriteResult.WRITTEN
+
+    assert await store.drop(published.post_id, 6, [explore.key]) is WriteResult.STALE
+    assert str(published.post_id) in await members(redis, explore.key)
+
+    assert await store.drop(published.post_id, 7, [explore.key]) is WriteResult.WRITTEN
+    assert str(published.post_id) not in await members(redis, explore.key)
+    # A drop leaves the hash as it is: a transient state is no tombstone.
+    stored = await post_hash(redis, store.post_key(published.post_id))
+    assert stored["deleted"] == "0"
+
+
+async def test_a_drop_of_a_post_without_a_hash_removes_it(
+    store: TimelineStore, redis: Redis
+) -> None:
+    post_id = uuid7()
+    explore = store.explore()
+    await redis.zadd(explore.key, {str(post_id): 1, str(uuid7()): 2})
+
+    assert await store.drop(post_id, 0, [explore.key]) is WriteResult.WRITTEN
+
+    assert str(post_id) not in await members(redis, explore.key)
+    assert not await redis.exists(store.post_key(post_id))
+
+
+async def test_a_tombstone_keeps_the_minimal_fields_only(
+    store: TimelineStore, redis: Redis
+) -> None:
+    meta = _meta(revision=3)
+    await store.write_live(meta, [])
+
+    await store.tombstone(
+        meta.post_id,
+        fields={
+            "author_id": str(meta.author_id),
+            "created_ms": str(meta.created_ms),
+            "kind": meta.kind.value,
+            "observation_id": str(meta.observation_id),
+            "visibility": "public",
+            "lat": "38.62",
+            "species_id": str(meta.species_id),
+        },
+    )
+
+    stored = await post_hash(redis, store.post_key(meta.post_id))
+    assert set(stored) == {
+        "author_id",
+        "created_ms",
+        "kind",
+        "observation_id",
+        "visibility",
+        "deleted",
+    }
+    assert stored["deleted"] == "1"
+
+
+async def test_a_backfill_adds_to_an_existing_timeline_only_and_skips_tombstones(
+    store: TimelineStore, redis: Redis
+) -> None:
+    home = replace(store.home(uuid7()), cap=3)
+    missing = store.home(uuid7())
+    seeded = await seed_timeline(redis, home.key)
+    entries = [(uuid7(), 1_000 + index) for index in range(4)]
+    await store.tombstone(entries[1][0], fields={})
+
+    added = await store.backfill(home, entries)
+
+    assert added == 3
+    assert await members(redis, home.key) == [
+        str(entries[3][0]),
+        str(entries[2][0]),
+        str(entries[0][0]),
+    ]
+    assert seeded not in await members(redis, home.key)
+    assert await store.backfill(missing, entries) == 0
+    assert not await redis.exists(missing.key)
+
+
+async def test_whole_keys_are_deleted(store: TimelineStore, redis: Redis) -> None:
+    author = uuid7()
+    keys = [store.home(author).key, store.author(author).key, store.celebrity_key(author)]
+    for key in keys[:2]:
+        await seed_timeline(redis, key)
+    await store.set_celebrity_flags({author: True})
+
+    await store.delete_keys(keys)
+
+    for key in keys:
+        assert not await redis.exists(key)

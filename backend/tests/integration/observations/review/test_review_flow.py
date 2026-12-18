@@ -91,6 +91,7 @@ def _check_detail(body: dict[str, Any], anemone_id: str) -> None:
         "duplicate_check",
         "visual_recognition",
         "habitat_match",
+        "location_consistency",
         "external_reference",
         "aggregate",
     ]
@@ -111,8 +112,8 @@ async def _check_decided(
     assert stored.grid_resolution == 6
     logs = await verification_logs(session, submission.observation_id)
     assert [(log.attempt, log.seq, log.rule_name) for log in logs][-2:] == [
-        (1, 5, "aggregate"),
-        (1, 6, "expert_decision"),
+        (1, 6, "aggregate"),
+        (1, 7, "expert_decision"),
     ]
     assert logs[-1].details["comment"] == "Çiçek tipik."
     events = await outbox_events(session, submission.observation_id)

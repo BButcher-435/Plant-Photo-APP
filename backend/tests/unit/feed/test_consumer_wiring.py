@@ -28,7 +28,15 @@ from app.workers.runtime import RetryRequested
 from tests.factories.events import envelope
 
 FEED_SUBSCRIPTION = Subscription(FEED_CONSUMER, "circuif.fanout.feed")
-FEED_EVENTS = {"observation.verified", "observation.deleted", "observation.verification_revoked"}
+FEED_EVENTS = {
+    "observation.verified",
+    "observation.deleted",
+    "observation.verification_revoked",
+    "observation.visibility_changed",
+    "post.state_changed",
+    "follow.created",
+    "follow.accepted",
+}
 
 
 def _verified() -> ObservationVerified:

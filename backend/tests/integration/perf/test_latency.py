@@ -1,7 +1,8 @@
 """Latency of the cached feed and map reads under concurrency (contract sections 12, 15.12).
 
-The data set of :mod:`tests.integration.perf.seed` is read through the ASGI
-app in process by 20 concurrent tasks. Each task runs :data:`ROUNDS` rounds
+The data set of :mod:`tests.integration.perf.seed` (observation, photo and
+note posts, contract 15.13) is read through the ASGI app in process by 20
+concurrent tasks. Each task runs :data:`ROUNDS` rounds
 of the five reads, i.e. 200 requests of every kind: the viewer's home feed
 (first page), its next page (with the first page's cursor), the explore
 feed, the map points and the heatmap (both over 50 random viewports per zoom
@@ -79,10 +80,18 @@ async def warm_up(
     client: httpx.AsyncClient, headers: dict[str, str], points: Viewports, heat: Viewports
 ) -> None:
     """Fill the map tile caches and the viewer's timelines (not measured)."""
+    kinds: set[str] = set()
     for path in ("/feed", "/feed/explore"):
         response = await client.get(f"{API}{path}", headers=headers)
         assert response.status_code == 200, response.text
-        assert response.json()["items"], path
+        items = response.json()["items"]
+        assert items, path
+        kinds.update(item["post"]["kind"] for item in items)
+        for item in items:
+            # Post photos are private: every URL is presigned (contract 15.2).
+            assert all("X-Amz-Signature=" in media["thumb_url"] for media in item["media"])
+    # The feeds mix observation, photo and note posts (contract 15.13).
+    assert kinds == {"observation", "photo", "note"}, kinds
     for zoom, box in points:
         response = await client.get(f"{API}/map/observations", params={"bbox": box, "zoom": zoom})
         assert response.status_code == 200, response.text
@@ -132,6 +141,11 @@ async def test_cached_feed_and_map_reads_meet_the_latency_targets(
     record_testsuite_property: Callable[[str, object], None],
 ) -> None:
     assert (world.post_count, world.point_count, world.heatmap_rows) == (2_000, 5_000, 20_000)
+    assert (world.photo_posts, world.followers_only_photo_posts, world.note_posts) == (
+        1_000,
+        450,
+        334,
+    )
     viewer_id = world.viewer_ids[0]
 
     def headers_for() -> dict[str, str]:

@@ -29,6 +29,7 @@ CONTEST_EVENTS = {
     "observation.verified",
     "observation.deleted",
     "observation.verification_revoked",
+    "observation.visibility_changed",
 }
 
 

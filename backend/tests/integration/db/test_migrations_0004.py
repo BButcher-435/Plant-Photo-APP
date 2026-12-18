@@ -166,10 +166,9 @@ def _catalogue_rows() -> list[dict[str, Any]]:
     )
 
 
-def test_revision_0004_follows_0003_and_is_the_head() -> None:
+def test_revision_0004_follows_0003() -> None:
     script = ScriptDirectory.from_config(alembic_config())
 
-    assert script.get_current_head() == "0004"
     revision = script.get_revision("0004")
     assert revision is not None
     assert revision.down_revision == "0003"
@@ -386,7 +385,7 @@ async def test_revision_0004_round_trip_keeps_data_and_backfills_visibility(
     # The default badge's award went with it; the custom badge's award stayed.
     assert awards_after_downgrade == [(ids["custom_badge"],)]
     assert kept_after_downgrade == [1, 2.0]
-    assert version_after_upgrade == "0004"
+    assert version_after_upgrade == ScriptDirectory.from_config(alembic_config()).get_current_head()
     assert sorted(visibilities) == sorted([(ids["observation"], "followers"), (second, "public")])
     assert default_badges_after_upgrade == _catalogue_rows()
     assert leaderboard_after_upgrade == LEADERBOARD_INDEX

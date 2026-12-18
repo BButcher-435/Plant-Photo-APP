@@ -7,7 +7,7 @@ import uuid
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.settings.enums import ProfileVisibility
+from app.modules.settings.enums import MessagePermission, ProfileVisibility
 from app.modules.settings.service import (
     DEFAULT_PRIVACY,
     IN_APP_CHANNEL,
@@ -29,16 +29,22 @@ async def test_stored_preferences_and_defaults(session: AsyncSession) -> None:
         profile_visibility=ProfileVisibility.PRIVATE,
         show_in_leaderboards=False,
         show_journal_publicly=False,
+        messages_from=MessagePermission.NOBODY,
     )
 
     preferences = await privacy_preferences(session, [private, default, unknown])
 
     assert preferences == {
-        private: PrivacyPreferences(ProfileVisibility.PRIVATE, False, False),
+        private: PrivacyPreferences(
+            ProfileVisibility.PRIVATE, False, False, MessagePermission.NOBODY
+        ),
         default: DEFAULT_PRIVACY,
         unknown: DEFAULT_PRIVACY,
     }
-    assert PrivacyPreferences(ProfileVisibility.PUBLIC, True, True) == DEFAULT_PRIVACY
+    assert (
+        PrivacyPreferences(ProfileVisibility.PUBLIC, True, True, MessagePermission.FOLLOWERS)
+        == DEFAULT_PRIVACY
+    )
     assert await privacy_preferences(session, []) == {}
 
 

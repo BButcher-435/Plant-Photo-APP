@@ -24,13 +24,13 @@ async def test_the_home_feed_authenticates_its_caller_once(
 ) -> None:
     viewer = await create_user(session)
     calls: list[str] = []
-    original = dependencies._authenticate
+    original = dependencies.authenticate_token
 
     async def counting(request: Any, token: str) -> dependencies.Principal:
         calls.append(token)
         return await original(request, token)
 
-    monkeypatch.setattr(dependencies, "_authenticate", counting)
+    monkeypatch.setattr(dependencies, "authenticate_token", counting)
     response = await client.get("/api/v1/feed", headers=auth_headers(api_settings, viewer))
     anonymous = await client.get("/api/v1/feed")
 

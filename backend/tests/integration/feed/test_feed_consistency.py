@@ -103,7 +103,11 @@ async def test_a_post_redis_still_calls_live_is_dropped_when_postgresql_says_oth
     response = await fetch(client, FEED_API, settings=api_settings, viewer=viewer)
 
     assert item_ids(response) == [str(kept)]
-    assert (await post_hash(world.redis, world.store.post_key(post_id)))["deleted"] == "1"
+    # Permanent states are tombstoned; a private observation is transient (Phase 4
+    # 10.1): the post is dropped from the timelines but its hash is no tombstone,
+    # so it comes back when the observation is public again.
+    expected = "0" if change == "observation_private" else "1"
+    assert (await post_hash(world.redis, world.store.post_key(post_id)))["deleted"] == expected
     for key in keys:
         assert str(post_id) not in await members(world.redis, key)
         assert str(kept) in await members(world.redis, key)

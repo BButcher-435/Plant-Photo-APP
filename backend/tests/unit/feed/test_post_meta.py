@@ -1,4 +1,10 @@
-"""``feed:post`` hash encoding, metadata built from projection facts, publishability rules."""
+"""``feed:post`` hash encoding, metadata built from projection facts, post states.
+
+Phase 4: hashes carry the post's revision and no engagement counters
+(rankings read them from PostgreSQL); the stored visibility is the
+effective one; posts are publishable, transient (dropped) or permanently
+gone (tombstoned).
+"""
 
 from __future__ import annotations
 
@@ -11,13 +17,16 @@ import pytest
 from app.core.enums import ContentVisibility, LocationVisibility
 from app.core.geo import PublicPoint
 from app.modules.feed.service import (
+    PostState,
     effective_visibility,
     is_publishable,
     post_meta,
+    post_state,
     tombstone_of,
     verification_confidence,
 )
 from app.modules.feed.timeline import (
+    TOMBSTONE_FIELDS,
     PostMeta,
     created_ms,
     from_created_ms,
@@ -50,11 +59,9 @@ def _meta(**overrides: Any) -> PostMeta:
         "confidence": 0.91,
         "latitude": 38.6201,
         "longitude": 27.4398,
-        "likes": 1,
-        "comments": 2,
-        "bookmarks": 3,
         "deleted": False,
         "eligible": True,
+        "revision": 7,
     }
     values.update(overrides)
     return PostMeta(**values)
@@ -136,11 +143,9 @@ def test_the_hash_round_trips() -> None:
         "confidence": "0.91",
         "lat": "38.6201",
         "lon": "27.4398",
-        "likes": "1",
-        "comments": "2",
-        "bookmarks": "3",
         "deleted": "0",
         "eligible": "1",
+        "rev": "7",
     }
     assert PostMeta.parse(POST, fields) == meta
     assert meta.location == PublicPoint(38.6201, 27.4398)
@@ -178,10 +183,42 @@ def test_a_malformed_hash_is_rejected(field: str, value: str) -> None:
 
 def test_a_hash_missing_a_required_field_is_rejected() -> None:
     fields = _meta().fields()
-    del fields["likes"]
+    del fields["eligible"]
 
     with pytest.raises(KeyError):
         PostMeta.parse(POST, fields)
+
+
+def test_a_hash_without_a_revision_has_revision_zero_and_phase_3_counters_are_ignored() -> None:
+    fields = _meta().fields()
+    del fields["rev"]
+    fields.update(likes="1", comments="2", bookmarks="3")
+
+    assert PostMeta.parse(POST, fields) == _meta(revision=0)
+
+
+def test_the_ranking_candidate_takes_the_counters_it_is_given() -> None:
+    candidate = _meta().candidate(likes=4, comments=5, bookmarks=6)
+
+    assert (candidate.like_count, candidate.comment_count, candidate.bookmark_count) == (4, 5, 6)
+    assert candidate.location == PublicPoint(38.6201, 27.4398)
+    assert candidate.species_rarity == 0.8
+
+
+@pytest.mark.parametrize(
+    ("overrides", "live"),
+    [
+        ({}, True),
+        ({"deleted": True}, False),
+        ({"eligible": False}, False),
+        ({"visibility": ContentVisibility.PRIVATE}, False),
+        ({"visibility": ContentVisibility.FOLLOWERS}, True),
+    ],
+)
+def test_only_live_eligible_non_private_metadata_is_rankable(
+    overrides: dict[str, Any], live: bool
+) -> None:
+    assert _meta(**overrides).is_live is live
 
 
 def test_milliseconds_round_trip() -> None:
@@ -191,6 +228,7 @@ def test_milliseconds_round_trip() -> None:
 
 def test_tombstone_fields_hold_only_known_values() -> None:
     assert tombstone_fields(author_id=None, created=None, visibility=None) == {}
+    assert set(tombstone_of(_post())) == TOMBSTONE_FIELDS
     assert tombstone_of(_post()) == {
         "author_id": str(AUTHOR),
         "created_ms": str(created_ms(CREATED)),
@@ -203,9 +241,18 @@ def test_tombstone_fields_hold_only_known_values() -> None:
 def test_metadata_carries_the_public_point_rarity_and_confidence() -> None:
     rarity = RarityFacts(SPECIES, "flower", is_endemic=True, is_protected=False, rarity_score=0.3)
 
-    meta = post_meta(_post(), _facts(), rarity)
+    meta = post_meta(_post(revision=7), _facts(), rarity)
 
-    assert meta == _meta(likes=4, comments=5, bookmarks=6, rarity=1.0, confidence=0.91)
+    assert meta == _meta(rarity=1.0, confidence=0.91)
+
+
+def test_metadata_stores_the_effective_visibility() -> None:
+    narrowed = post_meta(_post(), _facts(visibility=ContentVisibility.FOLLOWERS), None)
+    private = post_meta(_post(), _facts(visibility=ContentVisibility.PRIVATE), None)
+
+    assert narrowed.visibility is ContentVisibility.FOLLOWERS
+    assert private.visibility is ContentVisibility.PRIVATE
+    assert not private.is_live
 
 
 def test_metadata_of_a_hidden_location_has_no_coordinates() -> None:
@@ -257,6 +304,34 @@ def test_publishability(
     assert is_publishable(post, observation) is expected
 
 
+@pytest.mark.parametrize(
+    ("post", "observation", "state"),
+    [
+        (_post(), _facts(), PostState.PUBLISHABLE),
+        (None, None, PostState.PERMANENT),
+        (_post(is_deleted=True), _facts(), PostState.PERMANENT),
+        (_post(), None, PostState.PERMANENT),
+        (_post(), _facts(is_deleted=True), PostState.PERMANENT),
+        (_post(), _facts(status=ObservationStatus.REJECTED), PostState.PERMANENT),
+        (_post(), _facts(status=ObservationStatus.PENDING), PostState.PERMANENT),
+        (_post(is_feed_eligible=False), _facts(), PostState.TRANSIENT),
+        (_post(), _facts(visibility=ContentVisibility.PRIVATE), PostState.TRANSIENT),
+        (_post(visibility=ContentVisibility.PRIVATE), _facts(), PostState.TRANSIENT),
+        (_post(), _facts(visibility=ContentVisibility.FOLLOWERS), PostState.PUBLISHABLE),
+        (
+            _post(kind=PostKind.NOTE, observation_id=None, body="hi", is_feed_eligible=False),
+            None,
+            PostState.TRANSIENT,
+        ),
+        (_post(kind=PostKind.PHOTO, observation_id=None), None, PostState.PUBLISHABLE),
+    ],
+)
+def test_post_states_tell_permanent_from_transient(
+    post: PostRow | None, observation: ProjectionFacts | None, state: PostState
+) -> None:
+    assert post_state(post, observation) is state
+
+
 def test_the_stricter_visibility_wins() -> None:
     assert effective_visibility(_post(), _card()) is ContentVisibility.PUBLIC
     assert (
@@ -268,3 +343,10 @@ def test_the_stricter_visibility_wins() -> None:
         is ContentVisibility.FOLLOWERS
     )
     assert effective_visibility(_post(), None) is ContentVisibility.PUBLIC
+    assert (
+        effective_visibility(
+            _post(visibility=ContentVisibility.FOLLOWERS),
+            _card(visibility=ContentVisibility.PUBLIC),
+        )
+        is ContentVisibility.FOLLOWERS
+    )

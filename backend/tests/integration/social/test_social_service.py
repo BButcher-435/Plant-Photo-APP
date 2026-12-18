@@ -28,6 +28,7 @@ from tests.factories.observations import create_observation
 from tests.factories.settings import set_user_settings
 from tests.factories.social import block, bookmark, create_post, follow, like
 from tests.factories.species import create_species
+from tests.locks import backend_pid, wait_until_blocked
 
 
 async def _user(session: AsyncSession, **values: Any) -> uuid.UUID:
@@ -73,7 +74,12 @@ def captured_sql(session: AsyncSession) -> Iterator[list[str]]:
 
 # --- Observation share posts ----------------------------------------------------
 
+# Contract 15.13: the share-post writes keep the profile and post counters exact. The
+# read tests below arrange rows with the plain factories (counters untouched) instead.
+counted = pytest.mark.usefixtures("counters_consistent")
 
+
+@counted
 async def test_the_share_post_is_inserted_once(session: AsyncSession) -> None:
     author = await _user(session)
     observation_id = await _verified_observation(session, author)
@@ -118,6 +124,7 @@ async def test_private_observations_are_never_shared(
         )
 
 
+@counted
 async def test_a_removed_share_is_never_revived_and_removal_is_repeatable(
     session: AsyncSession,
 ) -> None:
@@ -156,6 +163,7 @@ async def test_a_removed_share_is_never_revived_and_removal_is_repeatable(
     assert await service.remove_observation_post(session, uuid.uuid4()) is None
 
 
+@counted
 async def test_concurrent_inserts_return_the_winner(session: AsyncSession) -> None:
     author = await _user(session)
     observation_id = await _verified_observation(session, author)
@@ -180,9 +188,8 @@ async def test_concurrent_inserts_return_the_winner(session: AsyncSession) -> No
                 )
 
         waiting = asyncio.create_task(contender())
-        await asyncio.sleep(0.3)
         # Blocked on the unique index until the first transaction ends.
-        assert not waiting.done()
+        await wait_until_blocked(session, waiting, holder_pid=await backend_pid(first))
         await first.commit()
         loser = await asyncio.wait_for(waiting, timeout=10)
 
@@ -192,6 +199,7 @@ async def test_concurrent_inserts_return_the_winner(session: AsyncSession) -> No
     assert await _post_count(session, observation_id) == (1, 0)
 
 
+@counted
 async def test_a_rolled_back_insert_lets_the_contender_insert(session: AsyncSession) -> None:
     author = await _user(session)
     observation_id = await _verified_observation(session, author)
@@ -216,7 +224,7 @@ async def test_a_rolled_back_insert_lets_the_contender_insert(session: AsyncSess
                 )
 
         waiting = asyncio.create_task(contender())
-        await asyncio.sleep(0.3)
+        await wait_until_blocked(session, waiting, holder_pid=await backend_pid(first))
         await first.rollback()
         inserted = await asyncio.wait_for(waiting, timeout=10)
 

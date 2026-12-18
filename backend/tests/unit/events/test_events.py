@@ -15,16 +15,27 @@ from app.events.consumer import PermanentEventError, parse_envelope
 from app.events.enums import OutboxStatus
 from app.events.events import (
     EVENT_TYPES,
+    AnnouncementPublished,
     BadgeAwarded,
+    CommentPublished,
     ContestFinalized,
     DomainEvent,
     EventEnvelope,
+    FollowAccepted,
+    FollowCreated,
+    MessageSent,
     ObservationDeleted,
     ObservationRejected,
     ObservationReviewRequested,
     ObservationSubmitted,
     ObservationVerificationRevoked,
     ObservationVerified,
+    ObservationVisibilityChanged,
+    PostLiked,
+    PostStateChanged,
+    SupportTicketAnswered,
+    UserDeleted,
+    UserLocationPreferenceApplied,
     build_event_registry,
 )
 from app.events.models import OutboxEvent
@@ -83,8 +94,32 @@ def test_catalog_lists_the_phase2_and_phase3_events() -> None:
         "observation.verification_revoked": ObservationVerificationRevoked,
         "contest.finalized": ContestFinalized,
         "badge.awarded": BadgeAwarded,
+        "observation.visibility_changed": ObservationVisibilityChanged,
+        "post.state_changed": PostStateChanged,
+        "post.liked": PostLiked,
+        "comment.published": CommentPublished,
+        "follow.created": FollowCreated,
+        "follow.accepted": FollowAccepted,
+        "message.sent": MessageSent,
+        "user.location_preference_applied": UserLocationPreferenceApplied,
+        "user.deleted": UserDeleted,
+        "support.ticket_answered": SupportTicketAnswered,
+        "announcement.published": AnnouncementPublished,
     }
-    aggregates = {"contest.finalized": "contest", "badge.awarded": "user"}
+    aggregates = {
+        "contest.finalized": "contest",
+        "badge.awarded": "user",
+        "post.state_changed": "post",
+        "post.liked": "post",
+        "comment.published": "comment",
+        "follow.created": "user",
+        "follow.accepted": "user",
+        "message.sent": "conversation",
+        "user.location_preference_applied": "user",
+        "user.deleted": "user",
+        "support.ticket_answered": "support_ticket",
+        "announcement.published": "announcement",
+    }
     for event_type, event_class in EVENT_TYPES.items():
         assert event_class.aggregate_type == aggregates.get(event_type, "observation")
         assert event_class.event_version == 1

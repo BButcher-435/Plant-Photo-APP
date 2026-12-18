@@ -200,11 +200,11 @@ async def test_only_content_public_observations_count(
     assert awarded_codes(await badge_events(session)) == ["first_discovery"]
 
 
-async def test_inactive_accounts_receive_no_badges(
+async def test_banned_and_deleted_accounts_receive_no_badges(
     session: AsyncSession, deps: BadgeDeps, kicks: RecordingKick
 ) -> None:
     species = await create_species(session)
-    for status in (UserStatus.FROZEN, UserStatus.BANNED, UserStatus.DELETED):
+    for status in (UserStatus.BANNED, UserStatus.DELETED):
         user = await create_user(session, status=status)
         observation = await verified_observation(session, user.id, species.id)
 
@@ -213,6 +213,18 @@ async def test_inactive_accounts_receive_no_badges(
         )
         assert await awards_of(session, user.id) == []
     assert kicks.calls == []
+
+
+async def test_frozen_accounts_still_receive_badges(
+    session: AsyncSession, deps: BadgeDeps, kicks: RecordingKick
+) -> None:
+    """Freezing must not cost earned results (decision D46): they show after reactivation."""
+    species = await create_species(session)
+    user = await create_user(session, status=UserStatus.FROZEN)
+    observation = await verified_observation(session, user.id, species.id)
+
+    assert await handle(envelope(verified_event(observation)), deps=deps) is BadgeOutcome.AWARDED
+    assert await _codes_of(session, user.id) == ["first_discovery"]
 
 
 # --- Idempotency ------------------------------------------------------------------------------

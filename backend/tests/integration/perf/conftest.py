@@ -39,7 +39,10 @@ def api_settings(api_settings: Settings, viewer_count: int) -> Settings:
                 update={"requests_per_window": PERF_REQUESTS_PER_WINDOW}
             ),
             "feed": api_settings.feed.model_copy(
-                update={"celebrity_follower_threshold": celebrity_threshold(viewer_count)}
+                update={
+                    "celebrity_follower_threshold": celebrity_threshold(viewer_count),
+                    "requests_per_window": PERF_REQUESTS_PER_WINDOW,
+                }
             ),
         }
     )

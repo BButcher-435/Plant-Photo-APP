@@ -133,6 +133,7 @@ async def _submit_at_spil(
         "id": str(observer.user_id),
         "username": observer.username,
         "display_name": "Doğa Gözlemcisi",
+        "avatar_url": None,
     }
     assert accepted["media"] == {"thumb_url": None, "display_url": None}
     # Sensitive until verified (fail closed): already only the res-6 cell.

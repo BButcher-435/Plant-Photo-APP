@@ -51,13 +51,36 @@ def test_notes_are_normalised(raw: str | None, expected: str | None) -> None:
     assert normalize_note(raw) == expected
 
 
-@pytest.mark.parametrize(
-    "raw",
-    ["nul\x00byte", "bell\x07", "escape\x1b[31m", "c1\x85control", "spoof\u202eexe", "iso\u2066x"],
-)
-def test_control_and_bidi_characters_are_rejected(raw: str) -> None:
+@pytest.mark.parametrize("raw", ["nul\x00byte", "bell\x07", "escape\x1b[31m", "c1\x85control"])
+def test_control_characters_are_rejected(raw: str) -> None:
     with pytest.raises(ValueError, match="control characters"):
         normalize_note(raw)
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "spoof\u202eexe",
+        "iso\u2066x",
+        "word\u2060joiner",
+        "invisible\u2061times",
+        "invisible\u2064plus",
+        "bom\ufeffinside",
+        "Spil Da\u011f\u0131\ufff9 gizli \ufffaek\ufffb",
+    ],
+)
+def test_directional_and_invisible_formatting_characters_are_rejected(raw: str) -> None:
+    """The rule of every text shown to other users (``app.core.text.normalize_user_text``)."""
+    with pytest.raises(ValueError, match="formatting characters"):
+        normalize_note(raw)
+
+    with pytest.raises(ValidationError) as excinfo:
+        ObservationCreate.model_validate(_body(note=raw))
+    assert [error["loc"] for error in excinfo.value.errors()] == [("note",)]
+
+
+def test_runs_of_blank_lines_collapse_to_two() -> None:
+    assert normalize_note("ilk\n\n\n\n\nikinci") == "ilk\n\n\nikinci"
 
 
 def test_the_note_length_is_counted_after_normalisation() -> None:

@@ -32,14 +32,11 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import gc
 import os
 import random
 import re
-import signal
-import socket
 import ssl
-import subprocess
-import sys
 import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
@@ -68,6 +65,7 @@ from tests.integration.perf.seed import (
     random_bboxes,
 )
 from tests.integration.perf.test_latency import BBOXES_PER_ZOOM, HEATMAP_ZOOMS, POINT_ZOOMS
+from tests.servers import Server, uvicorn_server
 
 pytestmark = pytest.mark.slow
 
@@ -79,8 +77,6 @@ WORKERS: Final = min(4, os.cpu_count() or 1)
 # Database connections per server process: 4 workers x 20 stay below max_connections (100).
 SERVER_POOL_SIZE: Final = 10
 SERVER_MAX_OVERFLOW: Final = 10
-STARTUP_TIMEOUT_SECONDS: Final = 60.0
-SHUTDOWN_TIMEOUT_SECONDS: Final = 30.0
 REQUEST_TIMEOUT_SECONDS: Final = 30.0
 # Server-side idle timeout of a keep-alive connection, well above the think time.
 KEEP_ALIVE_SECONDS: Final = 75
@@ -95,7 +91,6 @@ SERVER_ERROR_LINE: Final = re.compile(r"\[(error|critical)\s*\]")
 # 7.5 s at p95 inside the generator (0.27 s with a client per user).
 CONNECTION_PER_USER: Final = httpx.Limits(max_connections=1, max_keepalive_connections=1)
 KINDS: Final = ("home_first_page", "home_next_page", "explore", "map_points", "heatmap")
-BACKEND_DIR: Final = Path(__file__).resolve().parents[3]
 API: Final = "/api/v1"
 
 
@@ -104,115 +99,31 @@ def viewer_count() -> int:
     return USERS
 
 
-def free_port() -> int:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
-        probe.bind(("127.0.0.1", 0))
-        port: int = probe.getsockname()[1]
-        return port
-
-
-def server_environment(settings: Settings) -> dict[str, str]:
-    """The test environment (database, Redis, broker: inherited from ``tests/conftest.py``)
-    plus the session's buckets and the perf settings of the API under test."""
-    storage = settings.storage
-    assert storage.endpoint_url is not None
-    environment = {
-        **os.environ,
-        "PYTHONPATH": os.pathsep.join(
-            filter(None, [str(BACKEND_DIR), os.environ.get("PYTHONPATH")])
-        ),
-        "CIRCUIF_STORAGE__ENDPOINT_URL": storage.endpoint_url,
-        "CIRCUIF_STORAGE__REGION": storage.region,
-        "CIRCUIF_STORAGE__ACCESS_KEY": storage.access_key.get_secret_value(),
-        "CIRCUIF_STORAGE__SECRET_KEY": storage.secret_key.get_secret_value(),
-        "CIRCUIF_STORAGE__ORIGINALS_BUCKET": storage.originals_bucket,
-        "CIRCUIF_STORAGE__PUBLIC_BUCKET": storage.public_bucket,
+def perf_server_environment() -> dict[str, str]:
+    """The perf settings of the API under test (added to ``tests.servers.server_environment``)."""
+    return {
         "CIRCUIF_MAP__REQUESTS_PER_WINDOW": str(PERF_REQUESTS_PER_WINDOW),
+        "CIRCUIF_FEED__REQUESTS_PER_WINDOW": str(PERF_REQUESTS_PER_WINDOW),
         "CIRCUIF_FEED__CELEBRITY_FOLLOWER_THRESHOLD": str(celebrity_threshold(USERS)),
         "CIRCUIF_DATABASE__POOL_SIZE": str(SERVER_POOL_SIZE),
         "CIRCUIF_DATABASE__MAX_OVERFLOW": str(SERVER_MAX_OVERFLOW),
         "CIRCUIF_OUTBOX__KICK_ON_COMMIT": "false",
     }
-    if storage.presign_endpoint_url is not None:
-        environment["CIRCUIF_STORAGE__PRESIGN_ENDPOINT_URL"] = storage.presign_endpoint_url
-    return environment
-
-
-@dataclass(frozen=True, slots=True)
-class Server:
-    """A running server: its base URL and its process group (the master and its workers)."""
-
-    base_url: str
-    process_group: int
 
 
 @contextlib.contextmanager
-def uvicorn_server(settings: Settings, log_path: Path) -> Iterator[Server]:
-    """``uvicorn app.main:app --workers N`` on a free local port; yields it once the
-    liveness probe answers."""
-    port = free_port()
-    command = [
-        sys.executable,
-        "-m",
-        "uvicorn",
-        "app.main:app",
-        "--host",
-        "127.0.0.1",
-        f"--port={port}",
-        f"--workers={WORKERS}",
-        "--no-access-log",
-        "--log-level=warning",
-        # In-flight requests are cancelled 5 s after the stop signal, so their database
-        # connections are gone before the test truncates the tables.
-        "--timeout-graceful-shutdown=5",
+def load_server(settings: Settings, log_path: Path) -> Iterator[Server]:
+    """``uvicorn app.main:app --workers N`` with the perf settings and a long keep-alive."""
+    with uvicorn_server(
+        settings,
+        log_path,
+        workers=WORKERS,
         # A user's connection idles up to THINK_TIME_SECONDS between requests:
         # uvicorn's default idle timeout (5 s) would race the client reusing it.
-        f"--timeout-keep-alive={KEEP_ALIVE_SECONDS}",
-    ]
-    with log_path.open("wb") as log:
-        # A session of its own, so the worker processes can be stopped with it.
-        process = subprocess.Popen(  # noqa: S603 - fixed command, no shell
-            command,
-            cwd=BACKEND_DIR,
-            env=server_environment(settings),
-            stdout=log,
-            stderr=subprocess.STDOUT,
-            start_new_session=True,
-        )
-    base_url = f"http://127.0.0.1:{port}"
-    try:
-        _wait_until_live(process, base_url, log_path)
-        # start_new_session: the master leads a new process group, which its workers join.
-        yield Server(base_url=base_url, process_group=process.pid)
-    finally:
-        with contextlib.suppress(ProcessLookupError):
-            os.killpg(process.pid, signal.SIGTERM)
-        try:
-            process.wait(SHUTDOWN_TIMEOUT_SECONDS)
-        except subprocess.TimeoutExpired:
-            with contextlib.suppress(ProcessLookupError):
-                os.killpg(process.pid, signal.SIGKILL)
-            process.wait()
-
-
-def _wait_until_live(process: subprocess.Popen[bytes], base_url: str, log_path: Path) -> None:
-    """Until the liveness probe answers AND every worker logged its start-up: the
-    probe alone answers as soon as the first worker serves, and users started then
-    would meet one worker where the measurement assumes all of them."""
-    deadline = time.monotonic() + STARTUP_TIMEOUT_SECONDS
-    with httpx.Client(trust_env=False, timeout=2) as probe:
-        while time.monotonic() < deadline:
-            if process.poll() is not None:
-                pytest.fail(f"uvicorn exited with {process.returncode}:\n{log_path.read_text()}")
-            with contextlib.suppress(httpx.HTTPError):
-                live = probe.get(f"{base_url}/health/live").status_code == 200
-                started = log_path.read_text(errors="replace").count("api_started")
-                if live and started >= WORKERS:
-                    return
-            time.sleep(0.2)
-    pytest.fail(
-        f"uvicorn did not start within {STARTUP_TIMEOUT_SECONDS} s:\n{log_path.read_text()}"
-    )
+        extra_args=[f"--timeout-keep-alive={KEEP_ALIVE_SECONDS}"],
+        environment=perf_server_environment(),
+    ) as server:
+        yield server
 
 
 @dataclass(frozen=True, slots=True)
@@ -329,7 +240,7 @@ async def test_500_concurrent_users_read_the_feed_and_the_map_within_the_targets
         for zoom in HEATMAP_ZOOMS
         for box in random_bboxes(rng, HEAT_AREA, zoom, BBOXES_PER_ZOOM)
     ]
-    with uvicorn_server(api_settings, tmp_path / "uvicorn.log") as server:
+    with load_server(api_settings, tmp_path / "uvicorn.log") as server:
         async with contextlib.AsyncExitStack() as clients:
             # Built before the clock starts, sharing one TLS context (the requests are
             # plain HTTP): each client would otherwise load the CA store, ~16 ms of
@@ -348,20 +259,28 @@ async def test_500_concurrent_users_read_the_feed_and_the_map_within_the_targets
                 )
                 for user_id in world.viewer_ids
             ]
-            begin = time.monotonic()
-            measure_from = begin + WARM_UP_SECONDS
-            measure_until = measure_from + MEASURE_SECONDS
-            run = LoadRun(
-                points=points,
-                heat=heat,
-                begin=begin,
-                measure_from=measure_from,
-                measure_until=measure_until,
-            )
-            cores, _ = await asyncio.gather(
-                measure_cpu(server.process_group, measure_from, measure_until),
-                asyncio.gather(*(run.user(index, http) for index, http in enumerate(users))),
-            )
+            # The long-lived pytest heap (a full-suite run) must not add collector pauses
+            # to the generator's measured latencies (contract 17.2): collect once before
+            # the users start, then keep everything alive out of the collections.
+            gc.collect()
+            gc.freeze()
+            try:
+                begin = time.monotonic()
+                measure_from = begin + WARM_UP_SECONDS
+                measure_until = measure_from + MEASURE_SECONDS
+                run = LoadRun(
+                    points=points,
+                    heat=heat,
+                    begin=begin,
+                    measure_from=measure_from,
+                    measure_until=measure_until,
+                )
+                cores, _ = await asyncio.gather(
+                    measure_cpu(server.process_group, measure_from, measure_until),
+                    asyncio.gather(*(run.user(index, http) for index, http in enumerate(users))),
+                )
+            finally:
+                gc.unfreeze()
         server_log = (tmp_path / "uvicorn.log").read_text(errors="replace")
 
     # Correctness first, warm-up included, whatever the latency: no failed request and

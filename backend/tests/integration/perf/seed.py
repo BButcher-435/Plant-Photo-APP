@@ -1,13 +1,22 @@
-"""The data set of the latency and load tests (design contract sections 12 and 15.12).
+"""The data set of the latency and load tests (design contract sections 12, 15.12, 15.13).
 
 Seeded straight into PostgreSQL through the factories and multi-row inserts
-(no HTTP): 50 species, 200 authors with 2,000 public observation posts, 5,000
-public map points in total (the posts' observations plus 3,000 more), 20,000
-``heatmap_cells`` rows across the 50 species and viewers who follow 150 of the
-authors. Exactly one followed author is a celebrity (contract section 12),
-whatever the number of viewers: every followed author has one accepted
-follower per viewer, the first one :data:`CELEBRITY_FANS` more, and the
-threshold (:func:`celebrity_threshold`, which the tests set as
+(no HTTP): 50 species (rarity below 0.5), 200 authors with 2,000 public
+observation posts (one per minute going back from now), 1,000 photo posts
+with 1 to 4 photos each and 334 note posts (about 30 % and 10 % of the 3,334
+posts, created over the same period and liked by 2 to 10 users each, so that
+the first pages of home and explore mix the three kinds), 5,000 public map points in
+total (the observation posts' observations plus 3,000 more), 20,000
+``heatmap_cells`` rows across the 50 species and viewers who follow 150 of
+the authors. 450 photo posts are followers-only, all of them by followed
+authors (the viewers are accepted followers of their authors); every photo is
+a processed, attached ``post`` asset whose derivatives live in the private
+bucket, so the feed signs every photo URL it returns (contract 15.2: the
+signing cost is part of the measurement). Exactly one followed author is a
+celebrity (contract section 12), whatever the number of viewers: every
+followed author has one accepted follower per viewer, the first one
+:data:`CELEBRITY_FANS` more (the fans, who also like the recent posts), and
+the threshold (:func:`celebrity_threshold`, which the tests set as
 ``feed.celebrity_follower_threshold``) lies in between, so the feed pulls the
 celebrity's posts at read time and pushes everybody else's.
 
@@ -16,6 +25,9 @@ regular grid inside :data:`POINTS_AREA` (around Manisa and Izmir), the
 heatmap cells inside :data:`HEAT_AREA` (the Aegean region); the tests draw
 their viewports from those areas.
 """
+
+# Turkish post texts: the dotless i is a letter, not a confusable.
+# ruff: noqa: RUF001
 
 from __future__ import annotations
 
@@ -43,8 +55,8 @@ from app.modules.media.models import MediaAsset
 from app.modules.observations.enums import LocationSource, ObservationStatus, VerificationMethod
 from app.modules.observations.geo import generalize_location, point_wkb
 from app.modules.observations.models import Observation
-from app.modules.social.enums import FollowStatus
-from app.modules.social.models import Follow
+from app.modules.social.enums import ContentStatus, FollowStatus, PostKind
+from app.modules.social.models import Follow, Like, Post, PostMedia
 from tests.factories.auth import DEFAULT_PASSWORD, password_hash
 from tests.factories.feed import bulk_observation_posts
 from tests.factories.species import create_species
@@ -60,6 +72,25 @@ HEATMAP_ROWS: Final = 20_000
 # need far more rows than the tests are about).
 CELEBRITY_FANS: Final = 50
 CATEGORIES: Final = ("flower", "tree", "plant", "insect", "animal", "rock", "mountain")
+# Photo and note posts (contract 15.13): 5 photo posts per author (1-4 photos each); of a
+# followed author's photo posts those at even positions are followers-only (450 in all).
+PHOTO_POSTS_PER_AUTHOR: Final = 5
+MAX_PHOTOS_PER_POST: Final = 4
+NOTE_POSTS: Final = 334
+# Photo and note posts are spread over the observation posts' period (one observation post
+# per minute going back from now), each liked by 2-10 of the fans; species rarities stay
+# below MAX_RARITY (most observations are of common species). With the default ranking
+# weights the first pages of home and explore then mix the three kinds (rare observations
+# at one per minute would fill them otherwise).
+POST_SPAN: Final = timedelta(minutes=AUTHOR_COUNT * POSTS_PER_AUTHOR)
+LIKES_PER_POST: Final = (2, 10)
+MAX_RARITY: Final = 0.5
+PHOTO_SIZE: Final = (1280, 960)
+NOTE_BODIES: Final = (
+    "Bu sabah derenin kenarında yürüdük, kuşlar çok hareketliydi.",
+    "Yaylada ilk çiğdemler açmış, fotoğraflarını yakında paylaşacağım.",
+    "Kumsalda yuvalama alanlarının çevresi şeritle ayrılmış.",
+)
 
 # The map point grid: (latitude, longitude) of its first point, the step in degrees and
 # the points per column (latitude steps); 5,000 points fill 100 x 50 steps.
@@ -75,6 +106,9 @@ INSERT_BATCH: Final = 2_000
 ANALYZED_TABLES: Final = (
     "observations",
     "posts",
+    "post_media",
+    "media_assets",
+    "likes",
     "follows",
     "heatmap_cells",
     "users",
@@ -84,7 +118,7 @@ ANALYZED_TABLES: Final = (
 
 @dataclass(frozen=True, slots=True)
 class PerfWorld:
-    """What the seed created."""
+    """What the seed created (``post_count``: observation posts)."""
 
     viewer_ids: list[uuid.UUID]
     author_ids: list[uuid.UUID]
@@ -93,6 +127,21 @@ class PerfWorld:
     post_count: int
     point_count: int
     heatmap_rows: int
+    photo_posts: int = 0
+    followers_only_photo_posts: int = 0
+    post_photos: int = 0
+    note_posts: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class PhotoAndNotePosts:
+    """What :func:`create_photo_and_note_posts` created."""
+
+    photo_posts: int
+    followers_only: int
+    photos: int
+    notes: int
+    likes: int
 
 
 async def _insert(session: AsyncSession, model: Any, rows: Sequence[dict[str, Any]]) -> None:
@@ -230,6 +279,132 @@ async def create_public_points(
     await _insert(session, Observation, observation_rows)
 
 
+def _photo_rows(
+    author_id: uuid.UUID, post_id: uuid.UUID, created_at: datetime, count: int
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """``count`` processed, attached post photos (private derivatives) and their links."""
+    media_rows: list[dict[str, Any]] = []
+    link_rows: list[dict[str, Any]] = []
+    for position in range(count):
+        media_id = uuid7()
+        folder = f"derived/post/{created_at:%Y/%m}/{media_id}"
+        media_rows.append(
+            {
+                "id": media_id,
+                "owner_id": author_id,
+                "purpose": MediaPurpose.POST,
+                "status": MediaStatus.PROCESSED,
+                "bucket": Bucket.ORIGINALS.value,
+                "object_key": f"ingested/post/perf/{media_id}.jpg",
+                "content_type": "image/jpeg",
+                "byte_size": 1,
+                "width": PHOTO_SIZE[0],
+                "height": PHOTO_SIZE[1],
+                "variants": {
+                    "thumb_256": {
+                        "bucket": Bucket.ORIGINALS.value,
+                        "key": f"{folder}/thumb_256.webp",
+                    },
+                    "display_1280": {
+                        "bucket": Bucket.ORIGINALS.value,
+                        "key": f"{folder}/display_1280.webp",
+                    },
+                },
+                "attached_at": created_at,
+                "original_purged_at": created_at,
+            }
+        )
+        link_rows.append({"post_id": post_id, "media_id": media_id, "position": position})
+    return media_rows, link_rows
+
+
+def _recent_post_row(
+    author_id: uuid.UUID,
+    kind: PostKind,
+    body: str,
+    visibility: ContentVisibility,
+    *,
+    created_at: datetime,
+    likes: int,
+) -> dict[str, Any]:
+    return {
+        "id": uuid7(),
+        "author_id": author_id,
+        "kind": kind,
+        "body": body,
+        "visibility": visibility,
+        "status": ContentStatus.PUBLISHED,
+        "like_count": likes,
+        "created_at": created_at,
+        "updated_at": created_at,
+    }
+
+
+async def create_photo_and_note_posts(
+    session: AsyncSession,
+    *,
+    author_ids: Sequence[uuid.UUID],
+    followed: frozenset[uuid.UUID],
+    likers: Sequence[uuid.UUID],
+    rng: random.Random,
+) -> PhotoAndNotePosts:
+    """:data:`PHOTO_POSTS_PER_AUTHOR` photo posts per author and :data:`NOTE_POSTS` public
+    note posts round-robin, created at random moments of :data:`POST_SPAN`, each liked
+    by :data:`LIKES_PER_POST` distinct ``likers``."""
+    now = datetime.now(UTC)
+    post_rows: list[dict[str, Any]] = []
+    media_rows: list[dict[str, Any]] = []
+    link_rows: list[dict[str, Any]] = []
+    followers_only = 0
+    for author_id in author_ids:
+        for position in range(PHOTO_POSTS_PER_AUTHOR):
+            visibility = ContentVisibility.PUBLIC
+            if author_id in followed and position % 2 == 0:
+                visibility = ContentVisibility.FOLLOWERS
+                followers_only += 1
+            row = _recent_post_row(
+                author_id,
+                PostKind.PHOTO,
+                "Sabah ışığında çekildi.",
+                visibility,
+                created_at=now - POST_SPAN * rng.random(),
+                likes=rng.randint(*LIKES_PER_POST),
+            )
+            post_rows.append(row)
+            photos, links = _photo_rows(
+                author_id, row["id"], row["created_at"], rng.randint(1, MAX_PHOTOS_PER_POST)
+            )
+            media_rows.extend(photos)
+            link_rows.extend(links)
+    post_rows.extend(
+        _recent_post_row(
+            author_ids[index % len(author_ids)],
+            PostKind.NOTE,
+            NOTE_BODIES[index % len(NOTE_BODIES)],
+            ContentVisibility.PUBLIC,
+            created_at=now - POST_SPAN * rng.random(),
+            likes=rng.randint(*LIKES_PER_POST),
+        )
+        for index in range(NOTE_POSTS)
+    )
+    like_rows = [
+        {"user_id": liker, "post_id": row["id"]}
+        for row in post_rows
+        for liker in rng.sample(list(likers), row["like_count"])
+    ]
+    await _insert(session, Post, post_rows)
+    await _insert(session, MediaAsset, media_rows)
+    await _insert(session, PostMedia, link_rows)
+    await _insert(session, Like, like_rows)
+    return PhotoAndNotePosts(
+        photo_posts=len(author_ids) * PHOTO_POSTS_PER_AUTHOR,
+        followers_only=followers_only,
+        photos=len(media_rows),
+        notes=NOTE_POSTS,
+        likes=len(like_rows),
+    )
+
+
 def heatmap_cell_rows(
     species: Sequence[tuple[uuid.UUID, str]], rng: random.Random
 ) -> list[dict[str, Any]]:
@@ -268,7 +443,7 @@ async def seed_world(session: AsyncSession, *, viewers: int) -> PerfWorld:
         await create_species(
             session,
             category_code=CATEGORIES[index % len(CATEGORIES)],
-            rarity_score=round(rng.random(), 3),
+            rarity_score=round(rng.random() * MAX_RARITY, 3),
             commit=False,
         )
         for index in range(SPECIES_COUNT)
@@ -301,6 +476,9 @@ async def seed_world(session: AsyncSession, *, viewers: int) -> PerfWorld:
     celebrity_id = followed[0]
     fans = await create_users(session, CELEBRITY_FANS, prefix="fan")
     await create_follows(session, fans, [celebrity_id])
+    mix = await create_photo_and_note_posts(
+        session, author_ids=author_ids, followed=frozenset(followed), likers=fans, rng=rng
+    )
     await session.commit()
     # Fresh planner statistics for the seeded tables (as autovacuum would provide).
     await analyze(session)
@@ -314,6 +492,10 @@ async def seed_world(session: AsyncSession, *, viewers: int) -> PerfWorld:
         post_count=len(posts),
         point_count=POINT_COUNT,
         heatmap_rows=len(heat_rows),
+        photo_posts=mix.photo_posts,
+        followers_only_photo_posts=mix.followers_only,
+        post_photos=mix.photos,
+        note_posts=mix.notes,
     )
 
 

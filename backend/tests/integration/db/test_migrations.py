@@ -63,6 +63,8 @@ EXPECTED_TABLES = frozenset(
         "dm_conversations",
         "dm_participants",
         "direct_messages",
+        "dm_sync_states",
+        "dm_sync_events",
         # contests
         "contests",
         "contest_categories",

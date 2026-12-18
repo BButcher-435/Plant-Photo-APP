@@ -37,6 +37,7 @@ from tests.factories.auth import create_user
 from tests.factories.events import deleted_event, envelope, revoked_event, verified_event
 from tests.factories.observations import create_observation
 from tests.factories.verification import set_observation
+from tests.locks import backend_pid, wait_until_blocked
 
 APRIL: datetime = datetime(2026, 4, 12, 9, 30, tzinfo=UTC)
 
@@ -202,8 +203,8 @@ async def test_a_deletion_in_progress_is_waited_for_and_then_seen(
             sa.select(Observation.id).where(Observation.id == observation.id).with_for_update()
         )
         consumer = asyncio.create_task(handle(envelope(verified_event(observation)), deps=deps))
-        await asyncio.sleep(0.3)
-        assert not consumer.done(), "FOR SHARE must wait for the deletion's FOR UPDATE"
+        # FOR SHARE must wait for the deletion's FOR UPDATE.
+        await wait_until_blocked(session, consumer, holder_pid=await backend_pid(deleter))
         await deleter.execute(
             sa.update(Observation)
             .where(Observation.id == observation.id)

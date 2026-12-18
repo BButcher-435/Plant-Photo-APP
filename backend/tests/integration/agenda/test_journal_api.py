@@ -154,6 +154,7 @@ async def test_items_show_the_species_photo_and_public_location_only(
         "category_code": "tree",
         "is_endemic": True,
         "is_protected": False,
+        "is_location_sensitive": True,
     }
     assert item["category_code"] == "tree"
     assert datetime.fromisoformat(item["observed_at"]) == DAY_ONE + timedelta(days=3)
@@ -491,6 +492,7 @@ def _species_tally(species: SpeciesBrief, observations: int, day: int) -> dict[s
             "category_code": species.category_code,
             "is_endemic": species.is_endemic,
             "is_protected": species.is_protected,
+            "is_location_sensitive": species.is_location_sensitive,
         },
         "observations": observations,
         "first_observed_at": (DAY_ONE + timedelta(days=day)).isoformat().replace("+00:00", "Z"),

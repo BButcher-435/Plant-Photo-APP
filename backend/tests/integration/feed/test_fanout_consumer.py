@@ -29,10 +29,11 @@ from app.workers.runtime import RetryRequested
 from tests.factories.auth import create_user
 from tests.factories.events import deleted_event, envelope, revoked_event, verified_event
 from tests.factories.observations import SPIL_ALTITUDE_M, SPIL_LATITUDE, SPIL_LONGITUDE
-from tests.factories.social import create_post, follow
 from tests.factories.species import create_species
 from tests.integration.feed.conftest import FeedWorld
 from tests.integration.feed.helpers import (
+    create_post,
+    follow,
     members,
     post_hash,
     seed_timeline,
@@ -43,6 +44,9 @@ from tests.integration.feed.helpers import (
     verified_observation,
 )
 from tests.privacy import RawPoint, assert_no_raw_location_in_redis
+
+# Contract 15.13: the share-post consumer keeps the profile and post counters exact.
+pytestmark = pytest.mark.usefixtures("counters_consistent")
 
 
 @pytest.fixture
@@ -715,6 +719,11 @@ async def test_redis_holds_only_the_public_representation_of_a_location(
     observation, post_id = await share(
         session, feed_deps, user_id=author.id, species_id=species.id, sensitive=True
     )
+    cell = h3.latlng_to_cell(SPIL_LATITUDE, SPIL_LONGITUDE, 6)
+    centre_latitude, centre_longitude = h3.cell_to_latlng(cell)
+    stored = await post_hash(redis, store.post_key(post_id))
+    assert float(stored["lat"]) == pytest.approx(centre_latitude, abs=1e-9)
+    assert float(stored["lon"]) == pytest.approx(centre_longitude, abs=1e-9)
     await handle(envelope(deleted_event(observation)), deps=feed_deps)
     hidden, hidden_post = await share(
         session,
@@ -724,11 +733,10 @@ async def test_redis_holds_only_the_public_representation_of_a_location(
         requested=LocationVisibility.HIDDEN,
     )
 
-    cell = h3.latlng_to_cell(SPIL_LATITUDE, SPIL_LONGITUDE, 6)
-    centre_latitude, centre_longitude = h3.cell_to_latlng(cell)
-    stored = await post_hash(redis, store.post_key(post_id))
-    assert float(stored["lat"]) == pytest.approx(centre_latitude, abs=1e-9)
-    assert float(stored["lon"]) == pytest.approx(centre_longitude, abs=1e-9)
+    # A tombstone keeps the minimal fields only: no location survives it.
+    tombstone = await post_hash(redis, store.post_key(post_id))
+    assert tombstone["deleted"] == "1"
+    assert not {"lat", "lon", "species_id", "rarity", "confidence", "eligible"} & set(tombstone)
     hidden_hash = await post_hash(redis, store.post_key(hidden_post))
     assert "lat" not in hidden_hash
     assert "lon" not in hidden_hash

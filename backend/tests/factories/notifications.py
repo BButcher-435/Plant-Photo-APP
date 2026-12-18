@@ -28,9 +28,10 @@ async def create_notification(
     created_at: datetime | None = None,
     read_at: datetime | None = None,
     dedupe_key: str | None = None,
+    actor_id: uuid.UUID | None = None,
     commit: bool = True,
 ) -> Notification:
-    """Insert a notification of ``user_id``."""
+    """Insert a notification of ``user_id`` (``actor_id``: who caused it)."""
     values: dict[str, Any] = {}
     if created_at is not None:
         values["created_at"] = created_at
@@ -40,6 +41,7 @@ async def create_notification(
         kind=kind,
         payload=payload if payload is not None else {"observation_id": str(uuid7())},
         dedupe_key=dedupe_key or f"test:{uuid.uuid4()}",
+        actor_id=actor_id,
         read_at=read_at,
         **values,
     )

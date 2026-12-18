@@ -64,13 +64,17 @@ from tests.factories.verification import (
 from tests.integration.observations.verification.conftest import MakeDeps
 from tests.logs import capture_module_logs
 
-RULES = [
+# The steps the rules log under (location_consistency shares the habitat step).
+STEPS = [
     "content_moderation",
     "duplicate_check",
     "visual_recognition",
     "habitat_match",
+    "habitat_match",
     "external_reference",
 ]
+# The rules whose scores enter the weighted mean.
+SCORING_RULES = ["visual_recognition", "habitat_match", "external_reference"]
 
 
 def _trail(logs: list[Any]) -> list[tuple[int, int, str, StepOutcome]]:
@@ -127,11 +131,12 @@ async def test_a_confident_in_range_observation_is_verified_and_published(
         (1, 1, "duplicate_check", StepOutcome.PASSED),
         (1, 2, "visual_recognition", StepOutcome.PASSED),
         (1, 3, "habitat_match", StepOutcome.PASSED),
-        (1, 4, "external_reference", StepOutcome.PASSED),
-        (1, 5, "aggregate", StepOutcome.PASSED),
+        (1, 4, "location_consistency", StepOutcome.SKIPPED),
+        (1, 5, "external_reference", StepOutcome.PASSED),
+        (1, 6, "aggregate", StepOutcome.PASSED),
     ]
     by_rule = {log.rule_name: log for log in logs}
-    assert [log.step.value for log in logs[:5]] == RULES
+    assert [log.step.value for log in logs[:6]] == STEPS
     assert by_rule["visual_recognition"].weight == 0.5
     assert by_rule["visual_recognition"].score == pytest.approx(0.9)
     assert by_rule["habitat_match"].details == {
@@ -148,7 +153,7 @@ async def test_a_confident_in_range_observation_is_verified_and_published(
     assert aggregate.details["decision"] == "verified"
     assert aggregate.details["reasons"] == []
     assert aggregate.details["species_id"] == str(anemone.id)
-    assert [item["rule"] for item in aggregate.details["contributions"]] == RULES[2:]
+    assert [item["rule"] for item in aggregate.details["contributions"]] == SCORING_RULES
     assert all(log.duration_ms is not None and log.duration_ms >= 0 for log in logs)
 
     (submitted, verified) = await outbox_events(session, submission.observation_id)
@@ -722,6 +727,7 @@ async def test_without_a_prediction_the_observation_goes_to_experts(
         ("duplicate_check", StepOutcome.PASSED),
         ("visual_recognition", StepOutcome.INCONCLUSIVE),
         ("habitat_match", StepOutcome.SKIPPED),
+        ("location_consistency", StepOutcome.SKIPPED),
         ("external_reference", StepOutcome.SKIPPED),
         ("aggregate", StepOutcome.INCONCLUSIVE),
     ]

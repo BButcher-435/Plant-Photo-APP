@@ -12,8 +12,9 @@
   flow): the real outbox relay publishes to the test vhost, and the tasks
   the broker delivers on the ``verification``, ``default``, ``fanout`` and
   ``badges`` queues are handed, exactly as delivered, to the verification
-  consumer and to the six Phase 3 consumers (agenda, notifications, map,
-  badges, feed, contests).
+  consumer and to the consumers of their task names
+  (:func:`app.workers.inline.consumer_handlers`, the handlers the seed and
+  the inline delivery use).
 * Readers of committed state: which consumers claimed an event, the outbox
   events of an aggregate, the heatmap rows of a species.
 """
@@ -43,19 +44,11 @@ from app.cli import EXIT_OK, change_specialty, grant_role
 from app.core.config import Settings
 from app.core.db import db
 from app.core.enums import UserRole
-from app.core.redis import redis_manager
 from app.events.models import OutboxEvent, ProcessedEvent
 from app.events.publisher import CeleryDispatcher, relay_once
-from app.modules.agenda import consumers as agenda_consumers
-from app.modules.badges import consumers as badge_consumers
-from app.modules.badges.rules import default_rule_registry
-from app.modules.contests import consumers as contest_consumers
 from app.modules.contests.lifecycle import run_lifecycle
-from app.modules.feed import consumers as feed_consumers
 from app.modules.feed.timeline import TimelineStore
-from app.modules.map import consumers as map_consumers
 from app.modules.map.models import HeatmapCell
-from app.modules.notifications import consumers as notification_consumers
 from app.modules.observations.verification.pipeline import (
     HandlingResult,
     VerificationDeps,
@@ -63,15 +56,8 @@ from app.modules.observations.verification.pipeline import (
 )
 from app.modules.social.enums import PostKind
 from app.modules.social.models import Post
-from app.workers.celery_app import (
-    AGENDA_TASK_NAME,
-    BADGES_TASK_NAME,
-    CONTESTS_TASK_NAME,
-    FEED_TASK_NAME,
-    MAP_TASK_NAME,
-    NOTIFICATIONS_TASK_NAME,
-    VERIFY_TASK_NAME,
-)
+from app.workers.celery_app import VERIFY_TASK_NAME
+from app.workers.inline import consumer_handlers
 from tests.integration.e2e.helpers import API, MobileUser, Platform, RawPoint
 from tests.integration.events.helpers import purged_queue, take_messages
 
@@ -371,61 +357,12 @@ VERIFICATION_QUEUE: Final = "verification"
 
 @dataclass(frozen=True, slots=True)
 class Delivered:
-    """A Phase 3 consumer task the broker delivered and its handler's outcome."""
+    """A consumer task the broker delivered and its handler's outcome."""
 
     task_name: str
     event_type: str
     aggregate_id: str
     outcome: str
-
-
-Handler = Callable[[dict[str, Any]], Awaitable[object]]
-
-
-def consumer_handlers(settings: Settings) -> dict[str, Handler]:
-    """The six Phase 3 consumers by task name, with the process-wide database and
-    Redis (initialised by the app's lifespan) and ``settings``."""
-    session_factory = db.sessionmaker
-    store = TimelineStore(
-        redis_manager.client, key_prefix=redis_manager.key_prefix, settings=settings.feed
-    )
-    agenda = agenda_consumers.AgendaDeps(session_factory=session_factory, settings=settings)
-    notifications = notification_consumers.NotificationDeps(
-        session_factory=session_factory, settings=settings
-    )
-    heatmap = map_consumers.MapDeps(session_factory=session_factory, settings=settings)
-    badges = badge_consumers.BadgeDeps(
-        session_factory=session_factory, settings=settings, rules=default_rule_registry()
-    )
-    feed = feed_consumers.FeedDeps(session_factory=session_factory, settings=settings, store=store)
-    contests = contest_consumers.ContestDeps(session_factory=session_factory, settings=settings)
-
-    async def run_agenda(envelope: dict[str, Any]) -> object:
-        return await agenda_consumers.handle(envelope, deps=agenda)
-
-    async def run_notifications(envelope: dict[str, Any]) -> object:
-        return await notification_consumers.handle(envelope, deps=notifications)
-
-    async def run_map(envelope: dict[str, Any]) -> object:
-        return await map_consumers.handle(envelope, deps=heatmap)
-
-    async def run_badges(envelope: dict[str, Any]) -> object:
-        return await badge_consumers.handle(envelope, deps=badges)
-
-    async def run_feed(envelope: dict[str, Any]) -> object:
-        return await feed_consumers.handle(envelope, deps=feed)
-
-    async def run_contests(envelope: dict[str, Any]) -> object:
-        return await contest_consumers.handle(envelope, deps=contests)
-
-    return {
-        AGENDA_TASK_NAME: run_agenda,
-        NOTIFICATIONS_TASK_NAME: run_notifications,
-        MAP_TASK_NAME: run_map,
-        BADGES_TASK_NAME: run_badges,
-        FEED_TASK_NAME: run_feed,
-        CONTESTS_TASK_NAME: run_contests,
-    }
 
 
 @contextmanager
@@ -441,7 +378,7 @@ def purged_queues(broker_url: str, names: Sequence[str]) -> Iterator[Connection]
 
 
 class InProcessWorkers:
-    """The relay, the verification consumer and the Phase 3 consumers, run on demand."""
+    """The relay, the verification consumer and every event consumer, run on demand."""
 
     def __init__(self, settings: Settings, connection: Connection, deps: VerificationDeps) -> None:
         self._settings = settings

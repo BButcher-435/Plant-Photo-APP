@@ -542,7 +542,7 @@ async def _arrange_follower_and_contest(platform: Platform, responses: ResponseL
     follower = await platform.register("follower")
     rival = await platform.register("rival")
     veteran = await platform.register("veteran")
-    moderator = await platform.register("moderator")
+    moderator = await platform.register("m_deniz")
     await make_moderator(platform, moderator)
 
     # The follower follows the observer and a veteran with an older post: the first
@@ -705,7 +705,7 @@ async def _arrange_prize_contest(
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """A prize-only badge (badge administration) and an active contest awarding it, joined
     by the observer and the rival. Returns the badge and the contest (admin views)."""
-    moderator = await platform.register("moderator")
+    moderator = await platform.register("m_deniz")
     await make_moderator(platform, moderator)
     prize = await responses.post(
         "/admin/badges",

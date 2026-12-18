@@ -36,11 +36,9 @@ def _meta(**overrides: Any) -> PostMeta:
         "confidence": 0.9,
         "latitude": 40.11,
         "longitude": 29.07,
-        "likes": 0,
-        "comments": 0,
-        "bookmarks": 0,
         "deleted": False,
         "eligible": True,
+        "revision": 0,
     }
     values.update(overrides)
     return PostMeta(**values)
@@ -75,9 +73,9 @@ async def test_a_changed_hash_is_never_served_from_the_parse_cache(store: Timeli
     await store.write_live(meta, [])
     assert (await store.load([meta.post_id]))[meta.post_id] == meta
 
-    liked = replace(meta, likes=7, comments=2)
-    await store.write_live(liked, [])
-    assert (await store.load([meta.post_id]))[meta.post_id] == liked
+    held = replace(meta, eligible=False, revision=2)
+    await store.write_live(held, [])
+    assert (await store.load([meta.post_id]))[meta.post_id] == held
 
     await store.tombstone(meta.post_id, fields={"author_id": str(meta.author_id)})
     assert (await store.load([meta.post_id]))[meta.post_id] == PostTombstone(
@@ -90,8 +88,11 @@ async def test_optional_and_unknown_fields_keep_their_meaning(
 ) -> None:
     hidden = _meta(latitude=None, longitude=None, species_id=None, rarity=None)
     await store.write_live(hidden, [])
-    # A field the store does not know (an older or newer writer) is ignored.
-    await redis.hset(store.post_key(hidden.post_id), "legacy", "1")
+    # A field the store does not know (an older or newer writer: the Phase 3
+    # counters) is ignored.
+    await redis.hset(
+        store.post_key(hidden.post_id), mapping={"legacy": "1", "likes": "3", "comments": "1"}
+    )
 
     loaded = (await store.load([hidden.post_id]))[hidden.post_id]
 

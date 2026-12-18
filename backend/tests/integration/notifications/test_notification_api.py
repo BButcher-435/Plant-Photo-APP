@@ -54,8 +54,9 @@ async def test_the_inbox_lists_own_notifications_newest_first(
     assert [item["id"] for item in body["items"]] == [str(row.id) for row in reversed(rows)]
     assert body["next_cursor"] is None
     newest = body["items"][0]
-    assert set(newest) == {"id", "kind", "payload", "created_at", "read_at"}
+    assert set(newest) == {"id", "kind", "payload", "actor", "refs", "created_at", "read_at"}
     assert newest["kind"] == "observation_verified"
+    assert newest["actor"] is None
     assert newest["payload"] == rows[-1].payload
     assert datetime.fromisoformat(newest["created_at"]) == BASE + timedelta(minutes=4)
     assert newest["read_at"] is None
