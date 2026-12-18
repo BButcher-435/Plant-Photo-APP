@@ -69,9 +69,33 @@ hidden, blocked or no longer visible posts are never shown. Rankings made
 with ``near`` are never reused (the pointer would have to depend on
 ``near``, which is never stored).
 
+Phase 4 (contract 10.1): post hashes carry ``posts.revision`` and every
+Redis write is revision-guarded; tombstones are written only for PERMANENT
+states (the post or its observation is missing, deleted or no longer
+verified, :func:`post_state`); held, removed or privately observed posts are
+TRANSIENT: they are dropped from the timelines they were read from
+(``drop`` with the post's revision, so a stale read never undoes a newer
+publish) and come back with a newer revision. Rankings read the engagement
+counters from PostgreSQL (:func:`app.modules.social.service.post_counters`,
+one query per ranking). A home candidate whose only source is the viewer's
+home timeline and whose author is neither the viewer nor an accepted
+followee (an unfollow or a block since it was pushed) is left out and
+removed from that timeline.
+
 Hydration is batched (posts with the viewer's likes and bookmarks,
-observation cards, author briefs and privacy, species briefs, media briefs):
-a page costs a fixed number of queries whatever its size.
+observation cards, author briefs and privacy, species briefs, media briefs,
+photo post media) and renders :class:`~app.modules.feed.schemas.FeedItemOut`
+through :func:`app.modules.social.service.present_posts`: a page costs a
+fixed number of queries whatever its size.
+
+Cold reads never pin a database connection while they wait for other
+requests: before a timeline rebuild (which may wait for another request's
+rebuild of the same timeline) and before the per-process locks that fill
+missing celebrity flags and post hashes one request at a time, the reader
+gives its read session's connection back to the pool
+(:func:`app.core.db.release_read_connection`). Otherwise, after a cold
+start, the requests queued on those locks hold the whole pool while the
+requests behind them time out waiting for a connection.
 """
 
 from __future__ import annotations
@@ -90,16 +114,19 @@ from http import HTTPStatus
 from typing import Final, Generic, TypeVar
 
 import h3
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import FeedSettings, Settings
+from app.core.db import release_read_connection
 from app.core.enums import ContentVisibility
 from app.core.errors import AppError
 from app.core.geo import PublicPoint
 from app.core.pagination import CursorCodec, InvalidCursorError
 from app.core.singleflight import loop_lock
+from app.core.viewer import ViewerRelations as CoreViewer
 from app.modules.auth import service as auth_service
-from app.modules.feed.scorer import FeedScorer, ViewerContext
+from app.modules.feed.schemas import FeedItemOut
+from app.modules.feed.scorer import FeedCandidate, FeedScorer, ViewerContext
 from app.modules.feed.timeline import (
     ANONYMOUS_VIEWER,
     MISSING_TIMELINE_STATE,
@@ -115,7 +142,6 @@ from app.modules.feed.timeline import (
     created_ms,
     tombstone_fields,
 )
-from app.modules.media import service as media_service
 from app.modules.observations import service as observations_service
 from app.modules.observations.enums import ObservationStatus, VerificationMethod
 from app.modules.settings import service as settings_service
@@ -189,7 +215,11 @@ def post_meta(
     facts: observations_service.ProjectionFacts | None,
     rarity: species_service.RarityFacts | None,
 ) -> PostMeta:
-    """The ``feed:post`` content of ``post`` (public location representation only)."""
+    """The ``feed:post`` content of ``post`` (public location representation only).
+
+    ``visibility`` is the EFFECTIVE visibility (the stricter of the post's and
+    its observation's); ``revision`` is the post's.
+    """
     point = facts.public_point if facts is not None else None
     return PostMeta(
         post_id=post.id,
@@ -197,57 +227,79 @@ def post_meta(
         kind=post.kind,
         observation_id=post.observation_id,
         created_ms=created_ms(post.created_at),
-        visibility=post.visibility,
+        visibility=effective_visibility(post, facts),
         species_id=facts.species_id if facts is not None else None,
         rarity=species_service.rarity_of(rarity) if rarity is not None else None,
         confidence=verification_confidence(facts) if facts is not None else None,
         latitude=point.latitude if point is not None else None,
         longitude=point.longitude if point is not None else None,
-        likes=post.like_count,
-        comments=post.comment_count,
-        bookmarks=post.bookmark_count,
         deleted=post.is_deleted,
         eligible=post.is_feed_eligible,
+        revision=post.revision,
     )
 
 
-def is_publishable(
-    post: social_service.PostRow | None,
-    observation: observations_service.ProjectionFacts | observations_service.ObservationCard | None,
-) -> bool:
-    """Whether a post may appear in any feed at all (PostgreSQL's view).
+class PostState(StrEnum):
+    """What PostgreSQL says about a post for the feeds (contract 10.1)."""
 
-    The post exists, is live, feed eligible and public or followers-only;
-    an observation post's observation exists, is live, verified and not
-    private.
+    # Live, published, effective visibility public or followers, observation verified.
+    PUBLISHABLE = "publishable"
+    # Not shown now but may come back (held, removed, observation private): drop.
+    TRANSIENT = "transient"
+    # Gone for good (post or observation missing, deleted, not verified): tombstone.
+    PERMANENT = "permanent"
+
+
+Observation = observations_service.ProjectionFacts | observations_service.ObservationCard
+
+
+def post_state(post: social_service.PostRow | None, observation: Observation | None) -> PostState:
+    """Classify a post with its observation's facts (``None`` for posts without one)."""
+    if post is None or post.is_deleted:
+        return PostState.PERMANENT
+    if post.observation_id is not None and (
+        observation is None
+        or observation.is_deleted
+        or observation.status is not ObservationStatus.VERIFIED
+    ):
+        return PostState.PERMANENT
+    if not post.is_feed_eligible:
+        return PostState.TRANSIENT
+    if effective_visibility(post, observation) not in FEED_VISIBILITIES:
+        return PostState.TRANSIENT
+    return PostState.PUBLISHABLE
+
+
+def is_publishable(post: social_service.PostRow | None, observation: Observation | None) -> bool:
+    """Whether a post may appear in any feed at all (PostgreSQL's view, :func:`post_state`).
+
+    The post exists, is live, feed eligible and its effective visibility is
+    public or followers-only; an observation post's observation exists, is
+    live and verified.
     """
-    if post is None or post.is_deleted or not post.is_feed_eligible:
-        return False
-    if post.visibility not in FEED_VISIBILITIES:
-        return False
-    if post.observation_id is None:
-        return True
-    return (
-        observation is not None
-        and not observation.is_deleted
-        and observation.status is ObservationStatus.VERIFIED
-        and observation.visibility in FEED_VISIBILITIES
-    )
+    return post_state(post, observation) is PostState.PUBLISHABLE
+
+
+_STRICTNESS: Final[Mapping[ContentVisibility, int]] = {
+    ContentVisibility.PUBLIC: 0,
+    ContentVisibility.FOLLOWERS: 1,
+    ContentVisibility.PRIVATE: 2,
+}
 
 
 def effective_visibility(
-    post: social_service.PostRow, card: observations_service.ObservationCard | None
+    post: social_service.PostRow, observation: Observation | None
 ) -> ContentVisibility:
     """The stricter of the post's and its observation's content visibility."""
-    if card is not None and card.visibility is not ContentVisibility.PUBLIC:
-        return card.visibility
-    return post.visibility
+    if observation is None or _STRICTNESS[observation.visibility] <= _STRICTNESS[post.visibility]:
+        return post.visibility
+    return observation.visibility
 
 
 async def build_post_metas(
     session: AsyncSession, posts: Iterable[social_service.PostRow]
-) -> dict[uuid.UUID, tuple[PostMeta, bool]]:
-    """``(meta, publishable)`` of every post, from PostgreSQL in three queries at most."""
+) -> dict[uuid.UUID, tuple[PostMeta, PostState]]:
+    """``(meta, state)`` of every post, from PostgreSQL in three queries at most."""
     rows = list(posts)
     facts = await observations_service.get_projection_facts(
         session, {post.observation_id for post in rows if post.observation_id is not None}
@@ -255,11 +307,11 @@ async def build_post_metas(
     rarities = await species_service.rarity_facts(
         session, {fact.species_id for fact in facts.values() if fact.species_id is not None}
     )
-    built: dict[uuid.UUID, tuple[PostMeta, bool]] = {}
+    built: dict[uuid.UUID, tuple[PostMeta, PostState]] = {}
     for post in rows:
         fact = facts.get(post.observation_id) if post.observation_id is not None else None
         rarity = rarities.get(fact.species_id) if fact is not None and fact.species_id else None
-        built[post.id] = (post_meta(post, fact, rarity), is_publishable(post, fact))
+        built[post.id] = (post_meta(post, fact, rarity), post_state(post, fact))
     return built
 
 
@@ -283,6 +335,17 @@ def rank_order(scores: Mapping[uuid.UUID, float]) -> list[uuid.UUID]:
     formatting hundreds of ids per ranking.
     """
     return sorted(scores, key=lambda post_id: (scores[post_id], post_id.int), reverse=True)
+
+
+def _ranking_candidate(
+    meta: PostMeta, counters: social_service.PostCounters | None
+) -> FeedCandidate:
+    """The scorer's view of a live post with its counters from PostgreSQL."""
+    if counters is None:
+        return meta.candidate(likes=0, comments=0, bookmarks=0)
+    return meta.candidate(
+        likes=counters.likes, comments=counters.comments, bookmarks=counters.bookmarks
+    )
 
 
 # --- Viewer -----------------------------------------------------------------------------
@@ -380,29 +443,18 @@ async def author_gate(
 
 
 @dataclass(frozen=True, slots=True)
-class FeedObservation:
-    """The observation of an observation post, with its species and photo."""
-
-    card: observations_service.ObservationCard
-    species: species_service.SpeciesBrief | None
-    media: media_service.MediaBrief | None
-
-
-@dataclass(frozen=True, slots=True)
-class FeedEntry:
-    """One hydrated feed item (``author`` is ``None`` for a hidden account)."""
-
-    post: social_service.PostRow
-    author: auth_service.UserBrief | None
-    observation: FeedObservation | None
-    liked_by_me: bool
-    bookmarked_by_me: bool
-
-
-@dataclass(frozen=True, slots=True)
 class FeedPage:
-    items: list[FeedEntry]
+    items: list[FeedItemOut]
     next_cursor: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class DeadPost:
+    """A candidate that is not rankable: its author if known and, unless the hash
+    is a tombstone (``revision`` ``None``), the revision to drop it with."""
+
+    author_id: uuid.UUID | None
+    revision: int | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -750,6 +802,8 @@ class FeedReader:
         if isinstance(read, _Unread):
             read = await self._store.read(timeline, count)
         if read is None:
+            # The rebuild may wait for another request's rebuild of this timeline.
+            await release_read_connection(self._session)
             fallback = await self._store.ensure(timeline, loader)
             read = await self._store.read(timeline, count)
             if fallback is not None and read is None:
@@ -812,6 +866,7 @@ class FeedReader:
         flags = await self._store.celebrity_flags(followees)
         missing = [author for author in followees if author not in flags]
         if missing:
+            await release_read_connection(self._session)
             async with loop_lock(CELEBRITY_FLAGS_LOCK):
                 flags.update(await self._store.celebrity_flags(missing))
                 missing = [author for author in followees if author not in flags]
@@ -874,63 +929,77 @@ class FeedReader:
 
     async def _metas(
         self, post_ids: Sequence[uuid.UUID]
-    ) -> tuple[dict[uuid.UUID, PostMeta], dict[uuid.UUID, uuid.UUID | None]]:
-        """``(live, dead)``: live metadata, and the dead ids with their author if known.
+    ) -> tuple[dict[uuid.UUID, PostMeta], dict[uuid.UUID, DeadPost]]:
+        """``(live, dead)``: live metadata, and the dead ids (:class:`DeadPost`).
 
-        Missing hashes are built from PostgreSQL: publishable posts are
-        written back (create-only), unpublishable or vanished ones are
-        tombstoned. Tombstoned, deleted and ineligible hashes are dead. Live
-        metadata read within ``ranking_meta_cache_seconds`` comes from
+        Dead: a tombstone, ``eligible = 0`` or an effective visibility private.
+        Missing hashes are built from PostgreSQL: publishable posts are written
+        back (create-only), permanently gone ones are tombstoned, transient
+        ones are dead for this ranking and nothing is written. Live metadata
+        read within ``ranking_meta_cache_seconds`` comes from
         :data:`ranking_metas` (rankings only; pages are always checked).
         """
         ttl = self._feed.ranking_meta_cache_seconds
         cached, uncached = ranking_metas.get_many(post_ids, ttl_seconds=ttl)
-        stored: dict[uuid.UUID, StoredPost] = {**cached, **await self._store.load(uncached)}
+        stored: dict[uuid.UUID, StoredPost | DeadPost] = {
+            **cached,
+            **await self._store.load(uncached),
+        }
         if ttl > 0:
             ranking_metas.put_many(
                 (post_id, item)
                 for post_id in uncached
-                if isinstance(item := stored.get(post_id), PostMeta)
-                and not item.deleted
-                and item.eligible
+                if isinstance(item := stored.get(post_id), PostMeta) and item.is_live
             )
         missing = [post_id for post_id in post_ids if post_id not in stored]
         if missing:
             # One rebuild at a time per process, each reading Redis again first: a
             # cold start's concurrent rankings of the same posts build them once.
+            await release_read_connection(self._session)
             async with loop_lock(POST_METAS_LOCK):
                 stored.update(await self._store.load(missing))
                 missing = [post_id for post_id in missing if post_id not in stored]
                 if missing:
                     stored.update(await self._rebuild_metas(missing))
         live: dict[uuid.UUID, PostMeta] = {}
-        dead: dict[uuid.UUID, uuid.UUID | None] = {}
+        dead: dict[uuid.UUID, DeadPost] = {}
         for post_id in post_ids:
             item = stored[post_id]
-            if isinstance(item, PostTombstone) or item.deleted or not item.eligible:
-                dead[post_id] = item.author_id
+            if isinstance(item, DeadPost):
+                dead[post_id] = item
+            elif isinstance(item, PostTombstone):
+                dead[post_id] = DeadPost(author_id=item.author_id, revision=None)
+            elif not item.is_live:
+                dead[post_id] = DeadPost(author_id=item.author_id, revision=item.revision)
             else:
                 live[post_id] = item
         return live, dead
 
-    async def _rebuild_metas(self, missing: Sequence[uuid.UUID]) -> dict[uuid.UUID, StoredPost]:
-        """Build missing hashes from PostgreSQL: publishable posts are written back
-        (create-only), unpublishable or vanished ones are tombstoned."""
+    async def _rebuild_metas(
+        self, missing: Sequence[uuid.UUID]
+    ) -> dict[uuid.UUID, StoredPost | DeadPost]:
+        """Build missing hashes from PostgreSQL (:func:`post_state`): publishable
+        posts are written back (create-only), permanently gone ones are
+        tombstoned, transient ones are only reported dead."""
         posts = await social_service.get_posts(self._session, missing)
         built = await build_post_metas(self._session, posts.values())
-        await self._store.fill_missing(meta for meta, ok in built.values() if ok)
-        stored: dict[uuid.UUID, StoredPost] = {}
+        await self._store.fill_missing(
+            meta for meta, state in built.values() if state is PostState.PUBLISHABLE
+        )
+        stored: dict[uuid.UUID, StoredPost | DeadPost] = {}
         for post_id in missing:
             entry = built.get(post_id)
-            if entry is not None and entry[1]:
-                stored[post_id] = entry[0]
-                continue
             post = posts.get(post_id)
-            fields = tombstone_of(post) if post is not None else {}
-            await self._store.tombstone(post_id, fields=fields)
-            stored[post_id] = PostTombstone(
-                post_id=post_id, author_id=post.author_id if post is not None else None
-            )
+            if entry is not None and entry[1] is PostState.PUBLISHABLE:
+                stored[post_id] = entry[0]
+            elif entry is not None and post is not None and entry[1] is PostState.TRANSIENT:
+                stored[post_id] = DeadPost(author_id=post.author_id, revision=post.revision)
+            else:
+                fields = tombstone_of(post) if post is not None else {}
+                await self._store.tombstone(post_id, fields=fields)
+                stored[post_id] = PostTombstone(
+                    post_id=post_id, author_id=post.author_id if post is not None else None
+                )
         return stored
 
     async def _ranking_authors(
@@ -976,18 +1045,30 @@ class FeedReader:
         """
         post_ids = list(candidates.sources)
         live, dead = await self._metas(post_ids)
-        for post_id in dead:
-            await self._store.remove(post_id, candidates.sources[post_id])
+        for post_id, gone in dead.items():
+            if gone.revision is None:
+                await self._store.remove(post_id, candidates.sources[post_id])
+            else:
+                await self._store.drop(post_id, gone.revision, candidates.sources[post_id])
+        stray = await self._stray_home_posts(candidates, kind, state, live)
         allowed = await self._ranking_authors(state, {meta.author_id for meta in live.values()})
         ranked = [
             meta
             for meta in live.values()
-            if meta.author_id in allowed and self._visible_meta(meta, kind, state)
+            if meta.post_id not in stray
+            and meta.author_id in allowed
+            and self._visible_meta(meta, kind, state)
         ]
+        counters = await social_service.post_counters(
+            self._session, [meta.post_id for meta in ranked]
+        )
         scores = dict(
             zip(
                 (meta.post_id for meta in ranked),
-                self._scorer.score_many([meta.candidate for meta in ranked], state.context),
+                self._scorer.score_many(
+                    [_ranking_candidate(meta, counters.get(meta.post_id)) for meta in ranked],
+                    state.context,
+                ),
                 strict=True,
             )
         )
@@ -1007,6 +1088,31 @@ class FeedReader:
             reuse=pointer,
         )
         return snapshot_id
+
+    async def _stray_home_posts(
+        self,
+        candidates: _Candidates,
+        kind: FeedKind,
+        state: ViewerState,
+        live: Mapping[uuid.UUID, PostMeta],
+    ) -> set[uuid.UUID]:
+        """Home candidates read only from the viewer's home timeline whose author is
+        neither the viewer nor an accepted followee (an unfollow or a block since
+        the post was pushed): left out and removed from that timeline."""
+        viewer_id = state.viewer_id
+        if kind is not FeedKind.HOME or viewer_id is None:
+            return set()
+        home = self._store.home(viewer_id).key
+        stray = {
+            meta.post_id
+            for meta in live.values()
+            if candidates.sources.get(meta.post_id) == [home]
+            and meta.author_id != viewer_id
+            and meta.author_id not in state.context.followee_ids
+        }
+        for post_id in stray:
+            await self._store.remove(post_id, [home])
+        return stray
 
     async def _shared_explore_snapshot(self, near_r4: str | None, state: ViewerState) -> str:
         shared = await self._store.shared_explore_snapshot(near_r4)
@@ -1078,7 +1184,8 @@ class FeedReader:
             )
             if post_id in tombstoned:
                 continue
-            if post is None or not is_publishable(post, card):
+            verdict = post_state(post, card)
+            if verdict is PostState.PERMANENT or post is None:
                 await self._store.tombstone(
                     post_id,
                     fields=tombstone_of(post) if post is not None else {},
@@ -1087,9 +1194,16 @@ class FeedReader:
                     ),
                 )
                 continue
+            if verdict is PostState.TRANSIENT:
+                # Held, removed or observation private: gone for everyone until a
+                # newer revision publishes it again (a stale drop is refused).
+                await self._store.drop(
+                    post_id, post.revision, self._drop_keys(kind, state, post.author_id)
+                )
+                continue
             visibility = effective_visibility(post, card)
             if kind is FeedKind.EXPLORE and visibility is not ContentVisibility.PUBLIC:
-                await self._store.remove(post_id, [self._store.explore().key])
+                await self._store.drop(post_id, post.revision, [self._store.explore().key])
                 continue
             if visibility is ContentVisibility.FOLLOWERS and not state.may_see_followers_only(
                 post.author_id
@@ -1168,28 +1282,77 @@ class FeedReader:
         checked: Sequence[_Checked],
         state: ViewerState,
         briefs: Mapping[uuid.UUID, auth_service.UserBrief],
-    ) -> list[FeedEntry]:
+    ) -> list[FeedItemOut]:
+        """Render the page (:func:`app.modules.social.service.present_posts`) with the
+        facts the page check already read: only photo post media are read here."""
         if not checked:
             return []
-        cards = [item.card for item in checked if item.card is not None]
-        media = await media_service.get_media_briefs(
-            self._session, {card.media_id for card in cards}
+        viewer = CoreViewer(
+            user_id=state.viewer_id,
+            followee_ids=state.context.followee_ids,
+            blocked_ids=state.blocked,
         )
-        entries: list[FeedEntry] = []
-        for item in checked:
-            observation = None
-            if item.card is not None:
-                observation = FeedObservation(
-                    card=item.card, species=item.species, media=media.get(item.card.media_id)
-                )
-            author = briefs.get(item.post.author_id)
-            entries.append(
-                FeedEntry(
-                    post=item.post,
-                    author=author if author is not None and author.is_active else None,
-                    observation=observation,
-                    liked_by_me=item.liked,
-                    bookmarked_by_me=item.bookmarked,
-                )
+        cards = {item.card.observation_id: item.card for item in checked if item.card is not None}
+        species = {
+            item.card.species_id: item.species
+            for item in checked
+            if item.card is not None and item.card.species_id is not None and item.species
+        }
+        rendered = await social_service.present_posts(
+            self._session,
+            viewer,
+            [item.post for item in checked],
+            briefs=briefs,
+            cards=cards,
+            species=species,
+            states={item.post.id: (item.liked, item.bookmarked) for item in checked},
+            card_type=FeedItemOut,
+        )
+        return [item for item in rendered if isinstance(item, FeedItemOut)]
+
+
+# --- Account erasure (contract 9.10, step E1) -------------------------------------------
+
+
+async def erase_author_cache(
+    session_factory: async_sessionmaker[AsyncSession],
+    store: TimelineStore,
+    author_id: uuid.UUID,
+    *,
+    batch_size: int,
+) -> int:
+    """Remove a deleted account's posts and keys from Redis; how many posts were tombstoned.
+
+    Every post of the author still in PostgreSQL (deleted ones included) gets
+    a complete minimal tombstone and leaves ``feed:explore``; then
+    ``feed:author:{u}``, ``feed:home:{u}`` and ``feed:celeb:{u}`` are deleted.
+    Followers' homes are cleaned lazily by the read path. Idempotent; runs
+    before the author's posts are hard-deleted (step E3). Each batch of
+    ``batch_size`` posts is read in a short session of its own.
+    """
+    if batch_size < 1:
+        msg = "batch_size must be >= 1"
+        raise ValueError(msg)
+    explore = [store.explore().key]
+    tombstoned = 0
+    after: uuid.UUID | None = None
+    while True:
+        async with session_factory() as session:
+            rows = await social_service.author_post_rows(
+                session, author_id, after=after, limit=batch_size
             )
-        return entries
+            await session.rollback()
+        for post in rows:
+            await store.tombstone(post.id, fields=tombstone_of(post), remove_from=explore)
+        tombstoned += len(rows)
+        if len(rows) < batch_size:
+            break
+        after = rows[-1].id
+    await store.delete_keys(
+        [
+            store.author(author_id).key,
+            store.home(author_id).key,
+            store.celebrity_key(author_id),
+        ]
+    )
+    return tombstoned

@@ -21,14 +21,19 @@ Contests (``contest:manage``):
   archived (409 ``contest_not_finalized``). Both idempotent.
 
 Announcements (``announcement:manage``): list, create (unpublished), update,
-``publish`` (``published_at`` = now unless given), ``unpublish``, delete.
+``publish`` (``published_at`` = now unless given; optional JSON body
+``{published_at?, notify?}``: ``notify: true`` tells every active user once
+per announcement, through the ``announcement.published`` event, and needs an
+announcement visible now, else 422 ``invalid_schedule``), ``unpublish``,
+delete. Bodies are plain text, stored and served as they are.
 
 Community events (``event:manage``): list, read, create (draft), update,
 ``publish``, ``cancel``, ``complete`` (409 ``event_status_conflict`` for
 other transitions), ``POST .../gallery`` ``{observation_id, caption,
 position}`` and ``DELETE .../gallery/{media_id}``.
 
-Missing permission: 403 ``permission_denied``; no token: 401.
+Missing permission: 403 ``permission_denied``; no token: 401. Every answer,
+problem documents included, carries ``Cache-Control: no-store``.
 """
 
 from __future__ import annotations
@@ -37,13 +42,15 @@ import uuid
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.core.db import get_db_session
+from app.core.no_store import NoStoreRoute
 from app.core.pagination import CursorCodecDep, CursorPage, PageRequestDep
 from app.core.security import Permission
+from app.events.publisher import schedule_relay
 from app.modules.auth.dependencies import Principal, require_permission
 from app.modules.contests import community, service
 from app.modules.contests.enums import EventStatus
@@ -65,7 +72,7 @@ from app.modules.contests.schemas import (
 )
 from app.modules.observations.schemas import ObservationMediaOut
 
-admin_router = APIRouter(prefix="/admin", tags=["contests admin"])
+admin_router = APIRouter(prefix="/admin", tags=["contests admin"], route_class=NoStoreRoute)
 
 SessionDep = Annotated[AsyncSession, Depends(get_db_session)]
 ContestManagerDep = Annotated[Principal, Depends(require_permission(Permission.CONTEST_MANAGE))]
@@ -282,16 +289,22 @@ async def admin_publish_announcement(
     announcement_id: uuid.UUID,
     _: AnnouncementManagerDep,
     session: SessionDep,
+    request: Request,
+    background_tasks: BackgroundTasks,
     body: AnnouncementPublishIn | None = None,
 ) -> AdminAnnouncementOut:
-    """Publish now, or at ``published_at``."""
+    """Publish now, or at ``published_at``; ``notify`` tells every active user."""
+    notify = body is not None and body.notify
     announcement = await community.publish_announcement(
         session,
         announcement_id,
         published_at=body.published_at if body is not None else None,
         now=_now(),
+        notify=notify,
     )
     await session.commit()
+    if notify:
+        schedule_relay(background_tasks, _settings(request))
     return _announcement_out(announcement)
 
 

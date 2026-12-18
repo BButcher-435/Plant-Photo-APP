@@ -52,6 +52,8 @@ from app.core.db import violated_constraint
 from app.core.errors import ConflictError, NotFoundError, ValidationError
 from app.core.geo import SRID_WGS84
 from app.core.pagination import CursorCodec, keyset_condition, paginate
+from app.events.events import AnnouncementPublished
+from app.events.outbox import record_event
 from app.modules.contests import service as contests_service
 from app.modules.contests.enums import EventStatus
 from app.modules.contests.models import Announcement, CommunityEvent, EventMedia
@@ -63,6 +65,7 @@ from app.modules.contests.schemas import (
     GalleryAddIn,
     MeetingPointIn,
 )
+from app.modules.observations import service as observations_service
 from app.modules.social import service as social_service
 
 ANNOUNCEMENTS_CURSOR_SCOPE: Final = "announcements"
@@ -192,6 +195,65 @@ async def list_announcements(
     ], next_cursor
 
 
+async def get_public_announcement(
+    session: AsyncSession, announcement_id: uuid.UUID, *, now: datetime
+) -> AnnouncementCard:
+    """The announcement if it is published and not expired; 404
+    ``announcement_not_found`` otherwise (an unpublished one is indistinguishable
+    from an unknown one)."""
+    announcement = await session.scalar(
+        sa.select(Announcement).where(Announcement.id == announcement_id, *_live_announcement(now))
+    )
+    if announcement is None:
+        raise AnnouncementNotFoundError
+    contests = await contests_service.get_contest_briefs(
+        session, [announcement.contest_id] if announcement.contest_id else []
+    )
+    events = await public_event_briefs(
+        session, [announcement.event_id] if announcement.event_id else []
+    )
+    return AnnouncementCard(
+        announcement=announcement,
+        contest=contests.get(announcement.contest_id) if announcement.contest_id else None,
+        event=events.get(announcement.event_id) if announcement.event_id else None,
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class AnnouncementRef:
+    """What a notification shows of an announcement."""
+
+    id: uuid.UUID
+    title: str
+
+
+async def live_announcement_refs(
+    session: AsyncSession, ids: Iterable[uuid.UUID], *, now: datetime
+) -> dict[uuid.UUID, AnnouncementRef]:
+    """Id and title of the published, unexpired announcements among ``ids``."""
+    wanted = set(ids)
+    if not wanted:
+        return {}
+    rows = await session.execute(
+        sa.select(Announcement.id, Announcement.title).where(
+            Announcement.id.in_(wanted), *_live_announcement(now)
+        )
+    )
+    return {row.id: AnnouncementRef(id=row.id, title=row.title) for row in rows}
+
+
+async def is_live_announcement(
+    session: AsyncSession, announcement_id: uuid.UUID, *, now: datetime
+) -> bool:
+    """Whether the announcement is published and not expired at ``now``."""
+    found = await session.scalar(
+        sa.select(sa.literal(True)).where(
+            Announcement.id == announcement_id, *_live_announcement(now)
+        )
+    )
+    return bool(found)
+
+
 # --- Announcements: administration -------------------------------------------------------------
 
 
@@ -307,10 +369,26 @@ async def publish_announcement(
     *,
     published_at: datetime | None,
     now: datetime,
+    notify: bool = False,
 ) -> Announcement:
+    """Publish the announcement now, or at ``published_at``.
+
+    ``notify`` records ``announcement.published`` (in the caller's transaction):
+    the notifications consumer tells every active user once per announcement
+    (deduplicated, whatever the number of publications). It needs an
+    announcement that is visible at ``now``: a future ``published_at`` or an
+    expiry already passed is 422 ``invalid_schedule``.
+    """
     announcement = await _lock_announcement(session, announcement_id)
     announcement.published_at = published_at or now
-    return await _saved(session, announcement)
+    saved = await _saved(session, announcement)
+    if notify:
+        live = saved.published_at is not None and saved.published_at <= now
+        if not live or (saved.expires_at is not None and saved.expires_at <= now):
+            msg = "notify needs an announcement that is published and not expired now."
+            raise contests_service.InvalidScheduleError(msg)
+        record_event(session, AnnouncementPublished(announcement_id=saved.id))
+    return saved
 
 
 async def unpublish_announcement(session: AsyncSession, announcement_id: uuid.UUID) -> Announcement:
@@ -432,15 +510,20 @@ async def list_events(
 
 @dataclass(frozen=True, slots=True)
 class GalleryPhoto:
+    """A gallery photo: ``urls`` is ``None`` for a photo that may not be shown
+    publicly; ``owner`` is the verified, public, live observation it is the photo
+    of (``None`` otherwise)."""
+
     media_id: uuid.UUID
     caption: str | None
     position: int
     urls: contests_service.PublicMediaUrls | None
+    owner: observations_service.PublicPhotoOwner | None = None
 
 
 async def gallery_of(session: AsyncSession, event_id: uuid.UUID) -> list[GalleryPhoto]:
-    """Every gallery photo of the event in position order (``urls`` is ``None``
-    for a photo that may not be shown publicly)."""
+    """Every gallery photo of the event in position order, with its public URLs and
+    the observation it belongs to (one batched lookup each)."""
     rows = (
         await session.scalars(
             sa.select(EventMedia)
@@ -448,13 +531,16 @@ async def gallery_of(session: AsyncSession, event_id: uuid.UUID) -> list[Gallery
             .order_by(EventMedia.position, EventMedia.media_id)
         )
     ).all()
-    urls = await contests_service.public_media_urls(session, [row.media_id for row in rows])
+    media_ids = [row.media_id for row in rows]
+    urls = await contests_service.public_media_urls(session, media_ids)
+    owners = await observations_service.public_photo_owners(session, media_ids)
     return [
         GalleryPhoto(
             media_id=row.media_id,
             caption=row.caption,
             position=row.position,
             urls=urls.get(row.media_id),
+            owner=owners.get(row.media_id),
         )
         for row in rows
     ]

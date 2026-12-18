@@ -17,6 +17,20 @@ Subscribed events (task ``circuif.default.map``, :mod:`app.workers.heatmap`):
   contribution is removed, whatever ``was_verified`` says, and its rows
   recomputed (:func:`app.modules.map.service.remove_contribution`); a
   missing contribution is fine (order tolerance).
+* ``observation.visibility_changed`` (content or location visibility of the
+  observation changed): the committed state is read with
+  ``lock_projection_facts`` and the ledger made to match it
+  (:func:`app.modules.map.service.resync_contribution`: the stored and the
+  new group locked in ascending key order, the stored contribution removed,
+  the current one, if any, recorded). Deliveries in any order converge to
+  the committed state. Map tile caches stay stale for at most their TTL
+  (decision D51).
+
+The verified handler also records the contribution of an owner whose account
+was deleted meanwhile: the contribution holds no personal data, and the
+observation, if verified, public and live, is retained by the erasure with
+its heatmap contribution (decision D49); the erasure removes the
+contributions of the observations it deletes.
 
 The claim (``processed_events``, consumer :data:`MAP_CONSUMER`) is the first
 statement of the transaction and is committed together with the ledger and
@@ -58,6 +72,7 @@ from app.events.events import (
     ObservationDeleted,
     ObservationVerificationRevoked,
     ObservationVerified,
+    ObservationVisibilityChanged,
 )
 from app.modules.map import service
 from app.modules.observations import service as observations_service
@@ -75,6 +90,8 @@ class MapOutcome(StrEnum):
     COUNTED = "counted"
     # A contribution was removed and its rows recomputed.
     REMOVED = "removed"
+    # The ledger was made to match a visibility change (rows recomputed).
+    RESYNCED = "resynced"
     # The event was claimed without a ledger change (not eligible, nothing to remove).
     SKIPPED = "skipped"
     # Another delivery had already claimed the event.
@@ -89,9 +106,14 @@ class MapDeps:
     settings: Settings
 
 
+def build_deps(settings: Settings) -> MapDeps:
+    """The process-wide database with ``settings`` (worker runtime, inline delivery)."""
+    return MapDeps(session_factory=db.sessionmaker, settings=settings)
+
+
 def default_deps() -> MapDeps:
     """The process-wide database and settings (worker runtime)."""
-    return MapDeps(session_factory=db.sessionmaker, settings=get_settings())
+    return build_deps(get_settings())
 
 
 def _resolutions(deps: MapDeps) -> tuple[int, ...]:
@@ -146,6 +168,34 @@ async def _on_removed(deps: MapDeps, event_id: uuid.UUID, event: DomainEvent) ->
     return outcome
 
 
+async def _on_visibility_changed(
+    deps: MapDeps, event_id: uuid.UUID, event: DomainEvent
+) -> MapOutcome:
+    if not isinstance(event, ObservationVisibilityChanged):
+        msg = f"the {MAP_CONSUMER} visibility handler got {event.event_type!r}"
+        raise PermanentEventError(msg)
+    async with deps.session_factory() as session:
+        if await is_event_claimed(session, MAP_CONSUMER, event_id):
+            return MapOutcome.DUPLICATE
+        if not await claim_event(session, MAP_CONSUMER, event_id):
+            await session.rollback()
+            return MapOutcome.DUPLICATE
+        facts = await observations_service.lock_projection_facts(session, event.observation_id)
+        contribution = service.contribution_for(facts) if facts is not None else None
+        changed = await service.resync_contribution(
+            session, event.observation_id, contribution, resolutions=_resolutions(deps)
+        )
+        await session.commit()
+    outcome = MapOutcome.RESYNCED if changed else MapOutcome.SKIPPED
+    logger.info(
+        "heatmap_contribution_resynced",
+        observation_id=str(event.observation_id),
+        counted=contribution is not None,
+        outcome=outcome.value,
+    )
+    return outcome
+
+
 Handler = Callable[[MapDeps, uuid.UUID, DomainEvent], Awaitable[MapOutcome]]
 
 # Event type -> handler. The subscriptions of this consumer
@@ -154,6 +204,7 @@ HANDLERS: Final[Mapping[str, Handler]] = {
     ObservationVerified.event_type: _on_verified,
     ObservationDeleted.event_type: _on_removed,
     ObservationVerificationRevoked.event_type: _on_removed,
+    ObservationVisibilityChanged.event_type: _on_visibility_changed,
 }
 
 

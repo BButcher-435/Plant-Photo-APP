@@ -50,6 +50,7 @@ from app.core.storage import KeySpace, object_storage
 from app.events.events import BadgeAwarded
 from app.events.outbox import record_event
 from app.modules.auth import service as auth_service
+from app.modules.auth.enums import UserStatus
 from app.modules.badges.enums import BadgeTier
 from app.modules.badges.models import Badge, UserBadge
 from app.modules.badges.rules import (
@@ -493,10 +494,37 @@ async def discovery_stats(session: AsyncSession, user_id: uuid.UUID) -> Discover
     )
 
 
+# Accounts that still earn badges and prizes: freezing must not cost earned
+# results (visible again after reactivation); banned and deleted accounts get none.
+ELIGIBLE_RECIPIENT_STATUSES: Final = frozenset({UserStatus.ACTIVE, UserStatus.FROZEN})
+
+
 async def is_eligible_recipient(session: AsyncSession, user_id: uuid.UUID) -> bool:
-    """Whether badges may be awarded to the user: an active account (never a frozen,
-    banned or anonymised one)."""
-    return await auth_service.is_active_user(session, user_id)
+    """Whether badges may be awarded to the user: an active or frozen account
+    (never a banned or anonymised one)."""
+    return await auth_service.account_status(session, user_id) in ELIGIBLE_RECIPIENT_STATUSES
+
+
+async def erase_user_badges(session: AsyncSession, user_id: uuid.UUID, *, limit: int) -> int:
+    """Delete at most ``limit`` awards of a deleted account; 0 when none is left.
+
+    Awards this user revoked as a moderator (``revoked_by_id``) stay: that is
+    an audit column of another user's award.
+    """
+    victims = (
+        sa.select(UserBadge.id)
+        .where(UserBadge.user_id == user_id)
+        .order_by(UserBadge.id)
+        .limit(limit)
+        .scalar_subquery()
+    )
+    deleted = await session.execute(
+        sa.delete(UserBadge)
+        .where(UserBadge.id.in_(victims))
+        .returning(UserBadge.id)
+        .execution_options(synchronize_session=False)
+    )
+    return len(deleted.all())
 
 
 async def grant_awards(

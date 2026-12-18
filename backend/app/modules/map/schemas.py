@@ -48,12 +48,21 @@ class HeatmapOut(PublicSchema):
 
 
 class MapPointOut(PublicSchema):
-    """A verified, public observation of a non-sensitive species at its public point."""
+    """A verified, public observation of a non-sensitive species at its public point.
+
+    ``location_visibility`` tells how the point was published: ``exact`` (the
+    observer's point) or ``generalized`` (the centre of the H3 cell ``cell``,
+    lowercase hex; ``null`` for exact points). The cell adds nothing to what
+    the point shows; clients use it to draw a generalized point as an area.
+    Hidden locations are never map points.
+    """
 
     observation_id: uuid.UUID
     species: ObservationSpeciesOut
     latitude: float
     longitude: float
+    location_visibility: Literal["exact", "generalized"]
+    cell: str | None
     observed_at: AwareDatetime
     media: ObservationMediaOut
 

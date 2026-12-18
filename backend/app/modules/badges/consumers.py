@@ -79,6 +79,7 @@ from app.modules.badges.rules import (
     CandidateBadge,
     ContestResult,
     EarnedBadge,
+    build_rule_registry,
     default_rule_registry,
 )
 from app.modules.contests import service as contests_service
@@ -112,6 +113,13 @@ class BadgeDeps:
     rules: BadgeRuleRegistry
     # Blocking relay kick, called in a thread after a commit that recorded events.
     kick_relay: RelayKick = field(default=request_relay_sync)
+
+
+def build_deps(settings: Settings) -> BadgeDeps:
+    """The process-wide database with ``settings`` and the rule registry they configure."""
+    return BadgeDeps(
+        session_factory=db.sessionmaker, settings=settings, rules=build_rule_registry(settings)
+    )
 
 
 def default_deps() -> BadgeDeps:

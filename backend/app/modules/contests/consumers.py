@@ -12,13 +12,23 @@ Subscribed events (task ``circuif.default.contests``, :mod:`app.workers.contests
   Otherwise the observation enters every open contest of its owner it
   qualifies for (:func:`app.modules.contests.service.record_verified_observation`:
   contests locked ``FOR SHARE`` in id order and skipped once finalised,
-  participant locked ``FOR UPDATE``, participant rescored whole).
+  participant locked ``FOR UPDATE``, participant rescored whole). An owner
+  whose account was deleted enters nothing (the erasure removes the
+  participations of deleted accounts).
 * ``observation.deleted`` / ``observation.verification_revoked``: the
   observation's entries in the owner's non-finalised contests are removed
   and those participants rescored
   (:func:`app.modules.contests.service.remove_observation_entries`),
   whatever ``was_verified`` says; nothing to remove is fine. Entries of
   finalised contests are never touched.
+* ``observation.visibility_changed``: one transaction reads the committed
+  state with ``lock_projection_facts`` (an owner whose account was deleted:
+  claim only) and makes the observation's entries in the owner's open
+  contests match it (:func:`app.modules.contests.service.resync_observation`:
+  entries of an observation that no longer qualifies, e.g. private or with a
+  hidden location in a region contest, are removed and the score
+  recomputed; a qualifying observation is entered). Finalised contests never
+  change; deliveries in any order converge to the committed state.
 
 Every handler claims the event (``processed_events``, consumer
 :data:`CONTESTS_CONSUMER`) in the same transaction as its writes, so a
@@ -55,7 +65,10 @@ from app.events.events import (
     ObservationDeleted,
     ObservationVerificationRevoked,
     ObservationVerified,
+    ObservationVisibilityChanged,
 )
+from app.modules.auth import service as auth_service
+from app.modules.auth.enums import UserStatus
 from app.modules.contests import service
 from app.modules.observations import service as observations_service
 
@@ -84,9 +97,14 @@ class ContestDeps:
     settings: Settings
 
 
+def build_deps(settings: Settings) -> ContestDeps:
+    """The process-wide database with ``settings`` (worker runtime, inline delivery)."""
+    return ContestDeps(session_factory=db.sessionmaker, settings=settings)
+
+
 def default_deps() -> ContestDeps:
     """The process-wide database and settings (worker runtime)."""
-    return ContestDeps(session_factory=db.sessionmaker, settings=get_settings())
+    return build_deps(get_settings())
 
 
 async def _finish(
@@ -100,6 +118,10 @@ async def _finish(
     return ContestOutcome.APPLIED if changed else ContestOutcome.SKIPPED
 
 
+async def _owner_deleted(session: AsyncSession, user_id: uuid.UUID) -> bool:
+    return await auth_service.account_status(session, user_id) is UserStatus.DELETED
+
+
 async def _on_verified(
     deps: ContestDeps, event_id: uuid.UUID, event: DomainEvent
 ) -> ContestOutcome:
@@ -111,7 +133,11 @@ async def _on_verified(
             return ContestOutcome.DUPLICATE
         facts = await observations_service.lock_projection_facts(session, event.observation_id)
         changed: list[uuid.UUID] = []
-        if facts is not None and service.is_contest_worthy(facts):
+        if (
+            facts is not None
+            and service.is_contest_worthy(facts)
+            and not await _owner_deleted(session, facts.user_id)
+        ):
             changed = await service.record_verified_observation(session, facts)
         outcome = await _finish(session, event_id, changed)
     logger.info(
@@ -144,6 +170,31 @@ async def _on_removed(deps: ContestDeps, event_id: uuid.UUID, event: DomainEvent
     return outcome
 
 
+async def _on_visibility_changed(
+    deps: ContestDeps, event_id: uuid.UUID, event: DomainEvent
+) -> ContestOutcome:
+    if not isinstance(event, ObservationVisibilityChanged):
+        msg = f"the {CONTESTS_CONSUMER} visibility handler got {event.event_type!r}"
+        raise PermanentEventError(msg)
+    async with deps.session_factory() as session:
+        if await is_event_claimed(session, CONTESTS_CONSUMER, event_id):
+            return ContestOutcome.DUPLICATE
+        facts = await observations_service.lock_projection_facts(session, event.observation_id)
+        changed: list[uuid.UUID] = []
+        if not await _owner_deleted(session, event.user_id):
+            changed = await service.resync_observation(
+                session, observation_id=event.observation_id, user_id=event.user_id, facts=facts
+            )
+        outcome = await _finish(session, event_id, changed)
+    logger.info(
+        "contest_entries_resynced",
+        observation_id=str(event.observation_id),
+        contests=[str(contest_id) for contest_id in changed],
+        outcome=outcome.value,
+    )
+    return outcome
+
+
 Handler = Callable[[ContestDeps, uuid.UUID, DomainEvent], Awaitable[ContestOutcome]]
 
 # Event type -> handler. The subscriptions of this consumer
@@ -152,6 +203,7 @@ HANDLERS: Final[Mapping[str, Handler]] = {
     ObservationVerified.event_type: _on_verified,
     ObservationDeleted.event_type: _on_removed,
     ObservationVerificationRevoked.event_type: _on_removed,
+    ObservationVisibilityChanged.event_type: _on_visibility_changed,
 }
 
 

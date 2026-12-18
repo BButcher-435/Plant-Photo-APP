@@ -15,12 +15,16 @@ included, is 422 ``invalid_cell``; used for the proximity signal only, never
 stored or logged). A cursor pages through the
 ranking made for the first page: 410 ``feed_expired`` once it has expired
 (reload the first page), 422 ``invalid_cursor`` when it belongs to another
-caller or the other endpoint. Both routes count against the shared public
-read limit (429 ``rate_limited`` with ``Retry-After``).
+caller or the other endpoint. Both routes count against the feed read limit
+(``feed-read``, ``feed.requests_per_window`` per ``feed.window_seconds``; 429
+``rate_limited`` with ``Retry-After``), not against the map's.
 
-Items carry the public representation of the observation's location and
-the photo derivatives (public URLs, or short-lived presigned URLs for
-followers-only content), never the raw point, the GPS altitude or EXIF.
+Items are post cards (:class:`~app.modules.feed.schemas.FeedItemOut`): an
+observation post carries the public representation of its observation's
+location and its photo derivatives (public URLs, or short-lived presigned
+URLs for followers-only content); a photo post carries its EXIF-free photos
+(always presigned, with ``expires_at``); never the raw point, the GPS
+altitude or EXIF.
 
 The ranking (:func:`~app.modules.feed.scorer.build_scorer`: the built-in
 features, ``feed.feature_plugins`` and ``feed.weights``) is built when the
@@ -48,23 +52,13 @@ from app.core.pagination import (
     CursorCodecDep,
     CursorPage,
 )
-from app.core.public_read import parse_near, public_read_rate_limit
+from app.core.public_read import feed_read_rate_limit, parse_near
 from app.core.redis import redis_manager
-from app.modules.auth import service as auth_service
 from app.modules.auth.dependencies import CurrentPrincipal, OptionalPrincipal
 from app.modules.feed import service
-from app.modules.feed.schemas import FeedAuthorOut, FeedItemOut, FeedObservationOut, FeedPostOut
+from app.modules.feed.schemas import FeedItemOut
 from app.modules.feed.scorer import FeedScorer, build_scorer
 from app.modules.feed.timeline import TimelineStore
-from app.modules.media import service as media_service
-from app.modules.observations.schemas import (
-    H3CellOut,
-    ObservationLocationOut,
-    ObservationMediaOut,
-    ObservationSpeciesOut,
-)
-from app.modules.observations.service import PublicLocation
-from app.modules.species import service as species_service
 
 logger = structlog.get_logger(__name__)
 
@@ -99,7 +93,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 router = APIRouter(
     prefix="/feed",
     tags=["feed"],
-    dependencies=[Depends(public_read_rate_limit)],
+    dependencies=[Depends(feed_read_rate_limit)],
     lifespan=lifespan,
 )
 
@@ -153,96 +147,8 @@ def _near(value: str | None) -> service.NearCell | None:
     return service.NearCell(cell=value.strip().lower(), centre=centre)
 
 
-# --- Presentation ---------------------------------------------------------------------------
-
-
-def _species_out(brief: species_service.SpeciesBrief | None) -> ObservationSpeciesOut | None:
-    if brief is None:
-        return None
-    return ObservationSpeciesOut(
-        id=brief.id,
-        scientific_name=brief.scientific_name,
-        common_name_tr=brief.common_name_tr,
-        common_name_en=brief.common_name_en,
-        category_code=brief.category_code,
-        is_endemic=brief.is_endemic,
-        is_protected=brief.is_protected,
-    )
-
-
-async def _media_out(brief: media_service.MediaBrief | None) -> ObservationMediaOut:
-    if brief is None:
-        return ObservationMediaOut(thumb_url=None, display_url=None)
-    return ObservationMediaOut(
-        thumb_url=await media_service.variant_url(brief, media_service.THUMBNAIL_VARIANT),
-        display_url=await media_service.variant_url(brief, media_service.DISPLAY_VARIANT),
-    )
-
-
-def _location_out(location: PublicLocation) -> ObservationLocationOut:
-    cell = (
-        H3CellOut(h3=location.cell, resolution=location.cell_resolution)
-        if location.cell is not None and location.cell_resolution is not None
-        else None
-    )
-    return ObservationLocationOut(
-        visibility=location.visibility,
-        latitude=location.latitude,
-        longitude=location.longitude,
-        public_altitude_m=location.public_altitude_m,
-        cell=cell,
-    )
-
-
-def _author_out(brief: auth_service.UserBrief | None) -> FeedAuthorOut | None:
-    if brief is None or not brief.is_active or brief.username is None:
-        return None
-    return FeedAuthorOut(
-        id=brief.id,
-        username=brief.username,
-        display_name=brief.display_name,
-        avatar_url=brief.avatar_url,
-    )
-
-
-async def _observation_out(
-    observation: service.FeedObservation | None,
-) -> FeedObservationOut | None:
-    if observation is None:
-        return None
-    card = observation.card
-    return FeedObservationOut(
-        id=card.observation_id,
-        species=_species_out(observation.species),
-        category_code=card.category_code,
-        observed_at=card.observed_at,
-        verified_at=card.verified_at,
-        media=await _media_out(observation.media),
-        location=_location_out(card.location),
-    )
-
-
-async def _page_out(page: service.FeedPage) -> CursorPage[FeedItemOut]:
-    items = [
-        FeedItemOut(
-            post=FeedPostOut(
-                id=entry.post.id,
-                kind=entry.post.kind,
-                created_at=entry.post.created_at,
-                visibility=entry.post.visibility,
-                body=entry.post.body,
-                like_count=entry.post.like_count,
-                comment_count=entry.post.comment_count,
-                bookmark_count=entry.post.bookmark_count,
-                liked_by_me=entry.liked_by_me,
-                bookmarked_by_me=entry.bookmarked_by_me,
-            ),
-            author=_author_out(entry.author),
-            observation=await _observation_out(entry.observation),
-        )
-        for entry in page.items
-    ]
-    return CursorPage[FeedItemOut](items=items, next_cursor=page.next_cursor)
+def _page_out(page: service.FeedPage) -> CursorPage[FeedItemOut]:
+    return CursorPage[FeedItemOut](items=page.items, next_cursor=page.next_cursor)
 
 
 # --- Routes ---------------------------------------------------------------------------------
@@ -264,7 +170,7 @@ async def home_feed(
     page = await _reader(session, settings, codec).home(
         principal.user_id, near=_near(near), limit=_limit(settings, limit), cursor=cursor
     )
-    return await _page_out(page)
+    return _page_out(page)
 
 
 @router.get("/explore", response_model=CursorPage[FeedItemOut])
@@ -286,4 +192,4 @@ async def explore_feed(
         limit=_limit(settings, limit),
         cursor=cursor,
     )
-    return await _page_out(page)
+    return _page_out(page)

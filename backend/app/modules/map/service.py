@@ -108,6 +108,7 @@ from app.modules.media import service as media_service
 from app.modules.observations import service as observations_service
 from app.modules.observations.enums import ObservationStatus
 from app.modules.observations.geo import cell_resolution, parent_cell
+from app.modules.settings import service as settings_service
 from app.modules.social import service as social_service
 from app.modules.species import service as species_service
 
@@ -445,6 +446,65 @@ async def remove_contribution(
     return removed is not None
 
 
+async def resync_contribution(
+    session: AsyncSession,
+    observation_id: uuid.UUID,
+    contribution: Contribution | None,
+    *,
+    resolutions: Sequence[int],
+) -> bool:
+    """Make the observation's ledger row equal ``contribution`` (``None``: no row).
+
+    For ``observation.visibility_changed``: the advisory locks of the stored
+    group (if any) and of the new group (if any) are taken in ascending key
+    order, then the stored contribution is removed (its group recomputed) and
+    ``contribution`` recorded (its group recomputed). The caller holds the
+    observation ``FOR SHARE``. Returns whether the ledger changed.
+    """
+    stored = await _stored_group(session, observation_id)
+    groups = {group for group in (stored, contribution.group if contribution else None) if group}
+    for group in sorted(groups, key=group_lock_key):
+        await lock_group(session, group)
+    removed = await remove_contribution(session, observation_id, resolutions=resolutions)
+    added = False
+    if contribution is not None:
+        added = await add_contribution(session, contribution, resolutions=resolutions)
+    return removed or added
+
+
+async def remove_contributions(
+    session: AsyncSession, observation_ids: Sequence[uuid.UUID], *, resolutions: Sequence[int]
+) -> int:
+    """:func:`remove_contribution` for many observations (account erasure).
+
+    The advisory locks of every stored group are taken first, in ascending
+    key order (the order of :func:`resync_contribution`), so two
+    transactions touching the same groups never wait for each other in
+    opposite orders. Returns how many ledger rows were deleted.
+    """
+    if not observation_ids:
+        return 0
+    rows = (
+        await session.execute(
+            sa.select(
+                HeatmapContribution.species_id,
+                HeatmapContribution.month,
+                HeatmapContribution.cell_r4,
+            )
+            .where(HeatmapContribution.observation_id.in_(list(observation_ids)))
+            .distinct()
+        )
+    ).all()
+    groups = {ContributionGroup(row.species_id, row.month, row.cell_r4) for row in rows}
+    for group in sorted(groups, key=group_lock_key):
+        await lock_group(session, group)
+    removed = 0
+    for observation_id in observation_ids:
+        if await remove_contribution(session, observation_id, resolutions=resolutions):
+            removed += 1
+    return removed
+
+
 # --- Rebuild (CLI heatmap-rebuild) ------------------------------------------------------------
 
 
@@ -762,15 +822,26 @@ async def public_photos(
 # --- Heatmap ----------------------------------------------------------------------------------
 
 
+# ``GET /map/heatmap?sensitivity=``: every cell, only the cells of location-sensitive
+# species (``heatmap_cells.is_sensitive``), or only the others.
+HeatmapSensitivity = Literal["all", "sensitive", "non_sensitive"]
+
+
 @dataclass(frozen=True, slots=True)
 class HeatmapQuery:
-    """A heatmap request: ``resolution`` is the finest wanted (already guarded)."""
+    """A heatmap request: ``resolution`` is the finest wanted (already guarded).
+
+    ``sensitivity`` filters on ``heatmap_cells.is_sensitive``. It never changes
+    the resolution: every served resolution is coarse enough for sensitive
+    species (:class:`~app.modules.map.privacy.SensitiveLocationGuard`).
+    """
 
     bbox: BBox
     resolution: int
     category_code: str | None = None
     species_id: uuid.UUID | None = None
     month: int | None = None
+    sensitivity: HeatmapSensitivity = "all"
 
 
 @dataclass(frozen=True, slots=True)
@@ -858,6 +929,7 @@ def _heatmap_tile_key(resolution: int, tile: str, query: HeatmapQuery) -> str:
             _filter_part(query.category_code),
             _filter_part(query.species_id),
             _filter_part(query.month),
+            query.sensitivity,
         )
     )
 
@@ -878,6 +950,10 @@ async def _heatmap_counts(
         statement = statement.where(HeatmapCell.species_id == query.species_id)
     if query.month is not None:
         statement = statement.where(HeatmapCell.month == query.month)
+    if query.sensitivity == "sensitive":
+        statement = statement.where(HeatmapCell.is_sensitive.is_(True))
+    elif query.sensitivity == "non_sensitive":
+        statement = statement.where(HeatmapCell.is_sensitive.is_(False))
     rows = await session.execute(statement.group_by(HeatmapCell.h3_index))
     return {int(cell): int(total) for cell, total in rows if total}
 
@@ -1037,11 +1113,25 @@ def encode_point(row: observations_service.MapPointRow) -> list[Any]:
         row.longitude,
         row.observed_at.isoformat(),
         str(row.media_id),
+        row.location_visibility.value,
+        row.cell,
     ]
 
 
 def decode_point(value: Sequence[Any]) -> observations_service.MapPointRow:
-    observation_id, species_id, category_code, latitude, longitude, observed_at, media_id = value
+    """The row of :func:`encode_point`; :class:`ValueError` for any other shape (an
+    entry written before the location fields were cached is a miss)."""
+    (
+        observation_id,
+        species_id,
+        category_code,
+        latitude,
+        longitude,
+        observed_at,
+        media_id,
+        location_visibility,
+        cell,
+    ) = value
     return observations_service.MapPointRow(
         observation_id=uuid.UUID(observation_id),
         species_id=uuid.UUID(species_id),
@@ -1050,6 +1140,8 @@ def decode_point(value: Sequence[Any]) -> observations_service.MapPointRow:
         longitude=float(longitude),
         observed_at=datetime.fromisoformat(observed_at),
         media_id=uuid.UUID(media_id),
+        location_visibility=LocationVisibility(location_visibility),
+        cell=None if cell is None else str(cell),
     )
 
 
@@ -1487,8 +1579,9 @@ async def recent_nearby(
     hydrated per request: a card whose observation is no longer verified,
     live and public (:func:`still_public`) or whose species is (now)
     location-sensitive is dropped, photos are public-bucket URLs only
-    (:func:`public_photos`), and the user object is ``None`` for non-active
-    accounts and for users in a block relation with the viewer.
+    (:func:`public_photos`), and the user object is ``None`` unless the
+    viewer may view the user's profile (an active account, no block relation
+    with the viewer, a public profile or one the viewer follows).
     """
 
     async def load() -> list[dict[str, Any]]:
@@ -1513,16 +1606,21 @@ async def recent_nearby(
         if brief is not None and guard.may_show_point(brief):
             shown.append((card, brief))
     users = await auth_service.get_user_briefs(session, {card.user_id for card, _ in shown})
-    blocked = (
-        await social_service.block_relations(session, viewer_id) if viewer_id is not None else set()
+    viewer = await social_service.load_viewer(session, viewer_id)
+    restricted = await settings_service.restricted_profile_ids(
+        session, {user_id for user_id, user in users.items() if user.is_active}
     )
     photos = await public_photos(session, [card.media_id for card, _ in shown])
     result = []
     for card, brief in shown:
         user = users.get(card.user_id)
-        visible_user = (
-            user if user is not None and user.is_active and card.user_id not in blocked else None
+        # The can_view_profile rule per viewer, after the shared cache: a private
+        # profile's username never sits next to its public observations.
+        viewable = viewer.is_self(card.user_id) or (
+            not viewer.blocks(card.user_id)
+            and (card.user_id not in restricted or viewer.follows(card.user_id))
         )
+        visible_user = user if user is not None and user.is_active and viewable else None
         result.append(
             RecentObservation(
                 card=card, species=brief, user=visible_user, photo=photos.get(card.media_id)

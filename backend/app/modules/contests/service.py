@@ -593,6 +593,100 @@ async def remove_observation_entries(
     return changed
 
 
+async def resync_observation(
+    session: AsyncSession,
+    *,
+    observation_id: uuid.UUID,
+    user_id: uuid.UUID,
+    facts: observations_service.ProjectionFacts | None,
+) -> list[uuid.UUID]:
+    """Make the observation's entries match its current state (``observation.visibility_changed``).
+
+    The owner's open contests are locked ``FOR SHARE`` in id order (finalised
+    contests never change), then, per contest, the participant ``FOR
+    UPDATE``. Where the observation qualifies (``facts`` present,
+    :func:`is_contest_worthy` and :func:`qualifies`) a missing entry is
+    inserted; where it no longer qualifies its entry is deleted; the
+    participant is rescored only when its entries changed. The result equals
+    removing every entry and recording the observation again, but an entry
+    that stays keeps its id and ``created_at``, so an unchanged standing does
+    not move. The caller holds the observation ``FOR SHARE``. Returns the ids
+    of the contests whose standings changed.
+    """
+    contests = await lock_open_contests_of(session, user_id)
+    if not contests:
+        return []
+    candidate = facts if facts is not None and is_contest_worthy(facts) else None
+    rarity = None
+    if candidate is not None and candidate.species_id is not None:
+        rarities = await species_service.rarity_facts(session, [candidate.species_id])
+        rarity = rarities.get(candidate.species_id)
+    changed: list[uuid.UUID] = []
+    for contest in contests:
+        entered = candidate is not None and await qualifies(session, contest, candidate, rarity)
+        if not await lock_participant(session, contest.id, user_id):
+            continue
+        if entered and candidate is not None:
+            moved = await _insert_entries(session, contest.id, user_id, [candidate]) > 0
+        else:
+            deleted = await session.execute(
+                sa.delete(ContestEntry)
+                .where(
+                    ContestEntry.contest_id == contest.id,
+                    ContestEntry.user_id == user_id,
+                    ContestEntry.observation_id == observation_id,
+                )
+                .returning(ContestEntry.id)
+            )
+            moved = bool(deleted.all())
+        if moved:
+            await recompute_participant(session, contest, user_id)
+            changed.append(contest.id)
+    return changed
+
+
+async def erase_user_participation(session: AsyncSession, user_id: uuid.UUID, *, limit: int) -> int:
+    """Delete at most ``limit`` participations of a deleted account; 0 when none is left.
+
+    Entries cascade. The contests are locked ``FOR SHARE`` in id order first
+    (a finalisation, which locks its contest ``FOR UPDATE``, finishes before
+    or after), then the participations ``FOR UPDATE``. Finalised contests keep
+    the other participants' ``final_rank`` and their ``winners_summary`` ids
+    (rendered null); open leaderboards simply no longer list the user.
+    """
+    contest_ids = list(
+        await session.scalars(
+            sa.select(Contest.id)
+            .join(ContestParticipant, ContestParticipant.contest_id == Contest.id)
+            .where(ContestParticipant.user_id == user_id)
+            .order_by(Contest.id)
+            .limit(limit)
+            .with_for_update(read=True, of=Contest)
+        )
+    )
+    if not contest_ids:
+        return 0
+    await session.execute(
+        sa.select(ContestParticipant.contest_id)
+        .where(
+            ContestParticipant.user_id == user_id,
+            ContestParticipant.contest_id.in_(contest_ids),
+        )
+        .order_by(ContestParticipant.contest_id)
+        .with_for_update()
+    )
+    deleted = await session.execute(
+        sa.delete(ContestParticipant)
+        .where(
+            ContestParticipant.user_id == user_id,
+            ContestParticipant.contest_id.in_(contest_ids),
+        )
+        .returning(ContestParticipant.contest_id)
+        .execution_options(synchronize_session=False)
+    )
+    return len(deleted.all())
+
+
 async def _verified_observations_of_window(
     session: AsyncSession, user_id: uuid.UUID, start: datetime, end: datetime
 ) -> list[observations_service.ProjectionFacts]:

@@ -4,9 +4,11 @@ Every key lives under the configured key prefix (``redis.key_prefix``):
 
 ============================================ ======= ===============================================
 ``feed:post:{post_id}``                      HASH    ``author_id, kind, observation_id, created_ms,
-                                                     visibility, species_id, rarity, confidence,
-                                                     lat, lon, likes, comments, bookmarks, deleted,
-                                                     eligible``; TTL ``post_meta_ttl_seconds``
+                                                     visibility`` (EFFECTIVE: the stricter of the
+                                                     post's and its observation's), ``species_id,
+                                                     rarity, confidence, lat, lon, deleted,
+                                                     eligible, rev`` (``posts.revision``); TTL
+                                                     ``post_meta_ttl_seconds``
 ``feed:home:{user_id}``                      ZSET    post ids by ``created_ms``, at most
                                                      ``home_timeline_max``
 ``feed:author:{user_id}``                    ZSET    the author's recent live posts, at most
@@ -23,7 +25,8 @@ Every key lives under the configured key prefix (``redis.key_prefix``):
 ``feed:snapreuse:{user_id}:{kind}``          STRING  the viewer's reusable first-page ranking:
                                                      snapshot id, the timelines it was built
                                                      from and their fingerprint (never ``near``);
-                                                     TTL ``snapshot_reuse_seconds``
+                                                     TTL ``snapshot_reuse_seconds`` +-20 %
+                                                     (deterministic per viewer)
 ``feed:rebuild:{timeline}``                  STRING  rebuild lock (``SET NX PX 10000``)
 ``feed:celeb:{author_id}``                   STRING  ``1``/``0``: the author has at least
                                                      ``celebrity_follower_threshold`` accepted
@@ -43,14 +46,29 @@ ranking only (positions 0, 1, 2, ...): the scores include the viewer's
 Redis and PostgreSQL, raw scores stored next to the viewer's id would let
 anyone reading Redis trilaterate the viewer's ``near`` cell.
 
-Consistency rules (contract 15.7):
+Consistency rules (contract 15.7, revision guards of Phase 4 10.1):
 
 * Every write of ``feed:post:{id}`` goes through one Lua script
-  (:data:`_POST_SCRIPT`). ``deleted=1`` is a sticky tombstone: once written,
-  the script writes nothing for that post any more, neither the hash nor an
-  id into any timeline (in the same call). Read-path write-backs only create
-  missing hashes. The delete handler writes a complete tombstone whether or
-  not the hash existed.
+  (:data:`_POST_SCRIPT`), guarded by the post's revision ``rev``
+  (``posts.revision`` read with the facts that are written; a hash without
+  ``rev`` counts as 0): ``live`` (replace the hash, add to timelines) and
+  ``push`` (add to timelines) write only when the hash is no tombstone and
+  its ``rev`` is not newer; ``drop`` removes the id from timelines only when
+  the hash's ``rev`` is not newer; ``fill`` (read path) only creates a
+  missing hash. A refused write answers :attr:`WriteResult.STALE` (Redis
+  holds a newer state: the caller reads PostgreSQL again) or
+  :attr:`WriteResult.TOMBSTONED`. Engagement counters are not in the hash
+  (rankings read them from PostgreSQL), so a revision covers everything a
+  hash holds.
+* ``deleted=1`` is a sticky tombstone written ONLY for permanent states (the
+  post or its observation is gone, deleted or no longer verified): once
+  written, nothing writes the hash or adds the id to a timeline any more. A
+  tombstone holds the minimal fields only (``author_id``, ``created_ms``,
+  ``kind``, ``observation_id``, ``visibility``): never a location, species,
+  rarity, confidence or eligibility. Every other reason a post is not shown
+  (held, removed, its observation private, its author hidden, a block, a
+  followers-only post for a non-follower) is transient: the hash is
+  rewritten with ``live`` and the id is dropped from timelines.
 * Timelines are written only if they EXIST (checked inside the script), so
   fan-out never creates a timeline: a missing one is rebuilt from
   PostgreSQL by :meth:`TimelineStore.ensure`, which first adds the
@@ -66,13 +84,15 @@ from __future__ import annotations
 
 import asyncio
 import functools
+import hashlib
 import math
 import secrets
 import time
 import uuid
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import UTC, datetime
+from enum import StrEnum
 from typing import Any, Final
 
 import orjson
@@ -103,7 +123,8 @@ NO_NEAR: Final = "none"
 _TRUE: Final = "1"
 _FALSE: Final = "0"
 # Every field a ``feed:post:{id}`` hash may hold (live hashes and tombstones), in the
-# order the bulk read (:data:`_LOAD_SCRIPT`) returns their values.
+# order the bulk read (:data:`_LOAD_SCRIPT`) returns their values. Fields written by
+# earlier versions (Phase 3 counters) are never read.
 _HASH_FIELDS: Final = (
     "author_id",
     "kind",
@@ -115,12 +136,16 @@ _HASH_FIELDS: Final = (
     "confidence",
     "lat",
     "lon",
-    "likes",
-    "comments",
-    "bookmarks",
     "deleted",
     "eligible",
+    "rev",
 )
+# The only fields a tombstone keeps (besides ``deleted``).
+TOMBSTONE_FIELDS: Final = frozenset(
+    {"author_id", "created_ms", "kind", "observation_id", "visibility"}
+)
+# ``feed:snapreuse`` lifetimes vary by up to this fraction per viewer (contract 17.2).
+REUSE_TTL_JITTER: Final = 0.2
 # Parsed ids kept per process: the same post, author and observation ids recur in
 # every feed request, and parsing thousands of them per request is measurable.
 _UUID_CACHE_SIZE: Final = 65_536
@@ -131,41 +156,54 @@ _PARSED_CACHE_SIZE: Final = 16_384
 #   KEYS[1]      the post hash; KEYS[2..] timelines
 #   ARGV[1]      mode: 'live' (write path: replace the hash, add to the existing
 #                timelines), 'fill' (read path: create the hash only if missing),
-#                'push' (fan-out: add to the existing timelines only), 'tombstone'
-#                (write deleted=1 and the given fields, remove the id from the timelines)
+#                'push' (fan-out: add to the existing timelines only), 'drop' (remove
+#                the id from the timelines), 'tombstone' (write deleted=1 with the
+#                given minimal fields, remove the id from the timelines)
 #   ARGV[2]      the post id (timeline member); ARGV[3] its created_ms (score)
-#   ARGV[4]      hash TTL in seconds; ARGV[5] number n of field/value pairs
-#   ARGV[6..5+2n] the pairs; then one cap per timeline key ('live'/'push')
-# Returns 1 when something was written, 0 when nothing was (tombstoned, or
-# 'fill' of an existing hash).
+#   ARGV[4]      hash TTL in seconds; ARGV[5] the incoming revision r
+#   ARGV[6]      number n of field/value pairs; ARGV[7..6+2n] the pairs; then one cap
+#                per timeline key ('live'/'push')
+# Returns 1 when it wrote, 0 when it wrote nothing because the hash is a tombstone
+# ('live'/'push') or exists ('fill'), 2 when the stored revision is newer than r.
 _POST_SCRIPT = """
 local mode = ARGV[1]
 local member = ARGV[2]
 local score = ARGV[3]
 local ttl = tonumber(ARGV[4])
-local npairs = tonumber(ARGV[5])
+local rev = tonumber(ARGV[5])
+local npairs = tonumber(ARGV[6])
 local pairs_ = {}
-for i = 1, 2 * npairs do pairs_[i] = ARGV[5 + i] end
+for i = 1, 2 * npairs do pairs_[i] = ARGV[6 + i] end
+local caps = 6 + 2 * npairs
 if mode == 'tombstone' then
+    redis.call('DEL', KEYS[1])
     if npairs > 0 then redis.call('HSET', KEYS[1], unpack(pairs_)) end
     redis.call('HSET', KEYS[1], 'deleted', '1')
     redis.call('EXPIRE', KEYS[1], ttl)
     for k = 2, #KEYS do redis.call('ZREM', KEYS[k], member) end
     return 1
 end
-if redis.call('HGET', KEYS[1], 'deleted') == '1' then return 0 end
+local exists = redis.call('EXISTS', KEYS[1]) == 1
 if mode == 'fill' then
-    if redis.call('EXISTS', KEYS[1]) == 1 then return 0 end
+    if exists then return 0 end
     redis.call('HSET', KEYS[1], unpack(pairs_))
     redis.call('EXPIRE', KEYS[1], ttl)
     return 1
 end
+local stored = redis.call('HMGET', KEYS[1], 'deleted', 'rev')
+local newer = exists and tonumber(stored[2] or '0') > rev
+if mode == 'drop' then
+    if newer then return 2 end
+    for k = 2, #KEYS do redis.call('ZREM', KEYS[k], member) end
+    return 1
+end
+if stored[1] == '1' then return 0 end
+if newer then return 2 end
 if mode == 'live' then
     redis.call('DEL', KEYS[1])
     redis.call('HSET', KEYS[1], unpack(pairs_))
     redis.call('EXPIRE', KEYS[1], ttl)
 end
-local caps = 5 + 2 * npairs
 for k = 2, #KEYS do
     if redis.call('EXISTS', KEYS[k]) == 1 then
         redis.call('ZADD', KEYS[k], score, member)
@@ -173,6 +211,23 @@ for k = 2, #KEYS do
     end
 end
 return 1
+"""
+
+# Add posts to an EXISTING timeline (a new follow's backfill), skipping tombstoned
+# posts: KEYS[1] timeline, KEYS[2..] the post hash of each entry; ARGV[1] cap, then
+# score, member pairs. Returns how many entries were added (0 when the timeline is
+# missing: its next read rebuilds it from PostgreSQL with these posts anyway).
+_BACKFILL_SCRIPT = """
+if redis.call('EXISTS', KEYS[1]) == 0 then return 0 end
+local added = 0
+for i = 2, #KEYS do
+    if redis.call('HGET', KEYS[i], 'deleted') ~= '1' then
+        redis.call('ZADD', KEYS[1], ARGV[2 * (i - 2) + 2], ARGV[2 * (i - 2) + 3])
+        added = added + 1
+    end
+end
+redis.call('ZREMRANGEBYRANK', KEYS[1], 0, -(tonumber(ARGV[1]) + 1))
+return added
 """
 
 # Start a rebuild: KEYS[1] timeline; ARGV[1] rebuild marker, ARGV[2] TTL seconds.
@@ -280,9 +335,32 @@ def parse_uuid(text: str) -> uuid.UUID:
     return uuid.UUID(text)
 
 
+class WriteResult(StrEnum):
+    """What a guarded write of :data:`_POST_SCRIPT` did."""
+
+    WRITTEN = "written"
+    # The hash is a tombstone ('live', 'push') or already exists ('fill').
+    TOMBSTONED = "tombstoned"
+    # Redis holds a newer revision of the post: read PostgreSQL again.
+    STALE = "stale"
+
+
+_RESULTS: Final[Mapping[int, WriteResult]] = {
+    0: WriteResult.TOMBSTONED,
+    1: WriteResult.WRITTEN,
+    2: WriteResult.STALE,
+}
+
+
 @dataclass(frozen=True, slots=True)
 class PostMeta:
-    """The content of a live ``feed:post:{id}`` hash (public data only)."""
+    """The content of a live ``feed:post:{id}`` hash (public data only).
+
+    ``visibility`` is the EFFECTIVE visibility (the stricter of the post's and
+    its observation's); ``revision`` is ``posts.revision`` as read with these
+    facts. Engagement counters are not part of it: rankings read them from
+    PostgreSQL (:meth:`candidate`).
+    """
 
     post_id: uuid.UUID
     author_id: uuid.UUID
@@ -295,33 +373,9 @@ class PostMeta:
     confidence: float | None
     latitude: float | None
     longitude: float | None
-    likes: int
-    comments: int
-    bookmarks: int
     deleted: bool
     eligible: bool
-    # What the scorer sees of this post, built once: parsed hashes are cached per
-    # process (:func:`stored_post`), so a ranking reuses the candidates of the
-    # previous requests instead of building hundreds of them every time.
-    candidate: FeedCandidate = field(init=False, repr=False, compare=False)
-
-    def __post_init__(self) -> None:
-        object.__setattr__(
-            self,
-            "candidate",
-            FeedCandidate(
-                post_id=self.post_id,
-                author_id=self.author_id,
-                kind=self.kind,
-                created_at=self.created_at,
-                species_rarity=self.rarity,
-                verification_confidence=self.confidence,
-                like_count=self.likes,
-                comment_count=self.comments,
-                bookmark_count=self.bookmarks,
-                location=self.location,
-            ),
-        )
+    revision: int = 0
 
     @property
     def created_at(self) -> datetime:
@@ -333,6 +387,28 @@ class PostMeta:
             return None
         return PublicPoint(latitude=self.latitude, longitude=self.longitude)
 
+    @property
+    def is_live(self) -> bool:
+        """Not deleted, feed eligible and not private: rankable."""
+        return (
+            not self.deleted and self.eligible and self.visibility is not ContentVisibility.PRIVATE
+        )
+
+    def candidate(self, *, likes: int, comments: int, bookmarks: int) -> FeedCandidate:
+        """What the scorer sees of this post, with its current engagement counters."""
+        return FeedCandidate(
+            post_id=self.post_id,
+            author_id=self.author_id,
+            kind=self.kind,
+            created_at=self.created_at,
+            species_rarity=self.rarity,
+            verification_confidence=self.confidence,
+            like_count=likes,
+            comment_count=comments,
+            bookmark_count=bookmarks,
+            location=self.location,
+        )
+
     def fields(self) -> dict[str, str]:
         """The hash fields (optional ones absent when ``None``)."""
         values: dict[str, str] = {
@@ -340,11 +416,9 @@ class PostMeta:
             "kind": self.kind.value,
             "created_ms": str(self.created_ms),
             "visibility": self.visibility.value,
-            "likes": str(self.likes),
-            "comments": str(self.comments),
-            "bookmarks": str(self.bookmarks),
             "deleted": _TRUE if self.deleted else _FALSE,
             "eligible": _TRUE if self.eligible else _FALSE,
+            "rev": str(self.revision),
         }
         optional: dict[str, object | None] = {
             "observation_id": self.observation_id,
@@ -361,7 +435,10 @@ class PostMeta:
 
     @classmethod
     def parse(cls, post_id: uuid.UUID, raw: Mapping[str, str]) -> PostMeta:
-        """The meta of a complete live hash; :class:`ValueError`/:class:`KeyError` if malformed."""
+        """The meta of a complete live hash; :class:`ValueError`/:class:`KeyError` if malformed.
+
+        A hash without ``rev`` (written before revisions existed) has revision 0.
+        """
 
         def optional_uuid(name: str) -> uuid.UUID | None:
             return parse_uuid(raw[name]) if name in raw else None
@@ -387,11 +464,9 @@ class PostMeta:
             confidence=optional_float("confidence"),
             latitude=optional_float("lat"),
             longitude=optional_float("lon"),
-            likes=int(raw["likes"]),
-            comments=int(raw["comments"]),
-            bookmarks=int(raw["bookmarks"]),
             deleted=raw["deleted"] == _TRUE,
             eligible=raw["eligible"] == _TRUE,
+            revision=int(raw.get("rev", "0")),
         )
 
 
@@ -443,7 +518,8 @@ def tombstone_fields(
     kind: PostKind | None = None,
     observation_id: uuid.UUID | None = None,
 ) -> dict[str, str]:
-    """The fields written with ``deleted=1`` (those that are known)."""
+    """The minimal fields written with ``deleted=1`` (those that are known;
+    :data:`TOMBSTONE_FIELDS`)."""
     values: dict[str, object | None] = {
         "author_id": author_id,
         "created_ms": created,
@@ -556,6 +632,22 @@ class SnapshotReuse:
         return cls(snapshot_id=snapshot_id, sources=tuple(sources), fingerprint=fingerprint)
 
 
+def reuse_ttl_seconds(settings: FeedSettings, viewer: str) -> int:
+    """The lifetime of a viewer's ``feed:snapreuse`` pointer (contract 17.2).
+
+    ``snapshot_reuse_seconds`` varied by up to :data:`REUSE_TTL_JITTER` in
+    either direction, derived deterministically from the viewer, so the
+    pointers of users who started together do not all expire at once. At
+    least 1 second and below ``snapshot_ttl_seconds`` (a reused ranking's
+    pages still find their snapshot).
+    """
+    base = settings.snapshot_reuse_seconds
+    digest = hashlib.blake2b(viewer.encode(), digest_size=8).digest()
+    fraction = int.from_bytes(digest, "big") / float(1 << 64)
+    jittered = round(base * (1 + REUSE_TTL_JITTER * (2 * fraction - 1)))
+    return max(1, min(jittered, settings.snapshot_ttl_seconds - 1))
+
+
 class TimelineStore:
     """The feed's Redis operations (see the module docstring)."""
 
@@ -571,6 +663,7 @@ class TimelineStore:
         self._release_script = redis.register_script(_RELEASE_SCRIPT)
         self._deleted_script = redis.register_script(_DELETED_SCRIPT)
         self._snapshot_script = redis.register_script(_SNAPSHOT_SCRIPT)
+        self._backfill_script = redis.register_script(_BACKFILL_SCRIPT)
         # ``post_key`` runs for every candidate of every ranking: prefix built once.
         self._post_prefix = self.key("post")
 
@@ -627,6 +720,8 @@ class TimelineStore:
         score: int,
         fields: Mapping[str, str],
         caps: Sequence[int] = (),
+        *,
+        revision: int = 0,
     ) -> list[str | int]:
         flattened = [item for pair in fields.items() for item in pair]
         return [
@@ -634,17 +729,19 @@ class TimelineStore:
             str(post_id),
             score,
             self._settings.post_meta_ttl_seconds,
+            revision,
             len(fields),
             *flattened,
             *caps,
         ]
 
-    async def write_live(self, meta: PostMeta, timelines: Sequence[Timeline]) -> bool:
+    async def write_live(self, meta: PostMeta, timelines: Sequence[Timeline]) -> WriteResult:
         """Write path: replace the hash and add the post to the EXISTING ``timelines``.
 
-        False (and nothing written) if the post is tombstoned.
+        Nothing is written for a tombstoned post (:attr:`WriteResult.TOMBSTONED`)
+        or when the stored hash has a newer revision (:attr:`WriteResult.STALE`).
         """
-        written = await self._post_script(
+        result = await self._post_script(
             keys=[self.post_key(meta.post_id), *(timeline.key for timeline in timelines)],
             args=self._post_args(
                 "live",
@@ -652,21 +749,47 @@ class TimelineStore:
                 meta.created_ms,
                 meta.fields(),
                 [timeline.cap for timeline in timelines],
+                revision=meta.revision,
             ),
         )
-        return bool(written)
+        return _RESULTS[int(result)]
 
-    async def push(self, post_id: uuid.UUID, score: int, timelines: Sequence[Timeline]) -> bool:
-        """Fan-out: add the post to the EXISTING ``timelines``; False if it is tombstoned."""
+    async def push(
+        self,
+        post_id: uuid.UUID,
+        score: int,
+        timelines: Sequence[Timeline],
+        *,
+        revision: int = 0,
+    ) -> WriteResult:
+        """Fan-out: add the post to the EXISTING ``timelines`` (guarded like
+        :meth:`write_live`)."""
         if not timelines:
-            return True
-        written = await self._post_script(
+            return WriteResult.WRITTEN
+        result = await self._post_script(
             keys=[self.post_key(post_id), *(timeline.key for timeline in timelines)],
             args=self._post_args(
-                "push", post_id, score, {}, [timeline.cap for timeline in timelines]
+                "push",
+                post_id,
+                score,
+                {},
+                [timeline.cap for timeline in timelines],
+                revision=revision,
             ),
         )
-        return bool(written)
+        return _RESULTS[int(result)]
+
+    async def drop(self, post_id: uuid.UUID, revision: int, keys: Sequence[str]) -> WriteResult:
+        """Remove the id from the timelines ``keys`` unless the stored hash has a
+        newer revision than ``revision`` (then :attr:`WriteResult.STALE`). The
+        hash is untouched: a transient state, not a tombstone."""
+        if not keys:
+            return WriteResult.WRITTEN
+        result = await self._post_script(
+            keys=[self.post_key(post_id), *keys],
+            args=self._post_args("drop", post_id, 0, {}, revision=revision),
+        )
+        return _RESULTS[int(result)]
 
     async def fill_missing(self, metas: Iterable[PostMeta]) -> None:
         """Read-path write-back: create the hashes that do not exist (one round trip)."""
@@ -677,7 +800,9 @@ class TimelineStore:
             for meta in pending:
                 await self._post_script(
                     keys=[self.post_key(meta.post_id)],
-                    args=self._post_args("fill", meta.post_id, meta.created_ms, meta.fields()),
+                    args=self._post_args(
+                        "fill", meta.post_id, meta.created_ms, meta.fields(), revision=meta.revision
+                    ),
                     client=pipe,
                 )
             await pipe.execute()
@@ -689,12 +814,34 @@ class TimelineStore:
         fields: Mapping[str, str],
         remove_from: Sequence[str] = (),
     ) -> None:
-        """Write ``deleted=1`` (plus ``fields``) with the hash TTL, whether or not
-        the hash existed, and remove the id from the ``remove_from`` timelines."""
+        """Replace the hash by ``deleted=1`` with the minimal ``fields``
+        (:data:`TOMBSTONE_FIELDS`; other names are ignored) and the hash TTL,
+        whether or not it existed, and remove the id from the ``remove_from``
+        timelines."""
+        minimal = {name: value for name, value in fields.items() if name in TOMBSTONE_FIELDS}
         await self._post_script(
             keys=[self.post_key(post_id), *remove_from],
-            args=self._post_args("tombstone", post_id, 0, fields),
+            args=self._post_args("tombstone", post_id, 0, minimal),
         )
+
+    async def backfill(self, timeline: Timeline, entries: Sequence[tuple[uuid.UUID, int]]) -> int:
+        """Add ``(post_id, created_ms)`` entries to the timeline if it EXISTS, skipping
+        tombstoned posts, then cap it; how many were added."""
+        if not entries:
+            return 0
+        added = await self._backfill_script(
+            keys=[timeline.key, *(self.post_key(post_id) for post_id, _ in entries)],
+            args=[
+                timeline.cap,
+                *(item for post_id, score in entries for item in (score, str(post_id))),
+            ],
+        )
+        return int(added)
+
+    async def delete_keys(self, keys: Sequence[str]) -> None:
+        """Delete whole keys (timelines and flags of an erased account)."""
+        if keys:
+            await self._redis.delete(*keys)
 
     async def remove(self, post_id: uuid.UUID, keys: Sequence[str]) -> None:
         """Remove the id from the timelines ``keys`` (missing keys stay missing)."""
@@ -880,7 +1027,8 @@ class TimelineStore:
     ) -> None:
         """Store a ranking (post ids, best first) and its owner/kind, both for
         ``snapshot_ttl_seconds``; with ``reuse``, also the viewer's
-        ``feed:snapreuse`` pointer to it for ``snapshot_reuse_seconds``.
+        ``feed:snapreuse`` pointer to it for ``snapshot_reuse_seconds`` with the
+        viewer's jitter (:func:`reuse_ttl_seconds`).
 
         Only the order is stored: member ``ranking[i]`` gets score ``i`` (see
         the module docstring). Duplicate ids keep their first position.
@@ -897,7 +1045,7 @@ class TimelineStore:
                 viewer,
                 kind,
                 reuse.to_json() if reuse is not None else b"",
-                self._settings.snapshot_reuse_seconds,
+                reuse_ttl_seconds(self._settings, viewer),
                 *members,
             ],
         )

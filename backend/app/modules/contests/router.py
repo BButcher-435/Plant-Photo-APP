@@ -2,9 +2,11 @@
 
 Contests
 --------
-* ``GET /contests?status=active|upcoming|past`` - ``active`` and
-  ``upcoming`` (scheduled) by start, ``past`` (finished or archived) newest
-  end first; keyset cursor. Drafts are never listed.
+* ``GET /contests?status=active|upcoming|past`` - list tabs, not statuses:
+  ``active`` (active contests) and ``upcoming`` (``scheduled`` contests) by
+  start, ``past`` (``finished`` and ``archived``) newest end first; keyset
+  cursor. Drafts are never listed. The page carries ``server_time`` (read
+  once per request): countdowns are ``ends_at - server_time``.
 * ``GET /contests/{slug}`` - details with ``server_time`` and
   ``seconds_remaining`` (to the start when upcoming, to the end when active)
   and, for an authenticated caller, ``me`` ``{joined, score, entry_count,
@@ -25,9 +27,16 @@ Contests
 Announcements and community events
 ----------------------------------
 * ``GET /announcements`` - published and unexpired; pinned first, then newest.
+* ``GET /announcements/{announcement_id}`` - one published, unexpired
+  announcement (deep links); 404 ``announcement_not_found`` otherwise (an
+  unpublished one is indistinguishable from an unknown one). Bodies are plain
+  text.
 * ``GET /events?when=upcoming|past`` and ``GET /events/{slug}`` - published
-  and completed events; the details carry the archive gallery (public photos
-  only) and the winners of the linked contest, rendered per caller.
+  and completed events (``upcoming``: published and not ended yet;
+  ``past``: completed, or published and ended); the details carry the archive
+  gallery (public photos only, each with its observation and observer when
+  the caller may see them) and the winners of the linked contest, rendered per
+  caller.
 
 Covers and gallery photos are public-bucket URLs, or absent / null while the
 source observation is not verified, public and present. Public objects never
@@ -37,6 +46,7 @@ observation's location.
 
 from __future__ import annotations
 
+import uuid
 from datetime import UTC, datetime
 from typing import Annotated, Any, Final, Literal
 
@@ -48,6 +58,7 @@ from app.core.db import get_db_session
 from app.core.pagination import CursorCodecDep, CursorPage, PageRequestDep
 from app.core.redis import JsonCache, redis_manager
 from app.modules.auth.dependencies import CurrentPrincipal, OptionalPrincipal
+from app.modules.auth.schemas import PublicUserOut, public_user_out
 from app.modules.contests import community, service
 from app.modules.contests.models import Contest
 from app.modules.contests.schemas import (
@@ -58,6 +69,7 @@ from app.modules.contests.schemas import (
     ContestEntryOut,
     ContestMeOut,
     ContestOut,
+    ContestPageOut,
     EntryObservationOut,
     EventBriefOut,
     EventDetailOut,
@@ -69,7 +81,6 @@ from app.modules.contests.schemas import (
     LeaderboardOut,
     MeetingPointOut,
     PrizeBadgeOut,
-    PublicUserOut,
 )
 from app.modules.media import service as media_service
 from app.modules.observations import service as observations_service
@@ -117,7 +128,7 @@ def _prize_out(card: service.ContestCard) -> PrizeBadgeOut | None:
         code=badge.code,
         name_tr=badge.name_tr,
         name_en=badge.name_en,
-        tier=badge.tier.value,
+        tier=badge.tier,
         icon_url=badge.icon_url,
         is_active=badge.is_active,
     )
@@ -167,6 +178,7 @@ def species_out(brief: species_service.SpeciesBrief | None) -> ObservationSpecie
         category_code=brief.category_code,
         is_endemic=brief.is_endemic,
         is_protected=brief.is_protected,
+        is_location_sensitive=brief.is_location_sensitive,
     )
 
 
@@ -222,23 +234,31 @@ def _event_fields(card: community.EventCard) -> dict[str, Any]:
 # --- Contests ----------------------------------------------------------------------------------
 
 
-@router.get("/contests", response_model=CursorPage[ContestOut])
+@router.get("/contests", response_model=ContestPageOut)
 async def list_contests(
     session: SessionDep,
     codec: CursorCodecDep,
     page: PageRequestDep,
     status: Annotated[
         Literal["active", "upcoming", "past"],
-        Query(description="active, upcoming (scheduled) or past (finished or archived)"),
+        Query(
+            description=(
+                "A list tab, not a status: active = active contests; upcoming = scheduled "
+                "contests; past = finished and archived contests"
+            )
+        ),
     ] = "active",
-) -> CursorPage[ContestOut]:
-    """Public contests of one kind (never drafts)."""
+) -> ContestPageOut:
+    """Public contests of one tab (never drafts) and the server's clock."""
+    now = _now()
     contests, next_cursor = await service.list_contests(
         session, status, limit=page.limit, codec=codec, cursor=page.cursor
     )
     cards = await service.contest_cards(session, contests)
-    return CursorPage[ContestOut](
-        items=[ContestOut(**_contest_fields(card)) for card in cards], next_cursor=next_cursor
+    return ContestPageOut(
+        items=[ContestOut(**_contest_fields(card)) for card in cards],
+        next_cursor=next_cursor,
+        server_time=now,
     )
 
 
@@ -404,25 +424,37 @@ async def list_announcements(
     cards, next_cursor = await community.list_announcements(
         session, now=_now(), limit=page.limit, codec=codec, cursor=page.cursor
     )
-    items = [
-        AnnouncementOut(
-            id=card.announcement.id,
-            title=card.announcement.title,
-            body=card.announcement.body,
-            kind=card.announcement.kind,
-            is_pinned=card.announcement.is_pinned,
-            published_at=card.announcement.published_at,
-            expires_at=card.announcement.expires_at,
-            contest=contest_brief_out(card.contest),
-            event=(
-                EventBriefOut(id=card.event.id, slug=card.event.slug, title=card.event.title)
-                if card.event is not None
-                else None
-            ),
-        )
-        for card in cards
-    ]
-    return CursorPage[AnnouncementOut](items=items, next_cursor=next_cursor)
+    return CursorPage[AnnouncementOut](
+        items=[announcement_out(card) for card in cards], next_cursor=next_cursor
+    )
+
+
+def announcement_out(card: community.AnnouncementCard) -> AnnouncementOut:
+    announcement = card.announcement
+    return AnnouncementOut(
+        id=announcement.id,
+        title=announcement.title,
+        body=announcement.body,
+        kind=announcement.kind,
+        is_pinned=announcement.is_pinned,
+        published_at=announcement.published_at,
+        expires_at=announcement.expires_at,
+        contest=contest_brief_out(card.contest),
+        event=(
+            EventBriefOut(id=card.event.id, slug=card.event.slug, title=card.event.title)
+            if card.event is not None
+            else None
+        ),
+    )
+
+
+@router.get("/announcements/{announcement_id}", response_model=AnnouncementOut)
+async def get_announcement(
+    announcement_id: uuid.UUID, session: SessionDep, _: OptionalPrincipal
+) -> AnnouncementOut:
+    """One published, unexpired announcement (deep links); else 404."""
+    card = await community.get_public_announcement(session, announcement_id, now=_now())
+    return announcement_out(card)
 
 
 # --- Community events --------------------------------------------------------------------------
@@ -435,7 +467,13 @@ async def list_events(
     page: PageRequestDep,
     when: Annotated[
         Literal["upcoming", "past"],
-        Query(description="upcoming (not ended yet) or past (completed or ended)"),
+        Query(
+            description=(
+                "A list tab, not a status: upcoming = published events that have not ended "
+                "yet (by start); past = completed events and published events that ended "
+                "(newest end first)"
+            )
+        ),
     ] = "upcoming",
 ) -> CursorPage[EventOut]:
     """Published and completed community events."""
@@ -465,13 +503,18 @@ async def get_event(
     slug: SlugPath, session: SessionDep, principal: OptionalPrincipal
 ) -> EventDetailOut:
     """An event's page: gallery (public photos only) and the winners as the caller may see them."""
+    viewer_id = principal.user_id if principal is not None else None
     event = await community.get_public_event(session, slug)
     (card,) = await community.event_cards(session, [event])
-    gallery = await community.gallery_of(session, event.id)
+    gallery = [
+        photo for photo in await community.gallery_of(session, event.id) if photo.urls is not None
+    ]
+    viewer = await social_service.load_viewer(session, viewer_id)
+    observers = await social_service.viewable_authors(
+        session, viewer, {photo.owner.user_id for photo in gallery if photo.owner is not None}
+    )
     rendered = await community.render_winners(
-        session,
-        service.as_mapping(event.winners_summary),
-        viewer_id=principal.user_id if principal is not None else None,
+        session, service.as_mapping(event.winners_summary), viewer_id=viewer_id
     )
     return EventDetailOut(
         **_event_fields(card),
@@ -483,6 +526,12 @@ async def get_event(
                 ),
                 caption=photo.caption,
                 position=photo.position,
+                observation_id=photo.owner.observation_id if photo.owner is not None else None,
+                observer=(
+                    public_user_out(observers.get(photo.owner.user_id), viewer)
+                    if photo.owner is not None
+                    else None
+                ),
             )
             for photo in gallery
             if photo.urls is not None

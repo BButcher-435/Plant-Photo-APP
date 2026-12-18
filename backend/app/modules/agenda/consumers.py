@@ -12,10 +12,19 @@ Subscribed events (task ``circuif.default.agenda``, :mod:`app.workers.projection
   A deletion locks the row ``FOR UPDATE``, so it either commits before this
   transaction (and is seen here) or after it (and its event removes the
   entry).
+  An owner whose account was deleted gets no entry (the erasure removes
+  the journal of deleted accounts).
 * ``observation.deleted`` / ``observation.verification_revoked``: the entry
   is removed, whatever ``was_verified`` says, and the first sighting
   re-elected (:func:`app.modules.agenda.service.remove_observation`); a
   missing entry is fine.
+* ``observation.visibility_changed``: one transaction reads the committed
+  state with ``lock_projection_facts``; a deleted owner or an observation
+  that is not journal-worthy is claimed only, else the entry's visibility
+  becomes the observation's current content visibility
+  (:func:`app.modules.agenda.service.sync_entry_visibility`; a missing entry
+  is fine: the verified handler inserts it with the visibility current
+  then). Deliveries in any order converge to the committed state.
 
 Every handler claims the event (``processed_events``, consumer
 :data:`AGENDA_CONSUMER`) in the same transaction as its journal writes, so
@@ -52,8 +61,11 @@ from app.events.events import (
     ObservationDeleted,
     ObservationVerificationRevoked,
     ObservationVerified,
+    ObservationVisibilityChanged,
 )
 from app.modules.agenda import service
+from app.modules.auth import service as auth_service
+from app.modules.auth.enums import UserStatus
 from app.modules.observations import service as observations_service
 
 logger = structlog.get_logger(__name__)
@@ -81,9 +93,14 @@ class AgendaDeps:
     settings: Settings
 
 
+def build_deps(settings: Settings) -> AgendaDeps:
+    """The process-wide database with ``settings`` (worker runtime, inline delivery)."""
+    return AgendaDeps(session_factory=db.sessionmaker, settings=settings)
+
+
 def default_deps() -> AgendaDeps:
     """The process-wide database and settings (worker runtime)."""
-    return AgendaDeps(session_factory=db.sessionmaker, settings=get_settings())
+    return build_deps(get_settings())
 
 
 async def _finish(session: AsyncSession, event_id: uuid.UUID, *, changed: bool) -> HandlingOutcome:
@@ -95,6 +112,16 @@ async def _finish(session: AsyncSession, event_id: uuid.UUID, *, changed: bool) 
     return HandlingOutcome.APPLIED if changed else HandlingOutcome.SKIPPED
 
 
+async def _journal_worthy(
+    session: AsyncSession, facts: observations_service.ProjectionFacts | None
+) -> bool:
+    """Whether the observation belongs in its owner's journal: journal-worthy and
+    the owner's account not deleted."""
+    if facts is None or not service.is_journal_worthy(facts):
+        return False
+    return await auth_service.account_status(session, facts.user_id) is not UserStatus.DELETED
+
+
 async def _on_verified(
     deps: AgendaDeps, event_id: uuid.UUID, event: DomainEvent
 ) -> HandlingOutcome:
@@ -104,7 +131,7 @@ async def _on_verified(
             return HandlingOutcome.DUPLICATE
         facts = await observations_service.lock_projection_facts(session, event.observation_id)
         changed = False
-        if facts is not None and service.is_journal_worthy(facts):
+        if await _journal_worthy(session, facts) and facts is not None:
             changed = await service.record_verified(session, facts)
         outcome = await _finish(session, event_id, changed=changed)
     logger.info(
@@ -131,6 +158,26 @@ async def _on_removed(deps: AgendaDeps, event_id: uuid.UUID, event: DomainEvent)
     return outcome
 
 
+async def _on_visibility_changed(
+    deps: AgendaDeps, event_id: uuid.UUID, event: DomainEvent
+) -> HandlingOutcome:
+    assert isinstance(event, ObservationVisibilityChanged)
+    async with deps.session_factory() as session:
+        if await is_event_claimed(session, AGENDA_CONSUMER, event_id):
+            return HandlingOutcome.DUPLICATE
+        facts = await observations_service.lock_projection_facts(session, event.observation_id)
+        changed = False
+        if await _journal_worthy(session, facts) and facts is not None:
+            changed = await service.sync_entry_visibility(session, facts)
+        outcome = await _finish(session, event_id, changed=changed)
+    logger.info(
+        "journal_entry_visibility_synced",
+        observation_id=str(event.observation_id),
+        outcome=outcome.value,
+    )
+    return outcome
+
+
 Handler = Callable[[AgendaDeps, uuid.UUID, DomainEvent], Awaitable[HandlingOutcome]]
 
 # Event type -> handler. The subscriptions of this consumer
@@ -139,6 +186,7 @@ HANDLERS: Final[Mapping[str, Handler]] = {
     ObservationVerified.event_type: _on_verified,
     ObservationDeleted.event_type: _on_removed,
     ObservationVerificationRevoked.event_type: _on_removed,
+    ObservationVisibilityChanged.event_type: _on_visibility_changed,
 }
 
 

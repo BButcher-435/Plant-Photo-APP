@@ -26,6 +26,7 @@ from pydantic import Field, field_validator, model_validator
 
 from app.core.schemas import PublicSchema, RequestSchema
 from app.modules.badges.enums import BadgeTier
+from app.modules.contests.enums import ContestStatus
 
 CODE_PATTERN: Final = r"^[a-z][a-z0-9_]{1,63}$"
 NAME_MAX_LENGTH: Final = 120
@@ -99,13 +100,13 @@ class BadgeBriefOut(PublicSchema):
     is_active: bool
 
 
-class ContestBriefOut(PublicSchema):
+class AwardContestOut(PublicSchema):
     """The contest an award was earned in."""
 
     id: uuid.UUID
     slug: str
     title: str
-    status: str
+    status: ContestStatus
     finalized_at: datetime | None
 
 
@@ -115,7 +116,7 @@ class AwardOut(PublicSchema):
     id: uuid.UUID
     badge: BadgeBriefOut
     awarded_at: datetime
-    contest: ContestBriefOut | None
+    contest: AwardContestOut | None
 
 
 class AdminBadgeOut(PublicSchema):

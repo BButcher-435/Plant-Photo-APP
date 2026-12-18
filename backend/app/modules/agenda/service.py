@@ -314,6 +314,51 @@ async def remove_observation(session: AsyncSession, observation_id: uuid.UUID) -
     return key
 
 
+async def sync_entry_visibility(
+    session: AsyncSession, facts: observations_service.ProjectionFacts
+) -> bool:
+    """Make the journal entry's visibility the observation's current content visibility.
+
+    ``UPDATE journal_entries SET visibility = :v WHERE observation_id = :id
+    AND visibility <> :v``; a missing entry is fine (the verified handler
+    inserts it with the visibility current then). ``facts`` come from
+    :func:`~app.modules.observations.service.lock_projection_facts` in the
+    caller's transaction. Returns whether the entry changed.
+    """
+    changed = await session.scalar(
+        sa.update(JournalEntry)
+        .where(
+            JournalEntry.observation_id == facts.observation_id,
+            JournalEntry.visibility != facts.visibility,
+        )
+        .values(visibility=facts.visibility)
+        .returning(JournalEntry.id)
+        .execution_options(synchronize_session=False)
+    )
+    return changed is not None
+
+
+async def erase_user_journal(session: AsyncSession, user_id: uuid.UUID, *, limit: int) -> int:
+    """Delete at most ``limit`` journal entries of a deleted account; 0 when none is left.
+
+    Every entry of the user goes, so no first sighting needs re-electing.
+    """
+    victims = (
+        sa.select(JournalEntry.id)
+        .where(JournalEntry.user_id == user_id)
+        .order_by(JournalEntry.id)
+        .limit(limit)
+        .scalar_subquery()
+    )
+    deleted = await session.execute(
+        sa.delete(JournalEntry)
+        .where(JournalEntry.id.in_(victims))
+        .returning(JournalEntry.id)
+        .execution_options(synchronize_session=False)
+    )
+    return len(deleted.all())
+
+
 # --- Reading (endpoints) --------------------------------------------------------------------
 
 

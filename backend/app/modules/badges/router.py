@@ -27,7 +27,8 @@ starts (:func:`lifespan`, merged into the app's lifespan by
 ``include_router``): a rule plugin that cannot be loaded aborts the start-up
 instead of failing every request that validates or filters by rule type.
 
-Moderators (``badge:manage``, else 403 ``permission_denied``):
+Moderators (``badge:manage``, else 403 ``permission_denied``; every answer,
+problem documents included, carries ``Cache-Control: no-store``):
 
 * ``GET /admin/badges`` - every badge, active or not.
 * ``POST /admin/badges`` - create (201). The rule type must be registered and
@@ -54,6 +55,7 @@ from fastapi import APIRouter, Depends, FastAPI, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import get_db_session
+from app.core.no_store import NoStoreRoute
 from app.core.pagination import CursorCodec, CursorCodecDep, CursorPage, PageRequest, PageRequestDep
 from app.core.security import Permission
 from app.modules.auth.dependencies import (
@@ -67,6 +69,7 @@ from app.modules.badges.rules import BadgeRuleRegistry, build_rule_registry
 from app.modules.badges.schemas import (
     AdminBadgeList,
     AdminBadgeOut,
+    AwardContestOut,
     AwardOut,
     BadgeBriefOut,
     BadgeCatalogueOut,
@@ -74,7 +77,6 @@ from app.modules.badges.schemas import (
     BadgeCriterionOut,
     BadgeOut,
     BadgeUpdateIn,
-    ContestBriefOut,
 )
 from app.modules.contests.service import ContestBrief
 
@@ -95,14 +97,18 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 router = APIRouter(tags=["badges"], lifespan=lifespan)
-admin_router = APIRouter(prefix="/admin", tags=["badges admin"])
+admin_router = APIRouter(prefix="/admin", tags=["badges admin"], route_class=NoStoreRoute)
 
 SessionDep = Annotated[AsyncSession, Depends(get_db_session)]
 BadgeManagerDep = Annotated[Principal, Depends(require_permission(Permission.BADGE_MANAGE))]
 
 
-def get_rule_registry(request: Request) -> BadgeRuleRegistry:
-    """FastAPI dependency: the badge rule registry :func:`lifespan` built at start-up."""
+async def get_rule_registry(request: Request) -> BadgeRuleRegistry:
+    """FastAPI dependency: the badge rule registry :func:`lifespan` built at start-up.
+
+    A coroutine although it awaits nothing: FastAPI runs a plain function
+    dependency in its thread pool, a thread hop on every request.
+    """
     registry = getattr(request.app.state, "badge_rule_registry", None)
     if not isinstance(registry, BadgeRuleRegistry):
         # Never built lazily: a broken plugin must stop the start-up, not a request.
@@ -150,14 +156,14 @@ def _admin_badge_out(badge: service.BadgeView) -> AdminBadgeOut:
     )
 
 
-def _contest_out(contest: ContestBrief | None) -> ContestBriefOut | None:
+def _contest_out(contest: ContestBrief | None) -> AwardContestOut | None:
     if contest is None:
         return None
-    return ContestBriefOut(
+    return AwardContestOut(
         id=contest.id,
         slug=contest.slug,
         title=contest.title,
-        status=contest.status.value,
+        status=contest.status,
         finalized_at=contest.finalized_at,
     )
 

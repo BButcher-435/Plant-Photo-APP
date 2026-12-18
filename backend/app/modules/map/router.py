@@ -1,7 +1,11 @@
 """Map API (``/api/v1/map``): public reads, anonymous callers allowed.
 
-* ``GET /map/heatmap?bbox&zoom|resolution&category&species_id&month`` -
-  verified observation counts per H3 cell of the viewport. ``resolution``
+* ``GET /map/heatmap?bbox&zoom|resolution&category&species_id&month&sensitivity`` -
+  verified observation counts per H3 cell of the viewport. ``month`` is the
+  UTC month of ``observed_at`` (the contribution ledger's key);
+  ``sensitivity`` (``all``, ``sensitive``, ``non_sensitive``) keeps every
+  cell or only the cells of location-sensitive species or of the others (it
+  is part of the tile cache key and never makes a cell finer). ``resolution``
   (one of ``geo.heatmap_h3_resolutions``, never finer than
   ``geo.sensitive_h3_resolution``; else 422 ``invalid_resolution``) or
   ``zoom`` (mapped to a resolution) is required (422
@@ -9,8 +13,10 @@
   the resolution is a maximum and steps coarser for large viewports, 422
   ``bbox_too_large`` when even the coarsest is too fine.
 * ``GET /map/observations?bbox&zoom&category&species_id`` - points of
-  verified, public observations of non-sensitive species, or clusters of
-  them per H3 cell when the viewport holds too many.
+  verified, public observations of non-sensitive species (each with its
+  ``location_visibility`` and, for a generalized point, the H3 ``cell`` it is
+  the centre of), or clusters of them per H3 cell when the viewport holds too
+  many.
 * ``GET /map/discoverable?near&month&limit`` - species likely to be found
   around ``near`` this season (``month`` defaults to the current month in
   Europe/Istanbul).
@@ -23,9 +29,9 @@ cell at resolution 5..7 computed by the client (anything else, including an
 over-long value, is 422 ``invalid_cell``): the server uses its centre (or
 its resolution-5 ancestor), never stores or logs it. Both are validated by
 ``app.core.public_read`` alone (no query-parameter length limit that would
-answer with another code). Every route counts against the shared public
-read limit (``app.core.public_read``; 429 with ``Retry-After``). The
-privacy rules are applied by
+answer with another code). Every route counts against the map read limit
+(``map-read``, ``app.core.public_read.map_read_rate_limit``, separate from
+the feed's; 429 with ``Retry-After``). The privacy rules are applied by
 :class:`~app.modules.map.privacy.SensitiveLocationGuard`.
 
 Points and recent cards are re-checked against PostgreSQL after every cache
@@ -45,7 +51,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings
 from app.core.db import get_read_db_session
 from app.core.geo import PublicPoint
-from app.core.public_read import parse_bbox, parse_near, public_read_rate_limit
+from app.core.public_read import map_read_rate_limit, parse_bbox, parse_near
 from app.core.redis import JsonCache, redis_manager
 from app.modules.auth import service as auth_service
 from app.modules.auth.dependencies import OptionalPrincipal
@@ -71,7 +77,7 @@ from app.modules.observations.schemas import (
 from app.modules.observations.service import PublicLocation
 from app.modules.species import service as species_service
 
-router = APIRouter(prefix="/map", tags=["map"], dependencies=[Depends(public_read_rate_limit)])
+router = APIRouter(prefix="/map", tags=["map"], dependencies=[Depends(map_read_rate_limit)])
 
 # Read-only routes: no BEGIN/ROLLBACK round trips (app.core.db.get_read_db_session).
 SessionDep = Annotated[AsyncSession, Depends(get_read_db_session)]
@@ -90,6 +96,34 @@ CategoryParam = Annotated[
 ]
 SpeciesParam = Annotated[uuid.UUID | None, Query(description="Only this species")]
 LimitParam = Annotated[int, Query(ge=1, le=MAX_LIMIT)]
+HeatmapMonthParam = Annotated[
+    int | None,
+    Query(
+        ge=1,
+        le=12,
+        description=(
+            "Only observations made in this month: the UTC month of observed_at "
+            "(the heatmap's aggregation key); all months when omitted"
+        ),
+    ),
+]
+DiscoverableMonthParam = Annotated[
+    int | None,
+    Query(
+        ge=1,
+        le=12,
+        description="The season to rank for; defaults to the current month in Europe/Istanbul",
+    ),
+]
+SensitivityParam = Annotated[
+    service.HeatmapSensitivity,
+    Query(
+        description=(
+            "all: every cell; sensitive: only cells of location-sensitive species; "
+            "non_sensitive: only the others. Never changes the resolution."
+        )
+    ),
+]
 
 
 def _settings(request: Request) -> Settings:
@@ -125,6 +159,7 @@ def _species_out(brief: species_service.SpeciesBrief) -> ObservationSpeciesOut:
         category_code=brief.category_code,
         is_endemic=brief.is_endemic,
         is_protected=brief.is_protected,
+        is_location_sensitive=brief.is_location_sensitive,
     )
 
 
@@ -175,7 +210,8 @@ async def get_heatmap(
     resolution: Annotated[int | None, Query()] = None,
     category: CategoryParam = None,
     species_id: SpeciesParam = None,
-    month: Annotated[int | None, Query(ge=1, le=12)] = None,
+    month: HeatmapMonthParam = None,
+    sensitivity: SensitivityParam = "all",
 ) -> HeatmapOut:
     """Verified observation counts per H3 cell (cells, centres and counts only)."""
     settings = _settings(request)
@@ -196,6 +232,7 @@ async def get_heatmap(
             category_code=category,
             species_id=species_id,
             month=month,
+            sensitivity=sensitivity,
         ),
         guard=guard,
         settings=settings.map,
@@ -270,6 +307,8 @@ async def get_map_observations(
                 "species": species,
                 "latitude": point.row.latitude,
                 "longitude": point.row.longitude,
+                "location_visibility": point.row.location_visibility.value,
+                "cell": point.row.cell,
                 "observed_at": point.row.observed_at,
                 "media": no_photo if point.photo is None else _media_out(point.photo),
             }
@@ -282,7 +321,7 @@ async def get_discoverable(
     request: Request,
     session: SessionDep,
     near: NearParam,
-    month: Annotated[int | None, Query(ge=1, le=12)] = None,
+    month: DiscoverableMonthParam = None,
     limit: LimitParam = DEFAULT_LIMIT,
 ) -> DiscoverableOut:
     """Species likely to be found around ``near`` this season, best first."""

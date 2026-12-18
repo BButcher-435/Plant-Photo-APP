@@ -86,6 +86,7 @@ def species_out(brief: species_service.SpeciesBrief) -> ObservationSpeciesOut:
         category_code=brief.category_code,
         is_endemic=brief.is_endemic,
         is_protected=brief.is_protected,
+        is_location_sensitive=brief.is_location_sensitive,
     )
 
 

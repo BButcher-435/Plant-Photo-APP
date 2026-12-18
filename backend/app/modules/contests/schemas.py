@@ -5,9 +5,12 @@ photos, species and locations reuse the observation response models
 (:class:`~app.modules.observations.schemas.ObservationMediaOut`,
 :class:`~app.modules.observations.schemas.ObservationSpeciesOut`,
 :class:`~app.modules.observations.schemas.ObservationLocationOut`). Every
-public user object is :class:`PublicUserOut` (``{id, username,
-display_name, avatar_url}``), or ``null`` for users who are not active, hide
-from leaderboards or are blocked either way by the viewer.
+public user object is :class:`~app.modules.auth.schemas.PublicUserOut`
+(``{id, username, display_name, avatar_url}``), or ``null`` for users who are
+not active, hide from leaderboards or are blocked either way by the viewer.
+
+Announcement bodies are plain text (no markup; line breaks are ``\n``):
+clients never render them as HTML or Markdown.
 
 Request bodies are :class:`~app.core.schemas.RequestSchema` models (unknown
 fields are a 422). Update bodies change only the fields sent; ``null``
@@ -22,7 +25,10 @@ from typing import Annotated, Any, Final, Self
 
 from pydantic import AwareDatetime, Field, field_validator, model_validator
 
+from app.core.pagination import CursorPage
 from app.core.schemas import PublicSchema, RequestSchema
+from app.modules.auth.schemas import PublicUserOut
+from app.modules.badges.enums import BadgeTier
 from app.modules.contests.enums import (
     AnnouncementKind,
     ContestScoring,
@@ -68,16 +74,13 @@ def _reject_nulls(model: RequestSchema, names: frozenset[str]) -> None:
             raise ValueError(msg)
 
 
+# Announcement bodies: plain text, shown as it is.
+ANNOUNCEMENT_BODY_DESCRIPTION: Final = (
+    "Plain text without markup; line breaks are \\n. Clients never render it as HTML or Markdown."
+)
+
+
 # --- Shared response parts ---------------------------------------------------------------------
-
-
-class PublicUserOut(PublicSchema):
-    """A public user object."""
-
-    id: uuid.UUID
-    username: str
-    display_name: str | None
-    avatar_url: str | None
 
 
 class PrizeBadgeOut(PublicSchema):
@@ -87,7 +90,7 @@ class PrizeBadgeOut(PublicSchema):
     code: str
     name_tr: str
     name_en: str
-    tier: str
+    tier: BadgeTier
     icon_url: str | None
     is_active: bool
 
@@ -128,6 +131,14 @@ class ContestOut(PublicSchema):
     cover_url: str | None
     prize_badge: PrizeBadgeOut | None
     participant_count: int
+
+
+class ContestPageOut(CursorPage[ContestOut]):
+    """A page of contests and the server's clock (``server_time``, read once per
+    request): countdowns are ``ends_at - server_time`` plus the client's own
+    monotonic clock."""
+
+    server_time: AwareDatetime
 
 
 class ContestMeOut(PublicSchema):
@@ -194,9 +205,11 @@ class ContestEntryOut(PublicSchema):
 
 
 class AnnouncementOut(PublicSchema):
+    """A published announcement (``body`` is plain text)."""
+
     id: uuid.UUID
     title: str
-    body: str
+    body: str = Field(description=ANNOUNCEMENT_BODY_DESCRIPTION)
     kind: AnnouncementKind
     is_pinned: bool
     published_at: AwareDatetime
@@ -230,11 +243,19 @@ class EventOut(PublicSchema):
 
 
 class GalleryItemOut(PublicSchema):
-    """A photo of an event's archive gallery (public-bucket URLs)."""
+    """A photo of an event's archive gallery (public-bucket URLs).
+
+    ``observation_id`` names the verified, public observation the photo
+    belongs to and ``observer`` its observer (``null`` when the observer is not
+    active, is block-related to the caller or keeps a profile the caller may
+    not view).
+    """
 
     media: ObservationMediaOut
     caption: str | None
     position: int
+    observation_id: uuid.UUID | None
+    observer: PublicUserOut | None
 
 
 class EventWinnerOut(PublicSchema):
@@ -347,7 +368,7 @@ class AnnouncementCreateIn(RequestSchema):
     """A new (unpublished) announcement."""
 
     title: Title
-    body: LongText
+    body: LongText = Field(description=ANNOUNCEMENT_BODY_DESCRIPTION)
     kind: AnnouncementKind
     is_pinned: bool = False
     contest_id: uuid.UUID | None = None
@@ -362,7 +383,7 @@ class AnnouncementUpdateIn(RequestSchema):
     """Changes to an announcement (only the fields sent)."""
 
     title: Title | None = None
-    body: LongText | None = None
+    body: LongText | None = Field(default=None, description=ANNOUNCEMENT_BODY_DESCRIPTION)
     kind: AnnouncementKind | None = None
     is_pinned: bool | None = None
     contest_id: uuid.UUID | None = None
@@ -376,15 +397,22 @@ class AnnouncementUpdateIn(RequestSchema):
 
 
 class AnnouncementPublishIn(RequestSchema):
-    """``published_at`` defaults to now (a future time schedules the announcement)."""
+    """``published_at`` defaults to now (a future time schedules the announcement).
+
+    ``notify`` sends every active user an ``announcement`` notification (once
+    per announcement, whatever the number of publications); it needs an
+    announcement that is visible now (422 ``invalid_schedule`` for a future
+    ``published_at``).
+    """
 
     published_at: AwareDatetime | None = None
+    notify: bool = False
 
 
 class AdminAnnouncementOut(PublicSchema):
     id: uuid.UUID
     title: str
-    body: str
+    body: str = Field(description=ANNOUNCEMENT_BODY_DESCRIPTION)
     kind: AnnouncementKind
     is_pinned: bool
     contest_id: uuid.UUID | None
