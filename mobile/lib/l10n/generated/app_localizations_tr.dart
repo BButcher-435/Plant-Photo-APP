@@ -2311,6 +2311,27 @@ class AppLocalizationsTr extends AppLocalizations {
   String get moderationRoleUser => 'Kullanıcı';
 
   @override
+  String get moderationRuleBlockedTerms => 'Yasaklı ifade';
+
+  @override
+  String get moderationRuleCoordinateDisclosure => 'Koordinat paylaşımı';
+
+  @override
+  String get moderationRuleImageLabels => 'Görsel denetimi';
+
+  @override
+  String get moderationRuleLinkLimit => 'Bağlantı sınırı';
+
+  @override
+  String get moderationRuleOther => 'Diğer kural';
+
+  @override
+  String get moderationRuleReservedNames => 'Ayrılmış ad';
+
+  @override
+  String get moderationRuleUnavailable => 'Denetim hizmetine ulaşılamadı';
+
+  @override
   String get moderationSectionDecision => 'Karar';
 
   @override

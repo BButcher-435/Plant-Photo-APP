@@ -279,6 +279,8 @@ final class FakeReportStore {
         const Duration(minutes: 50),
         source: ReportSource.system,
         ruleName: 'link_limit',
+        // The server's fixed text of a system report: rule name and code.
+        details: 'automatic: link_limit (too_many_links)',
       );
     }
     final walk = posts.where(

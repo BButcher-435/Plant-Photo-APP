@@ -4189,6 +4189,48 @@ abstract class AppLocalizations {
   /// **'Kullanıcı'**
   String get moderationRoleUser;
 
+  /// System moderation rule blocked_terms
+  ///
+  /// In tr, this message translates to:
+  /// **'Yasaklı ifade'**
+  String get moderationRuleBlockedTerms;
+
+  /// System moderation rule coordinate_disclosure
+  ///
+  /// In tr, this message translates to:
+  /// **'Koordinat paylaşımı'**
+  String get moderationRuleCoordinateDisclosure;
+
+  /// System moderation rule image_labels
+  ///
+  /// In tr, this message translates to:
+  /// **'Görsel denetimi'**
+  String get moderationRuleImageLabels;
+
+  /// System moderation rule link_limit
+  ///
+  /// In tr, this message translates to:
+  /// **'Bağlantı sınırı'**
+  String get moderationRuleLinkLimit;
+
+  /// A system moderation rule the app does not know
+  ///
+  /// In tr, this message translates to:
+  /// **'Diğer kural'**
+  String get moderationRuleOther;
+
+  /// System moderation rule reserved_names
+  ///
+  /// In tr, this message translates to:
+  /// **'Ayrılmış ad'**
+  String get moderationRuleReservedNames;
+
+  /// System moderation rule moderation_unavailable
+  ///
+  /// In tr, this message translates to:
+  /// **'Denetim hizmetine ulaşılamadı'**
+  String get moderationRuleUnavailable;
+
   /// Decision section
   ///
   /// In tr, this message translates to:

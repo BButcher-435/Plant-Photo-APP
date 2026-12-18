@@ -396,6 +396,34 @@
       }
     }
   },
+  "moderationRuleBlockedTerms": "Yasaklı ifade",
+  "@moderationRuleBlockedTerms": {
+    "description": "System moderation rule blocked_terms"
+  },
+  "moderationRuleReservedNames": "Ayrılmış ad",
+  "@moderationRuleReservedNames": {
+    "description": "System moderation rule reserved_names"
+  },
+  "moderationRuleLinkLimit": "Bağlantı sınırı",
+  "@moderationRuleLinkLimit": {
+    "description": "System moderation rule link_limit"
+  },
+  "moderationRuleCoordinateDisclosure": "Koordinat paylaşımı",
+  "@moderationRuleCoordinateDisclosure": {
+    "description": "System moderation rule coordinate_disclosure"
+  },
+  "moderationRuleImageLabels": "Görsel denetimi",
+  "@moderationRuleImageLabels": {
+    "description": "System moderation rule image_labels"
+  },
+  "moderationRuleUnavailable": "Denetim hizmetine ulaşılamadı",
+  "@moderationRuleUnavailable": {
+    "description": "System moderation rule moderation_unavailable"
+  },
+  "moderationRuleOther": "Diğer kural",
+  "@moderationRuleOther": {
+    "description": "A system moderation rule the app does not know"
+  },
   "moderationTargetGone": "Bu içerik artık yok.",
   "@moderationTargetGone": {
     "description": "Target no longer exists"

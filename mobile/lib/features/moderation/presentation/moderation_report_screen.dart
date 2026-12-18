@@ -577,7 +577,11 @@ class _ReportSummary extends StatelessWidget {
                 ),
             ],
           ),
-          if (details != null && details.trim().isNotEmpty) ...[
+          // A system report's details are the server's fixed rule text,
+          // already shown in Turkish by the origin line below.
+          if (r.source != ReportSource.system &&
+              details != null &&
+              details.trim().isNotEmpty) ...[
             const SizedBox(height: CircuifSpacing.sm),
             Text(details, style: text.bodyLarge),
           ],

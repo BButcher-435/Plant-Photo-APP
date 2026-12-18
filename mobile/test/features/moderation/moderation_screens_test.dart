@@ -215,6 +215,21 @@ void main() {
       expect(find.byKey(const ValueKey('moderation.empty')), findsOneWidget);
     });
 
+    testWidgets('detail: a system report names its rule in Turkish', (
+      tester,
+    ) async {
+      await start(tester);
+      final report = open((r) => r.source == ReportSource.system);
+      await tester.tap(find.byKey(ValueKey('moderation.item.${report.id}')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Otomatik denetim kuralı: Bağlantı sınırı'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('automatic:'), findsNothing);
+      expect(find.textContaining('link_limit'), findsNothing);
+    });
+
     testWidgets('detail: remove a post with a note; the queue reloads', (
       tester,
     ) async {

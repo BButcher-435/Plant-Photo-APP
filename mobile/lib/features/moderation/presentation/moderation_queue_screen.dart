@@ -392,13 +392,27 @@ IconData moderationTargetIcon(ReportTargetType type) => switch (type) {
 /// "Şikâyet eden: @kullanıcı" or the rule of a system report.
 String reportOriginText(AppLocalizations l10n, AdminReportOut report) {
   if (report.source == ReportSource.system) {
-    return l10n.moderationSystemRule(report.ruleName ?? l10n.coreUnknownValue);
+    return l10n.moderationSystemRule(
+      moderationRuleLabel(l10n, report.ruleName),
+    );
   }
   final username = report.reporter?.username;
   return username == null
       ? l10n.moderationReporterGone
       : l10n.moderationReporter(username);
 }
+
+/// Turkish name of a server moderation rule (`rule_name` of a system report).
+String moderationRuleLabel(AppLocalizations l10n, String? rule) =>
+    switch (rule) {
+      'blocked_terms' => l10n.moderationRuleBlockedTerms,
+      'reserved_names' => l10n.moderationRuleReservedNames,
+      'link_limit' => l10n.moderationRuleLinkLimit,
+      'coordinate_disclosure' => l10n.moderationRuleCoordinateDisclosure,
+      'image_labels' => l10n.moderationRuleImageLabels,
+      'moderation_unavailable' => l10n.moderationRuleUnavailable,
+      _ => l10n.moderationRuleOther,
+    };
 
 /// "İçerik sahibi: @kullanıcı".
 String reportOwnerText(AppLocalizations l10n, AdminUserOut? owner) {
