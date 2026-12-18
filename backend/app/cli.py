@@ -45,6 +45,16 @@ contest whose end has passed is moved to ``finished`` first. Idempotent (an
 already finalised contest succeeds unchanged). Exit codes: 0 finalised or
 already finalised, 1 database error, 2 usage error, 3 unknown slug, 4 the
 contest has not ended yet (or is a draft).
+
+``seed [--password PW]`` loads the idempotent demo world (Turkish nature
+content: users, species, observations, posts, messages, contests; see
+:mod:`app.seed`) through the real API in process, then verifies it. It
+refuses staging and production, missing buckets, a database that is not at
+the head revision and a running Celery worker (``make seed`` stops worker
+and beat meanwhile); nothing is written then. A second run writes nothing.
+It prints counts, contest states and the shared development password, never
+a location. Exit codes: 0 success, 1 the built world failed its
+verification (or a step failed), 2 refused (or a usage error).
 """
 
 from __future__ import annotations
@@ -304,6 +314,32 @@ def _run_contest_finalize(args: argparse.Namespace, settings: Settings) -> int:
     return asyncio.run(contest_finalize(settings, slug=args.slug))
 
 
+# seed: the run was refused (nothing written); argparse uses 2 for usage errors too.
+EXIT_REFUSED = 2
+
+
+def _run_seed(args: argparse.Namespace, settings: Settings) -> int:
+    # Imported here: the seed loads the whole application, which no other command needs.
+    from app.seed.runner import (  # noqa: PLC0415
+        DEFAULT_SEED_PASSWORD,
+        SeedRefusedError,
+        SeedVerificationError,
+        run_seed,
+    )
+
+    try:
+        asyncio.run(run_seed(settings, password=args.password or DEFAULT_SEED_PASSWORD))
+    except SeedRefusedError as exc:
+        logger.error("seed_refused", reason=str(exc))
+        print(f"seed refused: {exc}", file=sys.stderr)
+        return EXIT_REFUSED
+    except SeedVerificationError as exc:
+        logger.error("seed_verification_failed")
+        print(f"seed failed: {exc}", file=sys.stderr)
+        return EXIT_FAILURE
+    return EXIT_OK
+
+
 def _positive_int(value: str) -> int:
     number = int(value)
     if number < 1:
@@ -369,6 +405,15 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     finalize.add_argument("slug", help="the contest's slug")
     finalize.set_defaults(handler=_run_contest_finalize)
+    seed = commands.add_parser(
+        "seed", help="load the idempotent demo data (development and test only)"
+    )
+    seed.add_argument(
+        "--password",
+        default=None,
+        help="password of the demo accounts (default: the documented development password)",
+    )
+    seed.set_defaults(handler=_run_seed)
     return parser
 
 
