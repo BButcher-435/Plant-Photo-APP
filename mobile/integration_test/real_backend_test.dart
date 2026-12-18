@@ -711,6 +711,9 @@ void main() {
 
       await _tap(tester, _key('profile.tab.journal'));
       await _expectLoaded(tester, _loadedIn('journal.'));
+      await _tap(tester, _key('profile.tab.inventory'));
+      await _expectLoaded(tester, _loadedIn('inventory.category.'));
+      await _shot(tester, '28_inventory');
       await _tap(tester, _key('profile.tab.badges'));
       await _pumpFor(tester, const Duration(milliseconds: 500));
       await _waitGone(tester, _key('badges.loading'));
@@ -735,6 +738,14 @@ void main() {
         await _back(tester);
         await _waitFor(tester, _key('profile.screen'));
       }
+
+      // App settings: theme and "Hareketi azalt" (device-only, nothing sent).
+      await _tap(tester, _key('profile.menu'));
+      await _tap(tester, _key('profile.menu.appSettings'));
+      await _waitFor(tester, _key('appSettings.motion'));
+      await _shot(tester, '29_app_settings');
+      await _back(tester);
+      await _waitFor(tester, _key('profile.screen'));
 
       await _tap(tester, _key('profile.menu'));
       await _tap(tester, _key('profile.menu.settings'));

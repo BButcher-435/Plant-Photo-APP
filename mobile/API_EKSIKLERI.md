@@ -202,3 +202,30 @@ Faz 4'teki `GET /announcements/{announcement_id}` kullanılıyor (API_NOTES.md
   kullanılamıyor": `near` artık cihazda hesaplanıyor (kullanıcının
   çözünürlük 6 hücresi ya da harita merkezinin hücresi); iki sekme haritada
   kullanılıyor. Önerilen `center` parametresine gerek kalmadı.
+
+## İyileştirme r-profile: envanter (2026-12-18)
+
+### Envanter satırlarında tür görseli yok
+- Gereken: S12/S13 "Envanter" sekmesindeki tür satırları tür ansiklopedisi
+  kartları gibi küçük bir görsel göstermek istiyor.
+- Mevcut API: `JournalSpeciesTallyOut.species` bir `ObservationSpeciesOut`;
+  `cover_image_url` yok (yalnız `SpeciesSummary` ve `SpeciesDetail`
+  taşıyor).
+- Geçici çözüm: Bölüm başlığında kategori simgesi; satırda ad, bilimsel
+  ad, ilk gözlem tarihi, gözlem sayısı ve "Endemik" / "Koruma altında"
+  çipleri. Görsel için her tür ayrıca istenmiyor.
+- Önerilen sözleşme: `JournalSpeciesTallyOut.species` için
+  `cover_image_url` (null olabilir) taşıyan bir tür özeti.
+- İlk görüldüğü kilometre taşı: M6
+
+### Kategori başına 500'den fazla tür sayfalanamıyor
+- Gereken: Bir kategoride 500'den fazla tür gözlemlemiş kullanıcının
+  envanteri bütün türleri listelemek istiyor.
+- Mevcut API: `GET /journal/summary` kategori başına en çok 500 türü
+  (en eskiden yeniye) döndürüyor; `unique_species` doğru sayıyı veriyor,
+  kalanlar için imleç ya da kategori süzgeci yok.
+- Geçici çözüm: Bölümün sonunda "ve {n} tür daha" yazıyor; ajanda
+  sekmesi bütün gözlemleri sayfalı listelediği için tek tek ulaşılabiliyor.
+- Önerilen sözleşme: `GET /journal/summary?category=<code>&cursor=` ile
+  tek kategorinin türleri sayfalı.
+- İlk görüldüğü kilometre taşı: M6

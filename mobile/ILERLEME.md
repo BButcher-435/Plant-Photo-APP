@@ -1878,3 +1878,264 @@ belgelendi. Hiçbir iyileştirme v1 davranışına geri alınmadı.
   INTERNET, CAMERA, ACCESS_COARSE_LOCATION, ACCESS_FINE_LOCATION,
   ACCESS_MEDIA_LOCATION, ACCESS_NETWORK_STATE (ve AndroidX'in kendi
   `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` izni).
+
+## İyileştirme: profil envanteri (r-profile, 2026-12-18)
+
+**Çalışanlar**
+- S12 ve S13'e "Envanter" sekmesi (`profile.tab.inventory`,
+  `userProfile.tab.inventory`; Ajanda ile Rozetler arasında). Veri
+  `GET /journal/summary` ve `GET /users/{user_id}/journal/summary`
+  (mevcut `ProfileOperations.mySummary` / `userSummary` sabitleri, başlıktaki
+  toplamlarla aynı `journalSummaryProvider`, yani tek istek).
+- Kategori başına açılır bölüm (`inventory.category.<code>`), API'nin
+  sırasıyla (etkin kategoriler katalog sırasında, kalkmış olanlar kodla);
+  ilki açık gelir. Başlıkta kategori simgesi, adı ("Çiçek"; adı `null`
+  dönen kalkmış kategori "Diğer") ve "2 tür · 3 gözlem". Satırlar
+  (`inventory.species.<code>.<speciesId>`): Türkçe ad, bilimsel ad,
+  "İlk: 15 Haziran 2026", "{n} gözlem", gerekiyorsa "Endemik" / "Koruma
+  altında" çipi; dokununca S11 tür sayfası açılır. API kategori başına en
+  çok 500 tür döndürdüğünden `unique_species` daha büyükse bölüm sonunda
+  "ve {n} tür daha".
+- Durumlar: yükleniyor, boş (kendi: "Doğrulanan gözlemlerindeki türler
+  burada kategori kategori listelenecek.", başkası: "Görüntülenebilecek
+  doğrulanmış tür yok."), hata + "Tekrar dene", aşağı çekip yenileme
+  (yenileme başarısızsa eski veri kalır ve hata bildirimi çıkar).
+- Gizlilik: başka kullanıcının envanteri yalnız API'nin döndürdüğü
+  (görüntüleyenin görebileceği gözlemler üzerinden). 404 `user_not_found`
+  gelirse yalnız "Bu kullanıcının envanteri görüntülenemiyor." (nedeni
+  tahmin edilmiyor, tekrar dene düğmesi yok). Konum hiç gösterilmiyor.
+- Aynı nedenle başka kullanıcının Ajanda sekmesi 404'te "Kullanıcı
+  bulunamadı." yerine "Bu kullanıcının ajandası görüntülenemiyor."
+  gösteriyor (gerçek sunucuda Ayşe, takip ettiği Zeynep'in profilini
+  görüyor ama ajandası ve envanteri 404).
+- Sahte mod: `FakeGraphWorld.summary` kategorileri artık sunucu gibi
+  görüntüleme sırasında döndürüyor (önce katalog sırası, sonra kodla);
+  türler en eskiden yeniye, sayılar sahte ajandayla birebir, başkasının
+  envanteri yalnız onun görebildiği herkese açık doğrulanmış gözlemlerden.
+- S13 sekme çubuğu dört sekmeyle kaydırılabilir oldu (dar ekranlarda
+  sekme adları kesilmesin).
+
+**Testler** (`test/features/social/inventory_test.dart`, 15 test)
+- DTO: gerçek sunucunun biçimiyle (Ayşe'nin yanıtından), `null` adlı
+  kategori ve 500 sınırı.
+- HTTP deposu: kendi/başkası yolları, sorgu parametresi yok, Bearer, 404.
+- Sahte dünya: görüntüleme sırası, türlerin sırası ve sayıların ajandayla
+  tutarlılığı, başkasının görebildiği kadarı, gizli profilde 404.
+- Ekran: bölüm sırası ve ilk bölümün açık gelmesi, satır içerikleri,
+  "ve 2 tür daha", satırdan S11'e gidiş, boş, hata + tekrar dene, başkası
+  için 404 (nötr durum) ve kendi 404'ü (hata), aşağı çekip yenileme;
+  sahte modda S12 sekmesi ve S11'e gidiş, S13 sekmesi, S13'te envanter ve
+  ajanda 404'leri.
+- `profile_screens_test.dart`: Rozetler sekmesi artık kaydırılabilir
+  sekme çubuğunda görünür kılınıp dokunuluyor.
+
+**Gerçek sunucu (salt okuma, Ayşe)**
+- `test/real_backend/real_backend_test.dart`'a "profile: inventory of the
+  caller and of followed users" eklendi: kendi envanteri ve takip ettiği
+  herkesinki HTTP deposuyla ayrıştırılıyor, toplamlar kategorilerle,
+  türlerin sırası ve 500 sınırı denetleniyor; 404 yalnız
+  `user_not_found` olabilir. 10/10 geçti (dondurulmuş hesap testi ortam
+  değişkeni olmadan atlandı).
+- `integration_test/real_backend_test.dart`: profil menüsü adımına
+  Envanter sekmesi eklendi (Ajanda'dan sonra, bölümler hatasız yüklenmeli;
+  ekran görüntüsü `28_inventory`). Özel kopyada (xvfb, Linux) bu test
+  geçti; Ayşe'nin envanteri: 7 kategori, 12 gözlem, 12 tür. Çalıştırma
+  sonrası Ayşe'nin `/journal/summary` yanıtı bayt bayt aynı; hiçbir şey
+  yazılmadı.
+- Ekran görüntüsü ekip karalama klasöründe `mob/screens/28_inventory.png`.
+
+**Dışarıda kalanlar**
+- Envanter satırlarında tür görseli yok (API'de `cover_image_url` yok) ve
+  500'ü aşan türler sayfalanamıyor: `API_EKSIKLERI.md`.
+- Kategori satırından ajandayı o kategoriye süzme (TASK.md M6 akışı) bu
+  turda yapılmadı; ajanda sekmesinde kategori çipleri hâlâ yok.
+
+## İyileştirme: hareketi azaltma ve 429 geri sayımları (r-polish, 2026-12-18)
+
+**Yapılanlar**
+- "Hareketi azalt" (S25, `Key('appSettings.motion')`): Uygulama ayarlarında
+  Sistem / Açık / Kapalı; tema gibi cihazda (`shared_preferences`,
+  `reduce_motion`) saklanıyor, yeniden açılışta okunuyor
+  (`reduceMotionProvider`, `lib/app/preferences.dart`).
+- DESIGN_SYSTEM.md 9.3'e göre: hareket, sistemin "Animasyonları kaldır"
+  ayarı açıkken YA DA ayar "Açık" iken azalıyor; "Kapalı" sistem ayarını
+  geçersiz kılmıyor (yalnız uygulama ek azaltma yapmıyor).
+  `lib/design_system/motion_policy.dart`: `ReduceMotion`, `MotionPolicy.of(
+  context).reduced`, `MotionPolicyScope` (`MaterialApp.builder` içinde;
+  azaltılmışken `MediaQuery.disableAnimations` açılıyor ve sayfa geçişleri
+  150 ms solmaya dönüyor). Ağacın biçimi iki durumda aynı; ayar değişince
+  açık sayfalar baştan kurulmuyor.
+- Bağlananlar: kostik arka plan (durağan kare, ticker yok), sayfa geçişleri
+  (kayma/yakınlaşma yerine 150 ms solma), alt sekme göstergesi (anında).
+  Belgenin listesindeki öteki öğeler (dönen yanardöner kenar, iskelet
+  parıltısı, `Hero`, basma ölçeği, işleniyor simgesinin dönmesi) uygulamada
+  hareketli olarak yok; ilerleme göstergeleri ve geri sayımlar belgeye
+  uygun olarak azaltılmış harekette de çalışıyor.
+- Akış 429 (S05): `feedRateLimitProvider` sayfa düzeyinde kilit. Bir 429
+  (`Retry-After`, yoksa 30 sn) iki sekmeyi de kilitliyor; süre dolana kadar
+  ilk sayfa, sonraki sayfa, yenileme, "Tekrar dene" ve bağlantı dönüşü
+  yenilemesi istek göndermiyor (yerelde kalan süreli 429). Hata metni
+  `rateLimitedMessage` ile saniye saniye geri sayıyor ("x saniye sonra
+  tekrar dene"), "Tekrar dene" düğmeleri süre bitene kadar kapalı; bitince
+  "Bekleme süresi doldu. Şimdi tekrar deneyebilirsin." ve düğme açık.
+  Öğeler yüklüyken yenileme 429 alırsa çevrimdışı bandı yerine geri sayan
+  satır (`Key('feed.rateLimited')`) çıkıyor. Kilit her girişte sıfırlanıyor.
+- Harita 429 bandı (`Key('map.rateLimited')`): saniye saniye geri sayıyor ve
+  sıfırda kayboluyor; katmanlar denetleyicinin zamanlayıcısıyla yeniden
+  yükleniyor (davranış değişmedi).
+- Ortak: `CountdownBuilder` (tasarım sistemi; değer değiştiği anda uyanan
+  tek atımlık zamanlayıcı, sıfırda durur), `ErrorView` / `InlineErrorRow`
+  için `retryEnabled`, `PagedListView` için `retryLocked` ve
+  `refreshErrorBanner` (varsayılanlar eski davranış).
+
+**Bilerek dışarıda kalanlar**
+- (4) Süresi dolmuş imzalı görsel adresinde gönderiyi bir kez yeniden
+  çekme yapılmadı (zaman kutusu); görsel hatasında eski davranış sürüyor.
+- Tema geçişinin `AnimatedTheme` süresi ve alt sayfa/snackbar giriş
+  animasyonları azaltılmış harekette değiştirilmedi (belgenin tablosunda
+  yoklar).
+
+**Testler**
+- `test/design_system/motion_policy_test.dart`: Sistem/Açık/Kapalı ile
+  platform bayrağı tablosu; uygulama içinde (`CircuifApp`) kayıtlı "Açık"
+  ile kostik ticker'ı yok ve geçiş 150 ms; "Kapalı" + sistem bayrağı yine
+  azaltıyor; ayar canlı değişince sayfa durumu korunuyor; S25 segmentleri,
+  saklama ve yeniden açılışta okuma.
+- `test/design_system/countdown_test.dart`: yukarı yuvarlama, saniyede bir
+  atım, sıfırdan sonra zamanlayıcı yok, yeni bitiş zamanıyla yeniden başlama.
+- `test/features/feed/feed_rate_limit_test.dart`: kilit sırasında istek yok,
+  kalan süreli yerel 429, 30 sn varsayılan; ilk yüklemede geri sayım, kapalı
+  düğme, öteki sekmeden istek gitmemesi, süre bitince yeniden deneme;
+  sonraki sayfada 429 öğeleri koruyor, yenileme istek göndermiyor ve
+  çevrimdışı bandı çıkmıyor.
+- `test/features/map/map_rate_limit_band_test.dart`: bant 3-2-1 sayıp sıfırda
+  kayboluyor, katmanlar yükleniyor.
+
+## İyileştirmeler (2. tur): son durum (improve-fixer, 2026-12-18)
+
+İkinci turun iki biriminin (r-profile, r-polish) ardından iki bağımsız
+inceleme 6 bulgu bildirdi (ikisi aynı sorunun iki raporu). Her bulgu önce
+kodla çürütülmeye çalışıldı; hiçbiri çürütülemedi. Beşi kodda düzeltildi ve
+her birine regresyon testi eklendi; altıncısı (eski APK'lar) APK'ların
+yeniden derlenmesiyle kapandı. Hiçbir iyileştirme önceki davranışa geri
+alınmadı.
+
+**Her iyileştirmenin getirdiği**
+- r-profile: S12 ve S13'te "Envanter" sekmesi (`GET /journal/summary`,
+  `GET /users/{id}/journal/summary`; başlıktaki toplamlarla aynı istek).
+  Kategori başına açılır bölüm (API sırası, ilki açık, "2 tür · 3 gözlem"),
+  satırda Türkçe ve bilimsel ad, ilk gözlem tarihi, gözlem sayısı,
+  "Endemik" / "Koruma altında"; satırdan S11 tür sayfası; 500 sınırı için
+  "ve n tür daha"; boş, hata, yenileme durumları. Başka kullanıcıda 404
+  `user_not_found` yalnız nötr metin ("Bu kullanıcının envanteri
+  görüntülenemiyor.", ajandada da benzeri). Sahte dünya kategorileri sunucu
+  gibi sıralıyor.
+- r-polish: Uygulama ayarlarında "Hareketi azalt" (Sistem / Açık / Kapalı,
+  cihazda saklanır; sistem bayrağı YA DA "Açık" hareketi azaltır, "Kapalı"
+  sistem ayarını geçersiz kılmaz): kostik arka plan durağan kare, sayfa
+  geçişleri 150 ms solma, alt sekme göstergesi anında. Akışta 429 sayfa
+  düzeyinde kilit (iki sekme de `Retry-After` dolana kadar istek
+  göndermez, metin saniye saniye geri sayar, "Tekrar dene" süre bitince
+  açılır, yenileme 429'unda çevrimdışı bandı yerine geri sayan satır).
+  Haritanın 429 bandı saniye saniye geri sayıp sıfırda kaybolur.
+
+**Bu turda düzeltilenler**
+- inventory-empty-no-refresh: boş envanter aşağı çekilerek yenilenemiyordu
+  (yalnız dolu listede `RefreshIndicator` vardı; sağlayıcıyı başka hiçbir
+  şey geçersiz kılmadığı için ilk gözlem doğrulanınca bile sekme oturum
+  boyunca boş kalıyordu). Boş ve "görüntülenemiyor" durumları da artık
+  her zaman kaydırılabilir bir liste içinde aynı yenilemeye bağlı; dolu
+  liste de `AlwaysScrollableScrollPhysics` ile kısa içerikte yenilenebiliyor.
+  Test: boş envanter aşağı çekilince yeniden isteniyor ve kategoriler
+  geliyor.
+- inventory-refresh-404-keeps-stale(-data) (iki rapor): başka kullanıcının
+  envanteri bir kez yüklendikten sonra yenileme 404 alırsa Riverpod eski
+  değeri hatada tuttuğundan eski liste ve başlıktaki toplamlar kalıyor ve
+  "Kullanıcı bulunamadı." bildirimi çıkıyordu. Artık 404 kolu veri
+  kolundan önce denetleniyor; yenileme 404'ünde bildirim çıkmıyor, sekme
+  nötr duruma geçiyor ve profil (`userProfileProvider`) yeniden isteniyor;
+  S13 başlığı da 404'te toplamları gizliyor. Ortak yardımcı
+  `isHiddenJournal` (profile_state.dart) ajanda, envanter ve başlıkta
+  kullanılıyor. Geçici hatalarda (ağ, 5xx) eski veri ve bildirim eskisi
+  gibi. Testler: başka kullanıcı, ilk yükleme dolu, yenileme 404 ->
+  `inventory.unavailable`, liste yok, bildirim yok; sahte modda S13'te
+  yenileme 404'ü envanteri ve `userProfile.totals`'ı kaldırıyor.
+- countdown-1s-fallback-lag: `CountdownBuilder` 50 ms'den kısa her
+  beklemeyi bir saniyeye çeviriyordu; gerçek saatte kalan süre tam
+  saniyenin hemen üstündeyken her atım bir saniye geç kalıyor, sıfır
+  yaklaşık 1 sn geç geliyordu (akışın "Tekrar dene"si ve harita bandı geç
+  açılıp kapanıyordu). Artık bir saniyelik yedek yalnız saat bir önceki
+  uyanıştan beri hiç ilerlememişse (test saati) kullanılıyor; öteki
+  durumlarda bekleme milisaniyeye yukarı yuvarlanıyor. Testler: 4,03 sn
+  kala 30 ms sonra 4'e iniyor ve sıfır tam bitişte geliyor; ilerlemeyen
+  saatte saniyede en çok bir uyanış.
+- nav-indicator-test-tautological: alt sekme göstergesi testi kendi
+  kurduğu `NavigationBar`'ı denetliyordu. Artık gerçek uygulama (kendi
+  yönlendiricisi, oturum açık) kayıtlı "Açık" ile pompalanıyor ve
+  `nav.bar`'ın `animationDuration`'ı `Duration.zero`, varsayılanda `null`
+  bekleniyor. `home_shell.dart`'taki bağlama kaldırılınca test kırılıyor
+  (denendi).
+- android-apk-stale-round2: APK'lar 2. turdan önce derlenmişti; dördü de
+  güncel ağaçtan yeniden derlendi (aşağıda). Release `libapp.so` ve debug
+  `kernel_blob.bin` içinde `appSettings.motion`, `inventory.category`,
+  `feed.rateLimited` ve `isHiddenJournal` bulunuyor.
+
+**Dışarıda kalanlar**
+- (r-polish 4) Süresi dolmuş imzalı görsel adresinde gönderiyi yeniden
+  çekme yapılmadı (kabul edildi); tema geçişi ve alt sayfa/snackbar
+  girişleri azaltılmış harekette değişmedi (DESIGN_SYSTEM 9.3 tablosunda
+  yoklar).
+- Envanterde tür görseli yok ve 500'ü aşan türler sayfalanamıyor (API
+  eksikleri); kategoriden ajandayı süzme (M6) yapılmadı.
+- Ajanda sekmesi (`PagedListView`) yenilemede 404 alırsa eski girdileri
+  tutup çevrimdışı bandını gösteriyor (v1'den kalma liste davranışı; ilk
+  yüklemedeki 404 nötr metinle doğru). Profil 404 olursa (ör. engellenme)
+  S13 de eski profili tutuyor (v1). Bu turun kapsamı dışında kaldı.
+- Emülatör olmadığından APK'lar Android'de çalıştırılmadı; 429 geri
+  sayımları gerçek sunucuda kasten tetiklenmedi (tohum kullanıcılarının
+  sınırı tüketilmesin diye), birim ve widget testleriyle doğrulandı.
+
+**Kapılar**
+- `flutter analyze`: 0 sorun. `flutter test --concurrency=3`: 572 geçti, 19
+  atlandı (gerçek sunucu testleri ortam değişkeni olmadan), 0 başarısız.
+  `dart run tool/check_forbidden.dart`: bulgu yok. `merge_arb` +
+  `gen-l10n` yeniden çalışınca fark yok (967 ileti).
+- Özel kopyada (tar ile, xvfb, Linux): `integration_test/app_flow_test.dart`
+  (sahte mod) 1/1; `integration_test/real_backend_test.dart`
+  (127.0.0.1:8000, şifre yalnız `--dart-define` ile) 9/9. Gerçek sunucu
+  testinin profil menüsü adımına Uygulama ayarları ("Hareketi azalt")
+  eklendi. Tohum denetimi (Ayşe'nin takipçi/takip/gönderi sayıları, 59
+  okunmamış bildirim, Mehmet'le okunmamış sohbet, 12 gözlem, 4 kayıtlı öğe,
+  akışın ilk gönderilerinin beğeni/yorum sayıları, Can'ın okunmamış
+  bildirim ve mesajları, uzman kuyruğunda 1 gözlem, Ayşe'nin
+  `/journal/summary` yanıtının özeti): çalıştırmadan önce ve sonra aynı.
+- Ekran görüntüleri ekip karalama klasöründe `mob/screens/` altında
+  yenilendi (29 dosya; kostik arka planlı giriş `23_login`, "Yakınımda"
+  akışı `25_feed_nearby`, altıgenli harita `26_map_my_location`, envanter
+  `28_inventory`); yeni dosya: `29_app_settings` ("Hareketi azalt").
+
+**APK'lar** (ekip karalama klasöründe `mob/apk/`, eskileri silinip
+yeniden derlendi)
+- `circuif-demo-sahte.apk` (debug, `--dart-define-from-file=config/fake.json`)
+  220,0 MiB ve `circuif-demo-gercek.apk` (debug,
+  `--dart-define=CIRCUIF_API_BASE_URL=http://10.0.2.2:8000`) 220,0 MiB: üç
+  ABI'de (arm64-v8a, armeabi-v7a, x86_64) `libflutter.so` ve `libh3.so`,
+  `shaders/caustics.frag` içeride.
+- `circuif-demo-sahte-x86_64-release.apk` 26,9 MiB (emülatör) ve
+  `circuif-demo-sahte-arm64-release.apk` 25,5 MiB (telefon):
+  `flutter build apk --release --split-per-abi
+  --dart-define-from-file=config/fake.json`. Flutter'ın hata ayıklama
+  anahtarıyla imzalı (`CN=Android Debug`, depoda anahtar deposu yok),
+  `zipalign -c -P 16` (16 KB hizalama) dördünde de geçti. R8 sorunsuz;
+  ek proguard kuralı gerekmedi (bu turda Java/Kotlin tarafı ve eklentiler
+  değişmediği için R8 çıktısı önceki derlemeden olduğu gibi kullanıldı).
+  Release APK'lar yalnız sahte modda: release derlemesi `http` sunucu
+  adresini reddediyor (`Env.validate`), şifresiz HTTP yalnız debug'da.
+- aapt: dördünde paket `org.circuif.circuif`, minSdk 26, targetSdk 36;
+  izinler INTERNET, CAMERA, ACCESS_COARSE_LOCATION, ACCESS_FINE_LOCATION,
+  ACCESS_MEDIA_LOCATION, ACCESS_NETWORK_STATE (ve AndroidX'in kendi
+  `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` izni).
+- README'nin kurulum bölümü güncellendi: emülatörde sunucusuz x86_64
+  release, emülatörde gerçek sunucuyla `circuif-demo-gercek.apk`,
+  telefonda arm64 release; release APK'ların neden yalnız sahte modda
+  olduğu ve dört APK'nın aynı paket adını taşıdığı yazıyor.

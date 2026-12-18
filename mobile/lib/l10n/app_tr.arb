@@ -238,6 +238,26 @@
   "@accountMessagesFromTitle": {
     "description": "Privacy: who may message"
   },
+  "accountMotionHint": "Açıkken arka plandaki ışık durur, sayfalar kısa bir geçişle açılır ve göstergeler anında değişir. Sistem, cihazın \"Animasyonları kaldır\" ayarını izler. Kapalı yalnızca uygulamanın kendi azaltmasını kapatır; cihaz ayarı açıksa hareket yine azalır.",
+  "@accountMotionHint": {
+    "description": "Explanation below the reduced-motion setting"
+  },
+  "accountMotionOff": "Kapalı",
+  "@accountMotionOff": {
+    "description": "Reduced motion: the app adds no reduction of its own"
+  },
+  "accountMotionOn": "Açık",
+  "@accountMotionOn": {
+    "description": "Reduced motion always on"
+  },
+  "accountMotionSystem": "Sistem",
+  "@accountMotionSystem": {
+    "description": "Reduced motion follows the device setting"
+  },
+  "accountMotionTitle": "Hareketi azalt",
+  "@accountMotionTitle": {
+    "description": "App settings section title of the reduced-motion setting"
+  },
   "accountNewPasswordConfirmLabel": "Yeni şifre (tekrar)",
   "@accountNewPasswordConfirmLabel": {
     "description": "Password change confirmation"
@@ -1668,6 +1688,10 @@
   "feedPostTitle": "Gönderi",
   "@feedPostTitle": {
     "description": "Post detail title"
+  },
+  "feedRateLimitEnded": "Bekleme süresi doldu. Şimdi tekrar deneyebilirsin.",
+  "@feedRateLimitEnded": {
+    "description": "Feed error text after a 429 wait has run out; the retry button is enabled again"
   },
   "feedReadMore": "Devamı",
   "@feedReadMore": {
@@ -3845,6 +3869,61 @@
   "@socialFollowsYou": {
     "description": "Follows you label"
   },
+  "socialInventoryCategoryCounts": "{species} tür · {observations} gözlem",
+  "@socialInventoryCategoryCounts": {
+    "description": "Inventory category section subtitle",
+    "placeholders": {
+      "species": {
+        "type": "int"
+      },
+      "observations": {
+        "type": "int"
+      }
+    }
+  },
+  "socialInventoryCategoryOther": "Diğer",
+  "@socialInventoryCategoryOther": {
+    "description": "Inventory category whose names the API returns as null (no longer active)"
+  },
+  "socialInventoryEmpty": "Doğrulanan gözlemlerindeki türler burada kategori kategori listelenecek.",
+  "@socialInventoryEmpty": {
+    "description": "Own empty inventory"
+  },
+  "socialInventoryEmptyOther": "Görüntülenebilecek doğrulanmış tür yok.",
+  "@socialInventoryEmptyOther": {
+    "description": "Another user's empty inventory (as far as the viewer may see)"
+  },
+  "socialInventoryFirstSeen": "İlk: {date}",
+  "@socialInventoryFirstSeen": {
+    "description": "First observation date of one inventory species row",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "socialInventoryMore": "ve {count} tür daha",
+  "@socialInventoryMore": {
+    "description": "Species of a category the inventory does not list (the API lists at most 500)",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "socialInventorySpeciesCount": "{count} gözlem",
+  "@socialInventorySpeciesCount": {
+    "description": "Observation count of one inventory species row",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "socialInventoryUnavailable": "Bu kullanıcının envanteri görüntülenemiyor.",
+  "@socialInventoryUnavailable": {
+    "description": "404 user_not_found on another user's inventory; the reason is not guessed"
+  },
   "socialIucn": "IUCN: {code}",
   "@socialIucn": {
     "description": "IUCN status chip",
@@ -3865,6 +3944,10 @@
   "socialJournalFirst": "İlk keşif",
   "@socialJournalFirst": {
     "description": "First of species chip"
+  },
+  "socialJournalUnavailable": "Bu kullanıcının ajandası görüntülenemiyor.",
+  "@socialJournalUnavailable": {
+    "description": "404 user_not_found on another user's journal; the reason is not guessed"
   },
   "socialMenuAppSettings": "Uygulama ayarları",
   "@socialMenuAppSettings": {
@@ -4207,6 +4290,10 @@
   "socialTabBadges": "Rozetler",
   "@socialTabBadges": {
     "description": "Badges tab"
+  },
+  "socialTabInventory": "Envanter",
+  "@socialTabInventory": {
+    "description": "S12/S13 tab with the per-category species breakdown"
   },
   "socialTabJournal": "Ajanda",
   "@socialTabJournal": {

@@ -47,8 +47,11 @@ import 'package:circuif/features/messages/messages_providers.dart';
 import 'package:circuif/features/observations/observations_providers.dart';
 import 'package:circuif/features/posts/domain/post_models.dart';
 import 'package:circuif/features/posts/posts_providers.dart';
+import 'package:circuif/features/profile/domain/profile_models.dart';
+import 'package:circuif/features/profile/profile_providers.dart';
 import 'package:circuif/features/settings/domain/settings_models.dart';
 import 'package:circuif/features/settings/settings_providers.dart';
+import 'package:circuif/features/social_graph/social_graph_providers.dart';
 import 'package:circuif/features/species/species_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -207,6 +210,45 @@ void main() {
       }
       final me = c.read(currentUserProvider)!;
       await repo.userPosts(me.id);
+    });
+
+    test('profile: inventory of the caller and of followed users', () async {
+      void checkSummary(JournalSummaryOut summary) {
+        var observations = 0;
+        for (final category in summary.categories) {
+          observations += category.observations;
+          expect(category.species.length, lessThanOrEqualTo(500));
+          expect(
+            category.species.length,
+            lessThanOrEqualTo(category.uniqueSpecies),
+          );
+          for (var i = 1; i < category.species.length; i++) {
+            expect(
+              category.species[i - 1].firstObservedAt.isAfter(
+                category.species[i].firstObservedAt,
+              ),
+              isFalse,
+              reason: 'species earliest first',
+            );
+          }
+        }
+        expect(summary.totals.observations, observations);
+      }
+
+      final repo = c.read(profileRepositoryProvider);
+      checkSummary(await repo.summary(null));
+      final me = c.read(currentUserProvider)!;
+      final following = await c
+          .read(socialGraphRepositoryProvider)
+          .following(me.id);
+      for (final item in following.items) {
+        try {
+          checkSummary(await repo.summary(item.user.id));
+        } on ProblemException catch (e) {
+          expect(e.status, 404, reason: 'a hidden inventory is a 404');
+          expect(e.code, 'user_not_found');
+        }
+      }
     });
 
     test('settings and account', () async {

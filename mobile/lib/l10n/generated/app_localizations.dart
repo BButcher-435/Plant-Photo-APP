@@ -433,6 +433,36 @@ abstract class AppLocalizations {
   /// **'Bana kimler mesaj gönderebilir'**
   String get accountMessagesFromTitle;
 
+  /// Explanation below the reduced-motion setting
+  ///
+  /// In tr, this message translates to:
+  /// **'Açıkken arka plandaki ışık durur, sayfalar kısa bir geçişle açılır ve göstergeler anında değişir. Sistem, cihazın \"Animasyonları kaldır\" ayarını izler. Kapalı yalnızca uygulamanın kendi azaltmasını kapatır; cihaz ayarı açıksa hareket yine azalır.'**
+  String get accountMotionHint;
+
+  /// Reduced motion: the app adds no reduction of its own
+  ///
+  /// In tr, this message translates to:
+  /// **'Kapalı'**
+  String get accountMotionOff;
+
+  /// Reduced motion always on
+  ///
+  /// In tr, this message translates to:
+  /// **'Açık'**
+  String get accountMotionOn;
+
+  /// Reduced motion follows the device setting
+  ///
+  /// In tr, this message translates to:
+  /// **'Sistem'**
+  String get accountMotionSystem;
+
+  /// App settings section title of the reduced-motion setting
+  ///
+  /// In tr, this message translates to:
+  /// **'Hareketi azalt'**
+  String get accountMotionTitle;
+
   /// Password change confirmation
   ///
   /// In tr, this message translates to:
@@ -2400,6 +2430,12 @@ abstract class AppLocalizations {
   /// In tr, this message translates to:
   /// **'Gönderi'**
   String get feedPostTitle;
+
+  /// Feed error text after a 429 wait has run out; the retry button is enabled again
+  ///
+  /// In tr, this message translates to:
+  /// **'Bekleme süresi doldu. Şimdi tekrar deneyebilirsin.'**
+  String get feedRateLimitEnded;
 
   /// Expands a long post text
   ///
@@ -5041,6 +5077,54 @@ abstract class AppLocalizations {
   /// **'Seni takip ediyor'**
   String get socialFollowsYou;
 
+  /// Inventory category section subtitle
+  ///
+  /// In tr, this message translates to:
+  /// **'{species} tür · {observations} gözlem'**
+  String socialInventoryCategoryCounts(int species, int observations);
+
+  /// Inventory category whose names the API returns as null (no longer active)
+  ///
+  /// In tr, this message translates to:
+  /// **'Diğer'**
+  String get socialInventoryCategoryOther;
+
+  /// Own empty inventory
+  ///
+  /// In tr, this message translates to:
+  /// **'Doğrulanan gözlemlerindeki türler burada kategori kategori listelenecek.'**
+  String get socialInventoryEmpty;
+
+  /// Another user's empty inventory (as far as the viewer may see)
+  ///
+  /// In tr, this message translates to:
+  /// **'Görüntülenebilecek doğrulanmış tür yok.'**
+  String get socialInventoryEmptyOther;
+
+  /// First observation date of one inventory species row
+  ///
+  /// In tr, this message translates to:
+  /// **'İlk: {date}'**
+  String socialInventoryFirstSeen(String date);
+
+  /// Species of a category the inventory does not list (the API lists at most 500)
+  ///
+  /// In tr, this message translates to:
+  /// **'ve {count} tür daha'**
+  String socialInventoryMore(int count);
+
+  /// Observation count of one inventory species row
+  ///
+  /// In tr, this message translates to:
+  /// **'{count} gözlem'**
+  String socialInventorySpeciesCount(int count);
+
+  /// 404 user_not_found on another user's inventory; the reason is not guessed
+  ///
+  /// In tr, this message translates to:
+  /// **'Bu kullanıcının envanteri görüntülenemiyor.'**
+  String get socialInventoryUnavailable;
+
   /// IUCN status chip
   ///
   /// In tr, this message translates to:
@@ -5064,6 +5148,12 @@ abstract class AppLocalizations {
   /// In tr, this message translates to:
   /// **'İlk keşif'**
   String get socialJournalFirst;
+
+  /// 404 user_not_found on another user's journal; the reason is not guessed
+  ///
+  /// In tr, this message translates to:
+  /// **'Bu kullanıcının ajandası görüntülenemiyor.'**
+  String get socialJournalUnavailable;
 
   /// Menu: app settings
   ///
@@ -5520,6 +5610,12 @@ abstract class AppLocalizations {
   /// In tr, this message translates to:
   /// **'Rozetler'**
   String get socialTabBadges;
+
+  /// S12/S13 tab with the per-category species breakdown
+  ///
+  /// In tr, this message translates to:
+  /// **'Envanter'**
+  String get socialTabInventory;
 
   /// Journal tab
   ///

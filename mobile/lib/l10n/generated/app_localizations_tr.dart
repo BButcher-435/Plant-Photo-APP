@@ -200,6 +200,22 @@ class AppLocalizationsTr extends AppLocalizations {
   String get accountMessagesFromTitle => 'Bana kimler mesaj gönderebilir';
 
   @override
+  String get accountMotionHint =>
+      'Açıkken arka plandaki ışık durur, sayfalar kısa bir geçişle açılır ve göstergeler anında değişir. Sistem, cihazın \"Animasyonları kaldır\" ayarını izler. Kapalı yalnızca uygulamanın kendi azaltmasını kapatır; cihaz ayarı açıksa hareket yine azalır.';
+
+  @override
+  String get accountMotionOff => 'Kapalı';
+
+  @override
+  String get accountMotionOn => 'Açık';
+
+  @override
+  String get accountMotionSystem => 'Sistem';
+
+  @override
+  String get accountMotionTitle => 'Hareketi azalt';
+
+  @override
   String get accountNewPasswordConfirmLabel => 'Yeni şifre (tekrar)';
 
   @override
@@ -1280,6 +1296,10 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get feedPostTitle => 'Gönderi';
+
+  @override
+  String get feedRateLimitEnded =>
+      'Bekleme süresi doldu. Şimdi tekrar deneyebilirsin.';
 
   @override
   String get feedReadMore => 'Devamı';
@@ -2809,6 +2829,41 @@ class AppLocalizationsTr extends AppLocalizations {
   String get socialFollowsYou => 'Seni takip ediyor';
 
   @override
+  String socialInventoryCategoryCounts(int species, int observations) {
+    return '$species tür · $observations gözlem';
+  }
+
+  @override
+  String get socialInventoryCategoryOther => 'Diğer';
+
+  @override
+  String get socialInventoryEmpty =>
+      'Doğrulanan gözlemlerindeki türler burada kategori kategori listelenecek.';
+
+  @override
+  String get socialInventoryEmptyOther =>
+      'Görüntülenebilecek doğrulanmış tür yok.';
+
+  @override
+  String socialInventoryFirstSeen(String date) {
+    return 'İlk: $date';
+  }
+
+  @override
+  String socialInventoryMore(int count) {
+    return 've $count tür daha';
+  }
+
+  @override
+  String socialInventorySpeciesCount(int count) {
+    return '$count gözlem';
+  }
+
+  @override
+  String get socialInventoryUnavailable =>
+      'Bu kullanıcının envanteri görüntülenemiyor.';
+
+  @override
   String socialIucn(String code) {
     return 'IUCN: $code';
   }
@@ -2822,6 +2877,10 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get socialJournalFirst => 'İlk keşif';
+
+  @override
+  String get socialJournalUnavailable =>
+      'Bu kullanıcının ajandası görüntülenemiyor.';
 
   @override
   String get socialMenuAppSettings => 'Uygulama ayarları';
@@ -3067,6 +3126,9 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get socialTabBadges => 'Rozetler';
+
+  @override
+  String get socialTabInventory => 'Envanter';
 
   @override
   String get socialTabJournal => 'Ajanda';

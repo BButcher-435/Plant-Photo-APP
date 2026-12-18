@@ -45,8 +45,10 @@ Demoda çalışan başlıca akışlar:
   sayfası ("Haritada göster", "Bunu gözlemledim", tür kaydetme, türün
   herkese açık gözlemleri).
 - **Profiller ve sosyal ilişkiler:** kendi profilin (gönderiler, ajanda,
-  rozetler, kaydedilenler), başka kullanıcının profili, takip etme / takip
-  isteği, takipçi ve takip edilen listeleri, engelleme, şikâyet etme
+  envanter, rozetler, kaydedilenler), başka kullanıcının profili (gönderiler,
+  ajanda, envanter, rozetler; sunucunun izin verdiği kadarı: ajanda ya da
+  envanter görüntülenemiyorsa nedeni söylenmeden yalnız nötr bir metin),
+  takip etme / takip isteği, takipçi ve takip edilen listeleri, engelleme, şikâyet etme
   (kullanıcı, gönderi, yorum, gözlem, mesaj) ve "Şikayetlerim".
 - **Mesajlar:** gelen kutusu ve okunmamış rozeti, sohbet (metin, fotoğraf,
   gözlem kartı), okundu bilgisi, silme, sessize alma, arşivleme, sohbeti
@@ -66,41 +68,61 @@ GPU gölgelendiricisiyle (`shaders/caustics.frag`) çizilir; gölgelendirici
 açılışta 2 saniye içinde yüklenemezse aynı renklerde daha basit bir çizim
 kullanılır. Işık saniyede en çok 30 kare çizer; uygulama arka plandayken ve
 ekranın üstünde başka bir sayfa ya da pencere açıkken durur. Telefonda
-"Animasyonları kaldır" (erişilebilirlik) açıksa desen hiç hareket etmez.
+"Animasyonları kaldır" (erişilebilirlik) açıksa ya da Uygulama ayarları >
+"Hareketi azalt" "Açık" seçiliyse desen hiç hareket etmez, sayfalar kısa
+bir solmayla açılır ve alt sekme göstergesi anında değişir ("Sistem"
+yalnız telefon ayarını izler; "Kapalı" telefon ayarını geçersiz kılmaz).
+
+Çok fazla istek (429): akışta bekleme bütün sayfaya uygulanır; iki sekme de
+`Retry-After` dolana kadar istek göndermez, hata metni saniye saniye geri
+sayar ve "Tekrar dene" süre bitince açılır. Haritadaki bekleme bandı da
+saniye saniye geri sayar ve sıfırda kaybolur.
 
 Ayrıntılı ilerleme notları `ILERLEME.md`, API'de bulunmadığı için
 gizlenen özellikler `API_EKSIKLERI.md` dosyasındadır.
 
 ## APK'yı kurmak
 
-Hazır APK'lar:
+Hazır APK'lar (dördü de aynı paket adı `org.circuif.circuif`, en düşük
+Android 8.0 / API 26):
 
 | Dosya | Derleme | Mod | Nereye | Boyut |
 | --- | --- | --- | --- | --- |
-| `circuif-demo-sahte.apk` | debug, tüm işlemci mimarileri | Sahte mod: sunucu gerekmez, tüm veriler uygulamanın içinde | Emülatör ya da telefon | ~220 MB |
+| `circuif-demo-sahte-x86_64-release.apk` | release, yalnız x86_64 | Sahte mod: sunucu gerekmez, tüm veriler uygulamanın içinde | Emülatör (x86_64 sistem görüntüsü) | ~27 MB |
+| `circuif-demo-sahte-arm64-release.apk` | release, yalnız arm64-v8a | Sahte mod | Telefon (64 bit ARM, ör. Pixel 8) | ~26 MB |
 | `circuif-demo-gercek.apk` | debug, tüm işlemci mimarileri | Gerçek sunucu modu: `http://10.0.2.2:8000` adresindeki sunucuya bağlanır | Yalnız emülatör | ~220 MB |
-| `circuif-demo-sahte-x86_64-release.apk` | release, x86_64 | Sahte mod | Emülatör (x86_64 sistem görüntüsü) | ~27 MB |
-| `circuif-demo-sahte-arm64-release.apk` | release, arm64-v8a | Sahte mod | Telefon (ör. Pixel 8) | ~26 MB |
+| `circuif-demo-sahte.apk` | debug, tüm işlemci mimarileri | Sahte mod | Emülatör ya da telefon (yedek) | ~220 MB |
 
-Hangisi: emülatörde gerçek sunucuyla denemek için `circuif-demo-gercek.apk`,
-sunucusuz denemek için `circuif-demo-sahte-x86_64-release.apk` (ya da
-`circuif-demo-sahte.apk`). Telefonda `circuif-demo-sahte-arm64-release.apk`:
-release derlemesi daha küçük ve daha hızlıdır; debug APK'lar da telefonda
-çalışır ama belirgin biçimde yavaştır.
+Hangisini kurmalı:
 
-Release APK'ları yalnız sahte moddadır: release derlemesi sunucu adresi
-olarak yalnız `https` kabul eder (`Env.validate`), demo sunucusu ise şifresiz
-`http` ile çalışır. Release APK'lar Flutter'ın hata ayıklama anahtarıyla
-imzalıdır (depoya anahtar deposu konmadı); mağazaya yüklenemez, kurulum
-için yeterlidir. Aynı paket adı farklı anahtarla kurulu ise önce eskisini
-kaldır (`adb uninstall org.circuif.circuif`).
+- **Emülatörde, sunucusuz:** `circuif-demo-sahte-x86_64-release.apk`.
+- **Emülatörde, bilgisayarda çalışan gerçek sunucuyla:**
+  `circuif-demo-gercek.apk` (sunucunun depolama adresleri için aşağıdaki
+  "Gerçek sunucu modu" notlarına bak).
+- **Telefonda:** `circuif-demo-sahte-arm64-release.apk`. Telefonda gerçek
+  sunucu için APK'yı bilgisayarın ağ adresiyle yeniden derlemek gerekir
+  (aşağıya bak).
+- `circuif-demo-sahte.apk` her yerde çalışan yedektir (ör. 32 bit ARM
+  telefon); debug derlemesi olduğundan belirgin biçimde yavaştır.
+
+Release APK'lar yalnız sahte moddadır: şifresiz HTTP (`http://`) yalnız
+debug derlemesinde kullanılabilir. Release derlemesi sunucu adresi olarak
+yalnız `https` kabul eder (`Env.validate`), demo sunucusu ise şifresiz
+`http` ile çalışır; bu yüzden gerçek sunucu modu debug APK'dadır. Release
+APK'lar Flutter'ın hata ayıklama anahtarıyla imzalıdır (depoya anahtar
+deposu konmadı); mağazaya yüklenemez, kurulum için yeterlidir. Dört APK
+aynı paket adını taşır ve aynı anda yalnız biri kurulu olabilir; sürüm
+kodları farklı olduğundan (debug 1, release 2001 ve 4001) ya da başka bir
+anahtarla imzalı eski bir kurulum varsa üstüne kurma reddedilebilir. Başka
+bir Circuif APK'sı kuruluysa önce onu kaldır
+(`adb uninstall org.circuif.circuif`).
 
 **Android emülatörüne kurmak:** emülatörü başlat, APK dosyasını sürükleyip
 emülatör penceresinin üzerine bırak. Kurulum bitince uygulama listesinde
 "Circuif" görünür. Komut satırından da kurulabilir:
 
 ```sh
-adb install -r circuif-demo-sahte.apk
+adb install -r circuif-demo-sahte-x86_64-release.apk
 ```
 
 **Telefona kurmak:** APK'yı telefona kopyala (USB, e-posta, bulut) ve dosya
