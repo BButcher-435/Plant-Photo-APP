@@ -2033,6 +2033,84 @@ class AppLocalizationsTr extends AppLocalizations {
   String get messagesUsernameLabel => 'Kullanıcı adı';
 
   @override
+  String get nearbyDenied =>
+      'Konum izni verilmedi. Yakınındaki içerikler için konum iznini açabilirsin.';
+
+  @override
+  String get nearbyDeniedForever =>
+      'Konum izni kapalı. İzni uygulama ayarlarından açabilirsin.';
+
+  @override
+  String get nearbyDiscoverableEmpty => 'Bu bölge için öneri yok.';
+
+  @override
+  String nearbyDiscoverableHeader(String month) {
+    return '$month için öneriler';
+  }
+
+  @override
+  String get nearbyDiscoverableTab => 'Burada keşfedilebilir';
+
+  @override
+  String get nearbyFeedActive =>
+      'Yakınındaki gözlemler öne çıkarılıyor; yalnızca yaklaşık bölgen kullanılıyor.';
+
+  @override
+  String get nearbyFeedChip => 'Yakınımda';
+
+  @override
+  String get nearbyInHabitat => 'Yaşam alanı uygun';
+
+  @override
+  String get nearbyMyLocation => 'Konumuma git';
+
+  @override
+  String nearbyNearbyObservations(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Yakında $count gözlem',
+      one: 'Yakında 1 gözlem',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get nearbyRationaleFeedBody =>
+      'Akışta yakınındaki gözlemleri öne çıkarmak için konumun kabaca kullanılır. Konum cihazında yaklaşık 36 km²\'lik bir bölgeye çevrilir; tam konumun saklanmaz ve gönderilmez. “Yakınımda” açık kaldıkça akış ve harita isteklerinde yalnızca bu bölge gönderilir. Seçeneği istediğin an kapatabilirsin; izin vermezsen akış konumsuz devam eder.';
+
+  @override
+  String get nearbyRationaleMapBody =>
+      'Haritayı bulunduğun bölgeye götürmek için konumun kabaca kullanılır. Konum cihazında yaklaşık 36 km²\'lik bir bölgeye çevrilir; tam konumun saklanmaz ve gönderilmez. Harita bu bölgenin merkezine gider ve o bölgenin gözlemlerini yükler; akıştaki “Yakınımda” seçeneği kapalı kalır.';
+
+  @override
+  String get nearbyRecentEmpty => 'Yakında son gözlem yok.';
+
+  @override
+  String get nearbyRecentTab => 'Son gözlemler';
+
+  @override
+  String get nearbyServiceDisabled =>
+      'Konum servisi kapalı. Cihazın konum ayarından açabilirsin.';
+
+  @override
+  String get nearbySheetButton => 'Yakında neler var?';
+
+  @override
+  String get nearbyUnavailable =>
+      'Konumun şu an alınamadı. Biraz sonra yeniden dene.';
+
+  @override
+  String get nearbyUnsupported => 'Bu bölge için öneriler gösterilemiyor.';
+
+  @override
+  String get nearbyUseViewport => 'Bu bölge için göster';
+
+  @override
+  String get nearbyViewportNotice =>
+      'Konum izni olmadan harita merkezine göre gösteriliyor.';
+
+  @override
   String get panelHelpAutoVerify => 'Otomatik doğrulama eşiği';
 
   @override
@@ -2589,6 +2667,34 @@ class AppLocalizationsTr extends AppLocalizations {
       'Çok fazla açık talebin var. Önce birini kapat ya da yanıt bekle.';
 
   @override
+  String get permissionCameraDenied =>
+      'Kamera izni kapalı. Fotoğraf çekmek için uygulama ayarlarından kamera iznini açabilir ya da galeriden bir fotoğraf seçebilirsin.';
+
+  @override
+  String get permissionCameraRationaleBody =>
+      'Gözlemini fotoğrafla kaydetmek için kameraya erişmemiz gerekir. Fotoğraf yalnızca sen gönderdiğinde yüklenir. İstersen kamera yerine galeriden bir fotoğraf seçebilirsin.';
+
+  @override
+  String get permissionCameraRationaleContinue => 'Kamerayı aç';
+
+  @override
+  String get permissionCameraRationaleTitle => 'Neden kamera?';
+
+  @override
+  String get permissionLocationDeniedForever =>
+      'Konum izni kapalı. İzni uygulama ayarlarından açabilir ya da konumu haritadan seçebilirsin.';
+
+  @override
+  String get permissionOpenAppSettings => 'Ayarları aç';
+
+  @override
+  String get permissionOpenLocationSettings => 'Konum ayarlarını aç';
+
+  @override
+  String get permissionSettingsUnavailable =>
+      'Ayarlar açılamadı. İzni cihazın ayarlarından verebilirsin.';
+
+  @override
   String get socialAccept => 'Kabul et';
 
   @override
@@ -3085,4 +3191,30 @@ class AppLocalizationsTr extends AppLocalizations {
   String socialUnfollowConfirm(String name) {
     return '$name takipten çıkarılsın mı?';
   }
+
+  @override
+  String get uploadBusySemantics => 'Gözlem gönderiliyor';
+
+  @override
+  String get uploadDoneInBackground => 'Gözlemin alındı, doğrulanıyor.';
+
+  @override
+  String get uploadFailedInBackground => 'Gözlemin gönderilemedi.';
+
+  @override
+  String get uploadFailedSemantics => 'Gözlem gönderilemedi';
+
+  @override
+  String uploadInProgressSemantics(int percent) {
+    return 'Gözlem yükleniyor, yüzde $percent';
+  }
+
+  @override
+  String get uploadMinimize => 'Arka planda sürdür';
+
+  @override
+  String get uploadShowCapture => 'Aç';
+
+  @override
+  String get uploadShowObservation => 'Göster';
 }

@@ -30,6 +30,7 @@ import 'package:circuif/core/auth/session_controller.dart';
 import 'package:circuif/core/auth/session_state.dart';
 import 'package:circuif/core/auth/token_store.dart';
 import 'package:circuif/core/core_providers.dart';
+import 'package:circuif/core/location/near_cell.dart';
 import 'package:circuif/core/media/exif_reader.dart';
 import 'package:circuif/core/media/image_reencoder.dart';
 import 'package:circuif/core/models/enums.dart';
@@ -41,6 +42,7 @@ import 'package:circuif/features/feed/domain/feed_repository.dart';
 import 'package:circuif/features/feed/feed_providers.dart';
 import 'package:circuif/features/hub/domain/hub_models.dart';
 import 'package:circuif/features/hub/hub_providers.dart';
+import 'package:circuif/features/map/map_providers.dart';
 import 'package:circuif/features/messages/messages_providers.dart';
 import 'package:circuif/features/observations/observations_providers.dart';
 import 'package:circuif/features/posts/domain/post_models.dart';
@@ -50,6 +52,8 @@ import 'package:circuif/features/settings/settings_providers.dart';
 import 'package:circuif/features/species/species_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/test_h3_service.dart';
 
 final Map<String, String> _env = Platform.environment;
 final String? _baseUrl = _env['CIRCUIF_REAL_BACKEND_URL'];
@@ -167,6 +171,25 @@ void main() {
         }
       }
     });
+
+    test(
+      'near: feed, discoverable and recent with a resolution-6 cell',
+      () async {
+        final near = NearCell.parse(spilCell6, const TestH3Service());
+        final feed = c.read(feedRepositoryProvider);
+        for (final tab in FeedTab.values) {
+          await feed.page(tab, near: near);
+        }
+        final map = c.read(mapRepositoryProvider);
+        final discoverable = await map.discoverable(near);
+        expect(discoverable.month, inInclusiveRange(1, 12));
+        final recent = await map.recent(near, limit: 5);
+        expect(recent.items.length, lessThanOrEqualTo(5));
+        for (final item in recent.items) {
+          expect(item.species.isLocationSensitive, isFalse);
+        }
+      },
+    );
 
     test('posts: detail, comments, replies, saved, user posts', () async {
       final feed = await c.read(feedRepositoryProvider).page(FeedTab.home);

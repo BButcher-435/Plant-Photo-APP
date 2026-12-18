@@ -2736,6 +2736,96 @@
   "@messagesUsernameLabel": {
     "description": "Username field of the new message dialog"
   },
+  "nearbyDenied": "Konum izni verilmedi. Yakınındaki içerikler için konum iznini açabilirsin.",
+  "@nearbyDenied": {
+    "description": "The location permission was refused"
+  },
+  "nearbyDeniedForever": "Konum izni kapalı. İzni uygulama ayarlarından açabilirsin.",
+  "@nearbyDeniedForever": {
+    "description": "The location permission was refused for good"
+  },
+  "nearbyDiscoverableEmpty": "Bu bölge için öneri yok.",
+  "@nearbyDiscoverableEmpty": {
+    "description": "Empty discoverable list"
+  },
+  "nearbyDiscoverableHeader": "{month} için öneriler",
+  "@nearbyDiscoverableHeader": {
+    "description": "Header of the discoverable list with the month name",
+    "placeholders": {
+      "month": {
+        "type": "String"
+      }
+    }
+  },
+  "nearbyDiscoverableTab": "Burada keşfedilebilir",
+  "@nearbyDiscoverableTab": {
+    "description": "Sheet tab of species likely to be found here"
+  },
+  "nearbyFeedActive": "Yakınındaki gözlemler öne çıkarılıyor; yalnızca yaklaşık bölgen kullanılıyor.",
+  "@nearbyFeedActive": {
+    "description": "Info line while the near-me feed option is on"
+  },
+  "nearbyFeedChip": "Yakınımda",
+  "@nearbyFeedChip": {
+    "description": "Feed filter chip that ranks posts near the user's coarse cell"
+  },
+  "nearbyInHabitat": "Yaşam alanı uygun",
+  "@nearbyInHabitat": {
+    "description": "Chip when the area is inside the species' habitat"
+  },
+  "nearbyMyLocation": "Konumuma git",
+  "@nearbyMyLocation": {
+    "description": "Map button that moves the camera to the user's resolution-6 cell"
+  },
+  "nearbyNearbyObservations": "{count, plural, =1{Yakında 1 gözlem} other{Yakında {count} gözlem}}",
+  "@nearbyNearbyObservations": {
+    "description": "Number of observations near the cell for a discoverable species",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "nearbyRationaleFeedBody": "Akışta yakınındaki gözlemleri öne çıkarmak için konumun kabaca kullanılır. Konum cihazında yaklaşık 36 km²'lik bir bölgeye çevrilir; tam konumun saklanmaz ve gönderilmez. “Yakınımda” açık kaldıkça akış ve harita isteklerinde yalnızca bu bölge gönderilir. Seçeneği istediğin an kapatabilirsin; izin vermezsen akış konumsuz devam eder.",
+  "@nearbyRationaleFeedBody": {
+    "description": "Body of the location explanation before the system prompt when the user turns on the feed's near-me option"
+  },
+  "nearbyRationaleMapBody": "Haritayı bulunduğun bölgeye götürmek için konumun kabaca kullanılır. Konum cihazında yaklaşık 36 km²'lik bir bölgeye çevrilir; tam konumun saklanmaz ve gönderilmez. Harita bu bölgenin merkezine gider ve o bölgenin gözlemlerini yükler; akıştaki “Yakınımda” seçeneği kapalı kalır.",
+  "@nearbyRationaleMapBody": {
+    "description": "Body of the location explanation before the system prompt when the user taps the map's go-to-my-location button"
+  },
+  "nearbyRecentEmpty": "Yakında son gözlem yok.",
+  "@nearbyRecentEmpty": {
+    "description": "Empty recent list"
+  },
+  "nearbyRecentTab": "Son gözlemler",
+  "@nearbyRecentTab": {
+    "description": "Sheet tab of recently verified observations nearby"
+  },
+  "nearbyServiceDisabled": "Konum servisi kapalı. Cihazın konum ayarından açabilirsin.",
+  "@nearbyServiceDisabled": {
+    "description": "The device location service is off"
+  },
+  "nearbySheetButton": "Yakında neler var?",
+  "@nearbySheetButton": {
+    "description": "Map button that opens the discoverable and recent sheet"
+  },
+  "nearbyUnavailable": "Konumun şu an alınamadı. Biraz sonra yeniden dene.",
+  "@nearbyUnavailable": {
+    "description": "No coarse position could be read"
+  },
+  "nearbyUnsupported": "Bu bölge için öneriler gösterilemiyor.",
+  "@nearbyUnsupported": {
+    "description": "No cell could be computed for the area"
+  },
+  "nearbyUseViewport": "Bu bölge için göster",
+  "@nearbyUseViewport": {
+    "description": "Chip that recomputes near from the map centre"
+  },
+  "nearbyViewportNotice": "Konum izni olmadan harita merkezine göre gösteriliyor.",
+  "@nearbyViewportNotice": {
+    "description": "Shown when the sheet uses the map centre instead of the user's cell"
+  },
   "panelHelpAutoVerify": "Otomatik doğrulama eşiği",
   "@panelHelpAutoVerify": {
     "description": "Auto verify threshold title"
@@ -3546,6 +3636,38 @@
   "@panelSupportTooManyOpen": {
     "description": "too_many_open_tickets"
   },
+  "permissionCameraDenied": "Kamera izni kapalı. Fotoğraf çekmek için uygulama ayarlarından kamera iznini açabilir ya da galeriden bir fotoğraf seçebilirsin.",
+  "@permissionCameraDenied": {
+    "description": "Shown when the camera permission was refused"
+  },
+  "permissionCameraRationaleBody": "Gözlemini fotoğrafla kaydetmek için kameraya erişmemiz gerekir. Fotoğraf yalnızca sen gönderdiğinde yüklenir. İstersen kamera yerine galeriden bir fotoğraf seçebilirsin.",
+  "@permissionCameraRationaleBody": {
+    "description": "Body of the camera permission explanation"
+  },
+  "permissionCameraRationaleContinue": "Kamerayı aç",
+  "@permissionCameraRationaleContinue": {
+    "description": "Continues from the camera explanation to the system prompt"
+  },
+  "permissionCameraRationaleTitle": "Neden kamera?",
+  "@permissionCameraRationaleTitle": {
+    "description": "Title of the explanation shown before the camera permission prompt"
+  },
+  "permissionLocationDeniedForever": "Konum izni kapalı. İzni uygulama ayarlarından açabilir ya da konumu haritadan seçebilirsin.",
+  "@permissionLocationDeniedForever": {
+    "description": "Location row text after the location permission was refused for good"
+  },
+  "permissionOpenAppSettings": "Ayarları aç",
+  "@permissionOpenAppSettings": {
+    "description": "Opens the app's page in the system settings after a permission was refused"
+  },
+  "permissionOpenLocationSettings": "Konum ayarlarını aç",
+  "@permissionOpenLocationSettings": {
+    "description": "Opens the device location settings when the location service is off"
+  },
+  "permissionSettingsUnavailable": "Ayarlar açılamadı. İzni cihazın ayarlarından verebilirsin.",
+  "@permissionSettingsUnavailable": {
+    "description": "Snackbar when the system settings could not be opened"
+  },
   "socialAccept": "Kabul et",
   "@socialAccept": {
     "description": "Accept request"
@@ -4262,5 +4384,42 @@
         "type": "String"
       }
     }
+  },
+  "uploadBusySemantics": "Gözlem gönderiliyor",
+  "@uploadBusySemantics": {
+    "description": "Semantics of the progress ring on the Ekle tab without a percentage"
+  },
+  "uploadDoneInBackground": "Gözlemin alındı, doğrulanıyor.",
+  "@uploadDoneInBackground": {
+    "description": "Snackbar when an upload finished while another tab was shown"
+  },
+  "uploadFailedInBackground": "Gözlemin gönderilemedi.",
+  "@uploadFailedInBackground": {
+    "description": "Snackbar when an upload failed while another tab was shown"
+  },
+  "uploadFailedSemantics": "Gözlem gönderilemedi",
+  "@uploadFailedSemantics": {
+    "description": "Semantics of the error mark on the Ekle tab"
+  },
+  "uploadInProgressSemantics": "Gözlem yükleniyor, yüzde {percent}",
+  "@uploadInProgressSemantics": {
+    "description": "Semantics of the progress ring on the Ekle tab with a known percentage",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "uploadMinimize": "Arka planda sürdür",
+  "@uploadMinimize": {
+    "description": "Minimises the upload progress sheet; the upload goes on while the user uses other tabs"
+  },
+  "uploadShowCapture": "Aç",
+  "@uploadShowCapture": {
+    "description": "Snackbar action opening the Ekle tab after a failed upload"
+  },
+  "uploadShowObservation": "Göster",
+  "@uploadShowObservation": {
+    "description": "Snackbar action opening the observation just sent"
   }
 }

@@ -3739,6 +3739,126 @@ abstract class AppLocalizations {
   /// **'Kullanıcı adı'**
   String get messagesUsernameLabel;
 
+  /// The location permission was refused
+  ///
+  /// In tr, this message translates to:
+  /// **'Konum izni verilmedi. Yakınındaki içerikler için konum iznini açabilirsin.'**
+  String get nearbyDenied;
+
+  /// The location permission was refused for good
+  ///
+  /// In tr, this message translates to:
+  /// **'Konum izni kapalı. İzni uygulama ayarlarından açabilirsin.'**
+  String get nearbyDeniedForever;
+
+  /// Empty discoverable list
+  ///
+  /// In tr, this message translates to:
+  /// **'Bu bölge için öneri yok.'**
+  String get nearbyDiscoverableEmpty;
+
+  /// Header of the discoverable list with the month name
+  ///
+  /// In tr, this message translates to:
+  /// **'{month} için öneriler'**
+  String nearbyDiscoverableHeader(String month);
+
+  /// Sheet tab of species likely to be found here
+  ///
+  /// In tr, this message translates to:
+  /// **'Burada keşfedilebilir'**
+  String get nearbyDiscoverableTab;
+
+  /// Info line while the near-me feed option is on
+  ///
+  /// In tr, this message translates to:
+  /// **'Yakınındaki gözlemler öne çıkarılıyor; yalnızca yaklaşık bölgen kullanılıyor.'**
+  String get nearbyFeedActive;
+
+  /// Feed filter chip that ranks posts near the user's coarse cell
+  ///
+  /// In tr, this message translates to:
+  /// **'Yakınımda'**
+  String get nearbyFeedChip;
+
+  /// Chip when the area is inside the species' habitat
+  ///
+  /// In tr, this message translates to:
+  /// **'Yaşam alanı uygun'**
+  String get nearbyInHabitat;
+
+  /// Map button that moves the camera to the user's resolution-6 cell
+  ///
+  /// In tr, this message translates to:
+  /// **'Konumuma git'**
+  String get nearbyMyLocation;
+
+  /// Number of observations near the cell for a discoverable species
+  ///
+  /// In tr, this message translates to:
+  /// **'{count, plural, =1{Yakında 1 gözlem} other{Yakında {count} gözlem}}'**
+  String nearbyNearbyObservations(int count);
+
+  /// Body of the location explanation before the system prompt when the user turns on the feed's near-me option
+  ///
+  /// In tr, this message translates to:
+  /// **'Akışta yakınındaki gözlemleri öne çıkarmak için konumun kabaca kullanılır. Konum cihazında yaklaşık 36 km²\'lik bir bölgeye çevrilir; tam konumun saklanmaz ve gönderilmez. “Yakınımda” açık kaldıkça akış ve harita isteklerinde yalnızca bu bölge gönderilir. Seçeneği istediğin an kapatabilirsin; izin vermezsen akış konumsuz devam eder.'**
+  String get nearbyRationaleFeedBody;
+
+  /// Body of the location explanation before the system prompt when the user taps the map's go-to-my-location button
+  ///
+  /// In tr, this message translates to:
+  /// **'Haritayı bulunduğun bölgeye götürmek için konumun kabaca kullanılır. Konum cihazında yaklaşık 36 km²\'lik bir bölgeye çevrilir; tam konumun saklanmaz ve gönderilmez. Harita bu bölgenin merkezine gider ve o bölgenin gözlemlerini yükler; akıştaki “Yakınımda” seçeneği kapalı kalır.'**
+  String get nearbyRationaleMapBody;
+
+  /// Empty recent list
+  ///
+  /// In tr, this message translates to:
+  /// **'Yakında son gözlem yok.'**
+  String get nearbyRecentEmpty;
+
+  /// Sheet tab of recently verified observations nearby
+  ///
+  /// In tr, this message translates to:
+  /// **'Son gözlemler'**
+  String get nearbyRecentTab;
+
+  /// The device location service is off
+  ///
+  /// In tr, this message translates to:
+  /// **'Konum servisi kapalı. Cihazın konum ayarından açabilirsin.'**
+  String get nearbyServiceDisabled;
+
+  /// Map button that opens the discoverable and recent sheet
+  ///
+  /// In tr, this message translates to:
+  /// **'Yakında neler var?'**
+  String get nearbySheetButton;
+
+  /// No coarse position could be read
+  ///
+  /// In tr, this message translates to:
+  /// **'Konumun şu an alınamadı. Biraz sonra yeniden dene.'**
+  String get nearbyUnavailable;
+
+  /// No cell could be computed for the area
+  ///
+  /// In tr, this message translates to:
+  /// **'Bu bölge için öneriler gösterilemiyor.'**
+  String get nearbyUnsupported;
+
+  /// Chip that recomputes near from the map centre
+  ///
+  /// In tr, this message translates to:
+  /// **'Bu bölge için göster'**
+  String get nearbyUseViewport;
+
+  /// Shown when the sheet uses the map centre instead of the user's cell
+  ///
+  /// In tr, this message translates to:
+  /// **'Konum izni olmadan harita merkezine göre gösteriliyor.'**
+  String get nearbyViewportNotice;
+
   /// Auto verify threshold title
   ///
   /// In tr, this message translates to:
@@ -4687,6 +4807,54 @@ abstract class AppLocalizations {
   /// **'Çok fazla açık talebin var. Önce birini kapat ya da yanıt bekle.'**
   String get panelSupportTooManyOpen;
 
+  /// Shown when the camera permission was refused
+  ///
+  /// In tr, this message translates to:
+  /// **'Kamera izni kapalı. Fotoğraf çekmek için uygulama ayarlarından kamera iznini açabilir ya da galeriden bir fotoğraf seçebilirsin.'**
+  String get permissionCameraDenied;
+
+  /// Body of the camera permission explanation
+  ///
+  /// In tr, this message translates to:
+  /// **'Gözlemini fotoğrafla kaydetmek için kameraya erişmemiz gerekir. Fotoğraf yalnızca sen gönderdiğinde yüklenir. İstersen kamera yerine galeriden bir fotoğraf seçebilirsin.'**
+  String get permissionCameraRationaleBody;
+
+  /// Continues from the camera explanation to the system prompt
+  ///
+  /// In tr, this message translates to:
+  /// **'Kamerayı aç'**
+  String get permissionCameraRationaleContinue;
+
+  /// Title of the explanation shown before the camera permission prompt
+  ///
+  /// In tr, this message translates to:
+  /// **'Neden kamera?'**
+  String get permissionCameraRationaleTitle;
+
+  /// Location row text after the location permission was refused for good
+  ///
+  /// In tr, this message translates to:
+  /// **'Konum izni kapalı. İzni uygulama ayarlarından açabilir ya da konumu haritadan seçebilirsin.'**
+  String get permissionLocationDeniedForever;
+
+  /// Opens the app's page in the system settings after a permission was refused
+  ///
+  /// In tr, this message translates to:
+  /// **'Ayarları aç'**
+  String get permissionOpenAppSettings;
+
+  /// Opens the device location settings when the location service is off
+  ///
+  /// In tr, this message translates to:
+  /// **'Konum ayarlarını aç'**
+  String get permissionOpenLocationSettings;
+
+  /// Snackbar when the system settings could not be opened
+  ///
+  /// In tr, this message translates to:
+  /// **'Ayarlar açılamadı. İzni cihazın ayarlarından verebilirsin.'**
+  String get permissionSettingsUnavailable;
+
   /// Accept request
   ///
   /// In tr, this message translates to:
@@ -5580,6 +5748,54 @@ abstract class AppLocalizations {
   /// In tr, this message translates to:
   /// **'{name} takipten çıkarılsın mı?'**
   String socialUnfollowConfirm(String name);
+
+  /// Semantics of the progress ring on the Ekle tab without a percentage
+  ///
+  /// In tr, this message translates to:
+  /// **'Gözlem gönderiliyor'**
+  String get uploadBusySemantics;
+
+  /// Snackbar when an upload finished while another tab was shown
+  ///
+  /// In tr, this message translates to:
+  /// **'Gözlemin alındı, doğrulanıyor.'**
+  String get uploadDoneInBackground;
+
+  /// Snackbar when an upload failed while another tab was shown
+  ///
+  /// In tr, this message translates to:
+  /// **'Gözlemin gönderilemedi.'**
+  String get uploadFailedInBackground;
+
+  /// Semantics of the error mark on the Ekle tab
+  ///
+  /// In tr, this message translates to:
+  /// **'Gözlem gönderilemedi'**
+  String get uploadFailedSemantics;
+
+  /// Semantics of the progress ring on the Ekle tab with a known percentage
+  ///
+  /// In tr, this message translates to:
+  /// **'Gözlem yükleniyor, yüzde {percent}'**
+  String uploadInProgressSemantics(int percent);
+
+  /// Minimises the upload progress sheet; the upload goes on while the user uses other tabs
+  ///
+  /// In tr, this message translates to:
+  /// **'Arka planda sürdür'**
+  String get uploadMinimize;
+
+  /// Snackbar action opening the Ekle tab after a failed upload
+  ///
+  /// In tr, this message translates to:
+  /// **'Aç'**
+  String get uploadShowCapture;
+
+  /// Snackbar action opening the observation just sent
+  ///
+  /// In tr, this message translates to:
+  /// **'Göster'**
+  String get uploadShowObservation;
 }
 
 class _AppLocalizationsDelegate

@@ -15,7 +15,8 @@
 ///
 /// Every repository is the app's HTTP implementation; only device services
 /// (camera, gallery, location, secure storage) are the fakes and map tiles
-/// are not loaded. The flows run through the UI. Everything the run
+/// are not loaded. The caustic background is the bundled shader, drawn as
+/// one still frame (the run waits for idle frames). The flows run through the UI. Everything the run
 /// creates is removed again (post, comment, messages, observation, the
 /// registered account with its closed support ticket; likes, follows and
 /// settings are toggled back, the run's notifications are marked read), so
@@ -41,10 +42,14 @@ import 'package:circuif/core/auth/session_controller.dart';
 import 'package:circuif/core/auth/session_state.dart';
 import 'package:circuif/core/auth/token_store.dart';
 import 'package:circuif/core/core_providers.dart';
+import 'package:circuif/core/h3/h3_providers.dart';
 import 'package:circuif/core/location/device_location.dart';
+import 'package:circuif/core/location/nearby.dart';
 import 'package:circuif/core/media/camera_capture.dart';
 import 'package:circuif/core/media/gallery_picker.dart';
 import 'package:circuif/core/models/enums.dart';
+import 'package:circuif/design_system/components/caustic_shader.dart';
+import 'package:circuif/fake_api/fake_coarse_location.dart';
 import 'package:circuif/features/account/account_providers.dart';
 import 'package:circuif/features/map/application/map_controller.dart';
 import 'package:circuif/features/map/map_providers.dart';
@@ -132,6 +137,7 @@ void main() {
 
   Future<void> startApp(WidgetTester tester) async {
     await binding.setSurfaceSize(_phone);
+    final caustics = await tester.runAsync(loadCausticProgram);
     await tester.pumpWidget(
       RepaintBoundary(
         key: _shotKey,
@@ -142,6 +148,17 @@ void main() {
             cameraCaptureProvider.overrideWith((ref) => FakeCameraCapture()),
             deviceLocationServiceProvider.overrideWithValue(
               FakeDeviceLocationService(),
+            ),
+            // The coarse position of the fake device: Spil Dağı, its
+            // resolution-6 cell computed with the native H3 library.
+            coarseLocationServiceProvider.overrideWith(
+              (ref) => FakeCoarseLocationService(
+                ref.watch(h3ServiceProvider),
+                permissionPromptPending: true,
+              ),
+            ),
+            causticRuntimeProvider.overrideWithValue(
+              CausticRuntime(program: caustics),
             ),
             mapTilesEnabledProvider.overrideWithValue(false),
             observationMapTilesEnabledProvider.overrideWithValue(false),
@@ -159,6 +176,8 @@ void main() {
       tester,
     ) async {
       await startApp(tester);
+      await _waitFor(tester, _key('login.email'));
+      await _shot(tester, '23_login');
       await _login(tester, _frozenEmail);
       await _waitFor(tester, _key('login.frozenDialog'));
       expect(_key('login.reactivate'), findsOneWidget);
@@ -205,6 +224,35 @@ void main() {
       );
       await _shot(tester, '16_explore');
       await _tap(tester, _key('feed.tab.home'));
+
+      // "Yakınımda": the explanation first, then both feeds ranked by the
+      // fake device's resolution-6 cell (`near`); turned off again.
+      await _tap(tester, _key('feed.near'));
+      await _waitFor(tester, _key('locationRationale.body.nearbyFeed'));
+      await _shot(tester, '24_nearby_rationale');
+      await _tap(tester, _key('capture.locationRationale.continue'));
+      await _waitFor(tester, _key('feed.near.active'));
+      final nearContainer = _container(tester);
+      expect(nearContainer.read(nearbyProvider).cell, isNotNull);
+      await _waitFor(
+        tester,
+        find.descendant(
+          of: _key('feed.home.list'),
+          matching: _keyPrefix('feed.item.'),
+        ),
+      );
+      await _waitIdle(tester);
+      await _shot(tester, '25_feed_nearby');
+      await _tap(tester, _key('feed.near'));
+      await _waitGone(tester, _key('feed.near.active'));
+      expect(nearContainer.read(nearbyProvider).enabled, isFalse);
+      await _waitFor(
+        tester,
+        find.descendant(
+          of: _key('feed.home.list'),
+          matching: _keyPrefix('feed.item.'),
+        ),
+      );
 
       // Post detail with a new comment, then the comment is deleted again.
       await _tap(tester, _key('feed.comments.$postId'));
@@ -318,6 +366,41 @@ void main() {
       expect(_key('map.zoomIn'), findsNothing);
       await _shot(tester, '22_map_turkey');
       final container = _container(tester);
+
+      // "Konumuma git": the map's own explanation, then the camera moves to
+      // the centre of the device's resolution-6 cell; the feed's
+      // "Yakınımda" stays off.
+      await _tap(tester, _key('map.myLocation'));
+      await _waitFor(tester, _key('locationRationale.body.nearbyMap'));
+      await _tap(tester, _key('capture.locationRationale.continue'));
+      await _waitUntil(
+        tester,
+        () => container.read(nearbyProvider).cell != null,
+      );
+      expect(container.read(nearbyProvider).enabled, isFalse);
+      await _waitUntil(tester, () {
+        final state = container.read(mapControllerProvider);
+        return !state.loading && state.loaded;
+      });
+      await _waitIdle(tester);
+      await _shot(tester, '26_map_my_location');
+
+      // "Yakında neler var?": discoverable species and recent observations
+      // for the map centre (the feed option is off).
+      await _tap(tester, _key('map.nearbyButton'));
+      await _waitFor(tester, _key('map.sheet'));
+      await _waitUntil(
+        tester,
+        () =>
+            _key('map.sheet.discoverable.list').evaluate().isNotEmpty ||
+            _key('map.sheet.discoverable.empty').evaluate().isNotEmpty ||
+            _key('map.sheet.discoverable.error').evaluate().isNotEmpty,
+      );
+      expect(_key('map.sheet.discoverable.error'), findsNothing);
+      await _shot(tester, '27_map_nearby_sheet');
+      await tester.tapAt(const Offset(10, 10));
+      await _waitGone(tester, _key('map.sheet'));
+
       final cells = container.read(mapControllerProvider).heatmap!.cells;
       expect(cells, isNotEmpty);
       final densest = cells.reduce((a, b) => a.count >= b.count ? a : b);

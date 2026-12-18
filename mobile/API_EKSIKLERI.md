@@ -191,3 +191,14 @@ Bu birim için yeni eksik yok. S15-S20 yalnız sözleşmedeki okuma
 işlemlerini ve `POST /contests/{slug}/join` işlemini kullanıyor; S19 için
 Faz 4'teki `GET /announcements/{announcement_id}` kullanılıyor (API_NOTES.md
 15.2'deki "tek duyuru uç noktası yok" notu Faz 4 ile geçersiz).
+
+## İyileştirme i-h3: kapanan maddeler (2026-12-18)
+
+- "Hücre sınırı yanıtlarda yok", "Isı haritası ve küme hücrelerinin sınırı
+  yok" ve inceleme bölgesinin daire olarak çizilmesi: cihazda `h3_flutter`
+  ile sınırlar hesaplanıyor, hücreler altıgen çiziliyor. API değişikliği
+  gerekmiyor (yerel kütüphane yüklenemezse daire geri dönüşü duruyor).
+- "'Burada keşfedilebilir' ve 'Son gözlemler' cihaz hücresi olmadan
+  kullanılamıyor": `near` artık cihazda hesaplanıyor (kullanıcının
+  çözünürlük 6 hücresi ya da harita merkezinin hücresi); iki sekme haritada
+  kullanılıyor. Önerilen `center` parametresine gerek kalmadı.

@@ -1363,3 +1363,518 @@ yerine rozet kataloğunu açıyor.
   gerçek: `--dart-define=CIRCUIF_API_BASE_URL=http://10.0.2.2:8000` ->
   `circuif-demo-gercek.apk`), ikisi de yaklaşık 230 MB debug; yeni kod
   (ör. "Neden konum?") ikisinin çekirdeğinde de var.
+
+## İyileştirme: bağlantı durumu, arka planda yükleme ve izin açıklamaları (i-ux, 2026-12-18)
+
+**Ağ durumu (`lib/core/connectivity/`)**
+- `ConnectivityService` (`connectivity_plus`; paket zaten
+  `pubspec.yaml`'daydı, yeni paket eklenmedi): Android ve iOS'ta sahte
+  modda da sistemin raporu kullanılır (ağ durumu cihazın gerçeğidir);
+  masaüstü ve host testlerinde `AlwaysOnlineConnectivityService`. Eklenti
+  hataları "çevrimiçi" sayılır, böylece bozuk bir rapor içeriği gizlemez.
+- `onlineProvider` (`OnlineController`): ilk denetim + değişiklik akışı;
+  ilk denetimden önce gelen değişiklik kazanır.
+- Kabuk (`HomeShell`, küçük ekleme): cihaz çevrimdışıyken alt gezinme
+  çubuğunun hemen üstünde tasarım sisteminin `OfflineBanner`'ı
+  (`shell.offlineBanner`, "Çevrimdışısın. Gösterilen bilgiler güncel
+  olmayabilir."). Sekme yapısı değişmez, sekme durumu korunur.
+- Bağlantı geri gelince ekrandaki listeler yenilenir: `PagedListView`
+  çevrimdışı -> çevrimiçi geçişinde, yalnız görünürse (`TickerMode` açık:
+  gizli sekmeler ve üstü kapalı sayfalar yenilenmez) 1. sayfayı yeniden
+  ister; ilk yüklemesi hata vermiş liste de yeniden dener. Kabuk bandı
+  görünürken listenin kendi "yenileme başarısız" bandı tekrarlanmaz
+  (`OfflineBannerScope`); kabuğun üstüne açılan sayfalarda liste bandı
+  eskisi gibi.
+
+**Arka planda yükleme (Ekle sekmesi)**
+- Gönderim paneline "Arka planda sürdür" (`capture.minimize`, yalnız
+  kabuk içindeyken ve hata yokken) eklendi: Akış sekmesine geçilir, yükleme
+  sürer (denetleyici zaten sekmeden bağımsızdı).
+- Ekle sekmesinin simgesi (`UploadTabIcon`): yükleme sürerken ilerleme
+  halkası (`nav.capture.progress`, yüzde bilinirse belirli; erişilebilirlik
+  etiketi "Gözlem yükleniyor, yüzde N"), gönderim hatada durursa kırmızı
+  nokta (`nav.capture.failed`). Değer `uploadActivityProvider`'dan, tam
+  yüzdeye yuvarlanmış (kabuk en çok 100 kez yeniden çizilir).
+- Bitiş: Ekle sekmesi görünürse v1 davranışı (S09 açılır, "Gözlemin
+  alındı" bildirimi). Görünmüyorsa gezinme yapılmaz; "Gözlemin alındı,
+  doğrulanıyor." bildirimi "Göster" (`upload.showObservation`, S09'u
+  açar) bağlantısıyla çıkar. Hata olursa "Gözlemin gönderilemedi."
+  bildirimi "Aç" (`upload.showCapture`) ile Ekle sekmesine götürür; orada
+  "Tekrar dene" / "Düzenle" eskisi gibi.
+
+**İzin açıklamaları (`lib/core/permissions/`)**
+- `showLocationRationale` (imza ve davranış aynı) ilk iş olarak
+  `capture_screen.dart`'tan `permission_rationale.dart`'a taşındı; i-h3
+  buradan kullanabilir.
+- "Neden kamera?": kamera eklentisi izin daha önce sorulmuş mu söyleyemediği
+  için açıklama cihazda bir kez, ilk kamera açılışından önce gösterilir
+  (`CameraRationale`, shared_preferences anahtarı `camera_rationale_shown`;
+  yalnız Android/iOS gerçek modda; sahte modun kamerası izin sormadığından
+  orada ve masaüstünde gösterilmez). Önizleme alanında satır içi kart
+  (`capture.cameraRationale`), galeri düğmesi açık kalır; "Kamerayı aç"
+  (`capture.cameraRationale.continue`) sistem iznine geçer. Yeni sabit
+  alt sayfa açılmaz, sekmeye her girişte rahatsız etmez.
+- Kalıcı ret ve ayarlar (`SystemSettingsOpener`, geolocator
+  `openAppSettings` / `openLocationSettings`): kamera izni reddedilince
+  (eklentinin `CameraAccessDenied*` kodları) önizleme alanında açıklama,
+  "Ayarları aç" (`capture.cameraSettings`) ve "Tekrar dene"; uygulamaya
+  dönülünce kamera kendiliğinden yeniden açılır. Android ilk ret ile kalıcı
+  reddi eklenti üzerinden ayıramadığı için düğme her retteki açıklamada
+  var. Konum kalıcı reddedilmişse (`deniedForever`) gözden geçirme adımında
+  "Konum izni kapalı..." ve "Ayarları aç", konum servisi kapalıysa "Konum
+  ayarlarını aç" (`capture.locationSettings`); dönünce cihaz konumu yeniden
+  istenir (`CaptureController.retryDeviceLocation`, yalnız henüz konumu
+  olmayan kamera fotoğrafında; izin hiç sorulmadıysa önce "Neden konum?").
+  "Şimdi değil" ile verilmeyen izin (`denied`) için ayarlar düğmesi yok.
+  Ayarlar açılamazsa "Ayarlar açılamadı..." bildirimi.
+- Mevcut "Neden konum?" akışı (final-fixer) değişmedi.
+
+**Metinler:** yeni ARB parçaları `lib/l10n/parts/permission.arb`
+(`permission*`) ve `lib/l10n/parts/upload.arb` (`upload*`).
+
+**Testler**
+- `test/core/connectivity/connectivity_test.dart`: eklenti sonucunun
+  eşlenmesi, eklenti hatalarının çevrimiçi sayılması, `onlineProvider`
+  geçişleri ve yarış durumu, masaüstünde her zaman çevrimiçi.
+- `test/core/permissions/permissions_test.dart`: kamera açıklamasının bir
+  kez gösterilmesi ve saklanması, platform/tercih yokken hiç
+  gösterilmemesi, ayar açıcı sayaçları, taşınan `showLocationRationale`'ın
+  iki yolu.
+- `test/design_system/paged_list_reconnect_test.dart`: görünür liste
+  yeniden bağlanınca yenileniyor, gizli liste yenilenmiyor, hatalı ilk
+  yükleme yeniden deneniyor, kabuk bandı varken liste bandı yok.
+- `test/app/home_shell_offline_test.dart`: kabukta bant görünüp kayboluyor,
+  sekme korunuyor.
+- `test/features/upload/capture_ux_test.dart`: "Neden kamera?" ve
+  "Kamerayı aç"; reddedilen kamerada "Ayarları aç" ve "Tekrar dene";
+  kalıcı konum reddinde ayarlar ve dönüşte yeniden konum; servis kapalıyken
+  konum ayarları; geçici retde düğme yok; küçültme, sekme halkası,
+  bağlantılı bitiş bildirimi; arka planda hata (kırmızı nokta, sekmeye
+  dönüş); sekmede kalınca v1 davranışı.
+- `capture_test_helpers.dart`: `CaptureHarness.create` isteğe bağlı
+  `uploader`, `camera` ve `overrides` aldı (eski testler değişmedi).
+
+**Kalite kapıları (i-ux sonu)**
+- `flutter analyze` (tüm proje): 0 sorun.
+- `flutter test --concurrency=2` (tüm proje): 486 geçti, 17 atlandı, 0
+  başarısız.
+- `integration_test/app_flow_test.dart` (sahte mod, Linux, özel kopyada):
+  1 geçti.
+- `dart run tool/check_forbidden.dart`: bulgu yok.
+- Yerel kod, `pubspec.yaml` ve gölgelendiriciye dokunulmadı (APK derlemesi
+  gerekmedi); HTTP katmanı değişmedi.
+
+## İyileştirme: kostik arka plan (i-caustics, 2026-12-18)
+
+v1'deki durağan marka gradyanı (`BrandBackground`) yerine DESIGN_SYSTEM.md
+7.1'deki "Prism & Caustics" ışık deseni geldi.
+
+**Yapılanlar**
+- `shaders/caustics.frag`: tasarım belgesindeki gölgelendirici (aynen);
+  `pubspec.yaml`'da `flutter: shaders:` altında.
+- `lib/design_system/components/caustic_shader.dart`:
+  `loadCausticProgram()` programı yükler ve 8 x 8 bir resme bir kez çizerek
+  ısıtır (Skia'da ilk karenin derleme takılmasını önler, Impeller'da da
+  çizimin çalıştığını doğrular). Hata ya da 2 sn'yi aşan yükleme `null`
+  döner; oturum boyunca çizim yedeği kullanılır, kullanıcıya hata
+  gösterilmez. `causticRuntimeProvider` (program + animasyon izni) ve
+  uygulamanın `RouteObserver`'ı (`routeObserverProvider`) burada.
+- `bootstrap()` tercihlerle aynı anda programı yükler ve
+  `CausticRuntime(program, animationAllowed: true)` ile sağlayıcıyı
+  doldurur. Bootstrap'tan geçmeyen ortamlar (widget testleri, uçtan uca
+  testler) durağan kare ve çizim yedeği alır; `pumpAndSettle` ve ekran
+  görüntüleri bu yüzden değişmedi (DESIGN_SYSTEM.md 13).
+- `router.dart`: `GoRouter(observers: [routeObserverProvider])` (tek satır).
+- `caustic_painter.dart`: ortam ışığı (açık/koyu temaya göre iki radyal
+  ışık, bir kez çizilip `RepaintBoundary` ile önbellekte), gölgelendirici
+  ressamı (tek `Paint`, uniform'lar `setFloat` ile, kare başına ayırma yok)
+  ve yedek `CausticPainter` (9 halka, 2 parıltı, `MaskFilter.blur` yok).
+- `caustic_background.dart`: `CausticBackground` (`CausticMotion.auto` /
+  `still`, `intensity`), `CausticQuality`, `CausticOverrides` (test için
+  çizim yedeği / durağan kare), `CausticOrb` (120 dp durağan yuvarlak,
+  ortada 40 dp `primary` simge). Animasyon 30 kare/sn (33 ms'den kısa
+  aralıkta yeniden çizim yok); `uTime = (geçen sn x 0,35) % 600`.
+  Duraklama: uygulama `resumed` değilken (`AppLifecycleListener`) ve sayfa
+  en üstte değilken (`RouteAware`: `didPushNext` durdurur, `didPopNext`
+  sürdürür; açılan iletişim kutusu da sayılır), `TickerMode` kapalıyken
+  (sekme dışı). Işık durduğu yerden sürer. Sistem "Animasyonları kaldır"
+  (`MediaQuery.disableAnimations`) açıkken ve `still` istenince ticker hiç
+  çalışmaz, `uTime = 12` sabit kare çizilir. Desen anlam taşımadığı için
+  `ExcludeSemantics` içinde.
+- Kullanım: açılış (S01), giriş ve kayıt (`AuthLayout`) ekranları hareketli
+  arka plan; `EmptyView` simgesi `CausticOrb` içinde (durağan, liste
+  ekranlarında da hareket yok). `BrandBackground` ve kullanılmayan
+  `brandGradient` belirteci silindi.
+
+**Bilerek dışarıda kalanlar**
+- Uygulama içi "Hareketi azalt" ayarı (Sistem/Açık/Kapalı) ve
+  `PerformanceGovernor` (kare süresi ölçümüyle `constrained` kademesi) yok;
+  yalnız sistem ayarı uygulanıyor. Hareketli arka plan yalnız kaydırılmayan
+  üç ekranda olduğundan yük düşük.
+- `ErrorView` simgesi hata sınıfı rengini korumak için düz simge kaldı.
+
+**Testler**
+- `test/design_system/caustic_background_test.dart` (18 test): yükleyici
+  hata atınca ve zaman aşımında `null` (yedek yol), paketli gölgelendirici
+  test ortamında derlenip yükleniyor ve çiziliyor; kalite ve duraklama
+  kuralları; bootstrap'sız durağan kare ve ticker yok; 30 kare/sn sınırı;
+  azaltılmış harekette ve `still`'de ticker yok; üstüne iletişim kutusu
+  açılınca duruyor (sayfa sahnede kaldığı için yalnız `RouteObserver`
+  durdurabilir), kapanınca kaldığı yerden sürüyor; uygulama arka plana
+  geçince duruyor, dönünce sürüyor; program varken gölgelendirici, yokken
+  ya da `CausticOverrides(forcePainter)` ile yedek ressam, koyu tema
+  paleti; anlamsal ağaçtan dışlanma; `CausticOrb` boyutu ve `EmptyView`.
+- `integration_test/caustics_test.dart`: gerçek yükleyiciyle programın
+  cihazda yüklenip açık ve koyu temada hareketli karelerin hatasız
+  çizildiği. Linux masaüstünde (özel kopyada, `xvfb-run -a flutter test
+  integration_test/caustics_test.dart -d linux`) geçti.
+- `flutter build apk --debug --dart-define-from-file=config/fake.json`
+  (v1 + yalnız bu birimin değişiklikleri, özel kopyada): derlendi,
+  `assets/flutter_assets/shaders/caustics.frag` APK'nın içinde. Emülatör
+  olmadığından Android'de çalıştırılarak denenmedi.
+
+**Kalite kapıları (birim sonu, ortak klasör)**
+- `flutter analyze`: bu birimin dosyalarında 0 sorun (son çalıştırmada
+  i-h3'ün yeni `test/features/feed/feed_nearby_test.dart` dosyasında 1
+  bilgi notu).
+- `flutter test --concurrency=2`: 489 geçti, 17 atlandı, 0 başarısız.
+- `dart run tool/check_forbidden.dart`: bu birimin dosyalarında bulgu yok
+  (i-h3'ün `lib/core/location/coarse_location.dart` dosyasında 2
+  "coordinate" bulgusu var).
+
+## İyileştirme: H3 ve "yakınımda" (i-h3, 2026-12-18)
+
+**Paket denetimi (20 dk sınırı, yaklaşık 3 dk sürdü)**
+- `h3_flutter` 0.8.0 (`h3_ffi`, `h3_common`, `h3_web`, `geojson2h3` 0.8.0
+  ile) eklendi. Paket H3 C kaynaklarını kendi içinde taşıyor; derleme
+  GitHub'dan bir şey indirmiyor. Kurulu NDK 28.2 ve CMake 3.22.1 ile ekip
+  karalama klasöründeki özel kopyada `flutter build apk --debug` (libh3.so
+  arm64-v8a, armeabi-v7a, x86_64 APK'da) ve `flutter build linux --debug`
+  (bundle/lib/libh3.so) başarılı. Lisans Apache-2.0; ağ isteği, analiz yok.
+- Gerçek kütüphane Linux masaüstünde API_NOTES.md 11.4 vektörlerine karşı
+  doğrulandı: `integration_test/h3_service_test.dart` (5/6/7 çözünürlük
+  hücreleri, merkezler, sınır 1e-6 toleransla, ebeveyn, disk, geçersiz
+  girdi), 1/1 geçti.
+
+**Ne yapıldı**
+- `lib/core/h3/h3_service.dart`: `H3Service` (TASK.md 6.7: `latLngToCell`,
+  `cellToCenter`, `cellToBoundary`, `resolutionOf`, `cellToParent`,
+  `gridDisk`, `isValidCell`; hücreler küçük harfli hex dizgisi, geçersiz
+  girdide istisna yerine `null`/`false`). `NativeH3Service` h3_flutter
+  üzerinde, sınırlar 5000 girdilik LRU önbellekte (yalnız hücre
+  geometrisi). Kütüphane yüklenemezse `UnavailableH3Service`: uygulama v1
+  gibi daire çizer ve `near` üretmez (masaüstü dışı `flutter test` bu yolu
+  kullanır). `h3ServiceProvider` (`h3_providers.dart`); sahte modda
+  `LayeredH3Service(yerel, FakeGridH3Service)`: sahte dünyanın kare ızgara
+  hücreleri (`fake_cells.dart`, değişmedi) altıgen olarak çizilir, gerçek
+  H3 hücreleri yerel kütüphaneden gelir.
+- `NearCell` (`lib/core/location/near_cell.dart`, P1): tek giriş
+  `parse`/`tryParse`, `isValidCell` ve `resolutionOf == 6` denetimi;
+  `forPoint` doğrudan çözünürlük 6'da hesaplar (ebeveyn yolu yok);
+  `toString` hücreyi göstermez.
+- `CoarseLocationService` (`coarse_location.dart`, P2): `LocationAccuracy.low`,
+  konum aynı fonksiyonda `NearCell`'e çevrilip atılıyor; genel arayüzde
+  koordinat türü yok. İzin denetimi `DeviceLocationService.
+  needsPermissionPrompt()` ile. Sahte uygulama
+  `lib/fake_api/fake_coarse_location.dart` (Spil Dağı fikstürü).
+- `nearbyProvider` (`nearby.dart`): "yakınımda" onayı ve hücre yalnız
+  bellekte; en fazla 5 dakikada bir yeniden okunur, uygulama öne gelince
+  eskiyse yenilenir; oturum değişince, kapatılınca ya da izin sonradan
+  geri alınınca (sistem penceresi açılmadan) silinir. `requestNearby`:
+  izin henüz sorulmadıysa önce i-ux'un ortak "Neden konum?" alt sayfası
+  (`showLocationRationale`), sonra sistem penceresi; hata snackbar'ı
+  (`nearby.failure`). Kullanıcı açıkça istemeden konum sorulmaz/okunmaz.
+- Akış (w1-feed): üstte "Yakınımda" çipi (`feed.near`). Açılınca iki
+  sekmenin ilk sayfası `near` ile yeniden yüklenir (sonraki sayfalar
+  sunucunun anlık görüntüsünü izlediği için `near` taşımaz); kapatınca
+  `near` gönderilmez. `FeedRepository.page` yeni `NearCell? near`
+  parametresi; sahte akış onu yok sayar.
+- Harita (w2-map): ısı haritası hücreleri ve genelleştirilmiş gözlem
+  alanları H3 altıgeni (`PolygonLayer`, renkler v1'deki gibi); altıgen
+  çizilemeyen hücrede v1 dairesi. Hücreye dokunma artık dokunulan noktanın
+  hücresiyle eşleşiyor. Sağ alt köşede "Konumuma git" (`map.myLocation`:
+  açıklama + izin, sonra kullanıcının çözünürlük 6 hücresinin merkezine
+  zoom 10, nokta çizilmez) ve "Yakında neler var?" (`map.nearbyButton`)
+  düğmeleri. Alt sayfa (`map.sheet`) iki sekmeli: "Burada keşfedilebilir"
+  (`GET /map/discoverable?near&limit=20`, ay başlığı, "Yakında N gözlem",
+  "Yaşam alanı uygun", endemik/koruma çipleri, dokununca S11) ve "Son
+  gözlemler" (`GET /map/recent?near&limit=20`, küçük resim, kullanıcı,
+  göreli doğrulama zamanı, dokununca S09; konum çizilmez). "Yakınımda"
+  açık değilse harita merkezinin hücresi kullanılır ve "Konum izni olmadan
+  harita merkezine göre gösteriliyor." yazar; açıksa kullanıcının hücresi,
+  harita merkezi bir hücreden uzaktaysa "Bu bölge için göster" çipi.
+  Alt sayfa açmak konum sormaz. Yeni DTO'lar `DiscoverableOut`,
+  `DiscoverableSpeciesOut`, `RecentObservationsOut`, `RecentObservationOut`;
+  işlemler `map.discoverable`, `map.recent`.
+- Sahte harita: `discoverable` `near` merkezinin 60 km çevresindeki
+  doğrulanmış, herkese açık türleri sayıya göre sıralar; `recent` 25 km
+  içindeki hassas olmayan türlerin gözlemlerini en yeni doğrulamadan
+  verir (sahte dünyanın tarihleri sabit olduğu için 30 gün sınırı yok).
+- Gözlem ayrıntısı (w1-capture) ve uzman inceleme bölgesi (w2-panel):
+  `ObservationLocationView` genelleştirilmiş hücreyi altıgen çiziyor;
+  hassas türde çözünürlük 6'dan inceyse çözünürlük 6 ebeveyni (P6);
+  inceleme bölgesi `keepCellResolution` ile API'nin hücresini olduğu gibi
+  çizer. Sınır yoksa v1 dairesi.
+
+**Testler**
+- `test/privacy/near_cell_privacy_test.dart`: P1 (`NearCell` geçersiz
+  dizgileri ve 0-9 arasındaki 6 dışı her çözünürlüğü reddediyor; hücre
+  doğrudan çözünürlük 6), P2 (servis yalnız `NearCell` döndürüyor, genel
+  arayüzde `double`/`LatLng`/`Position`/`RawGpsFix` yok, `low` doğruluk;
+  denetleyici onaydan önce okumuyor, 5 dk içinde yeniden okumuyor, sonra
+  okuyor, izin geri alınınca kapanıyor), P1/P5 (akış, keşfet, discoverable,
+  recent istekleri yalnız `near` + `limit`/`cursor` taşıyor, koordinat yok;
+  `SafeLogInterceptor` günlüğünde hücre ve `near` yok).
+- `test/features/feed/feed_nearby_test.dart`: S05-6 (onay yokken `near` yok
+  ve konum okunmuyor; çip -> açıklama -> devam -> ilk sayfalar
+  `863f6460fffffff` ile; "Şimdi değil" ve ret durumunda `near` yok).
+- `test/features/map/map_nearby_test.dart`: DTO ayrıştırma, S06-4 (ısı
+  haritası çokgenleri hücrelerin H3 sınırları), "Konumuma git" (açıklama,
+  hücre merkezi, zoom 10), alt sayfa (onaysız harita merkezi, onaylı
+  kullanıcı hücresi, son gözlemden S09'a geçiş), sahte discoverable/recent.
+- `test/features/observations/observation_hexagon_test.dart`: P6 altıgen,
+  hassas türde çözünürlük 6 ebeveyni, inceleme bölgesi.
+- `test/helpers/test_h3_service.dart`: `TestH3Service` (API_NOTES.md 11.4
+  vektörleri tablodan, diğer her şey sahte ızgaradan).
+- `test/real_backend/real_backend_test.dart`'a salt okunur "near" testi:
+  gerçek sunucuda (127.0.0.1:8000, Ayşe) iki akış `near` ile, discoverable
+  ve recent 200 döndü, DTO'lar ayrıştı (salt okunur, tohum değişmedi).
+
+**Kararlar ve sınırlar**
+- "Yakınımda" onayı kalıcı değil (yalnız bellekte); uygulama yeniden
+  açılınca kapalı başlar. Harita açılışı yine Türkiye görünümü (konum
+  yalnız "Konumuma git" ile kullanılır).
+- `GridDisk` "bir hücreden uzak" denetimi için kullanılıyor; hücre kimliği
+  hiçbir yerde yazı olarak gösterilmiyor ve günlüğe yazılmıyor.
+- API_EKSIKLERI.md'deki "hücre sınırı yok" ve "keşfedilebilir/son
+  gözlemler kullanılamıyor" maddeleri istemci tarafında kapandı (aşağıdaki
+  bölüm).
+
+## İyileştirme: canlı mesajlar WebSocket ile (i-ws, 2026-12-18)
+
+**Ne çalışıyor**
+- Mesajlar artık ön plandayken ve oturum açıkken sunucunun yalnız teslim
+  eden WebSocket'inden (`/api/v1/messages/ws`, docs/api.md bölüm 18)
+  canlı geliyor. Adres API kökünden türetiliyor (`http` -> `ws`, `https`
+  -> `wss`); token adreste ya da başlıkta değil, ilk çerçevede
+  (`hello {token, cursor}`) gidiyor. `ready` gelince soket canlı sayılıyor,
+  okunmamış rozeti `ready.unread`'den doluyor ve yoklama duruyor.
+- `events` çerçeveleri yoklamayla **aynı yoldan** (`MessagesSyncController`
+  -> `MessagesSyncItems`) gelen kutusuna ve açık sohbete uygulanıyor, sonra
+  imleç onaylanıyor (`ack`). İki kanal tek imleç paylaşıyor: soket son
+  uygulanan imleçten başlıyor, soket düşünce yoklama son onaylanan
+  imleçten devam ediyor. Aynı öğe iki kez gelirse sohbet ve gelen kutusu
+  kimliğe ve `client_message_id`'ye göre tek kez gösteriyor (kendi
+  mesajının POST yanıtı ve soket yankısı dahil).
+- `ping` -> `pong`; iki kalp atışı ve 10 sn boyunca hiçbir çerçeve
+  gelmezse bağlantı ölü sayılıp kapatılıyor; `ready` 10 sn içinde
+  gelmezse deneme başarısız. Token süresi dolmadan 50 sn önce oturumdan
+  taze token alınıp `reauth` gönderiliyor (`reauthed` ile yeniden
+  zamanlanıyor).
+- Kapanışlar (docs/api.md 18.4): 1-30 sn tam rastgele üstel bekleme ile
+  yeniden bağlanma; 4401'de bir sonraki denemede yenilenmiş token (oturum
+  kapısının 401 akışıyla; yenilenemeyen oturum diğer çağrılardaki gibi
+  sonlanıyor); 4410 ve 4422'de önce yeni imleç alınıyor, sonra yerel
+  mesaj durumu sıfırlanıp yeniden yükleniyor; `ready`'ye ulaşmayan üç
+  denemeden sonra soket yalnız 2 dakikada bir deneniyor. Soket canlı
+  olmadığı her an yoklama eskisi gibi çalışıyor (sohbet açıkken 5 sn,
+  değilse 30 sn); arka planda ne soket ne yoklama var, ön plana dönünce
+  hemen bağlanıyor.
+- Sahte mod: `FakeMessagesSocketConnector` sahte mesaj dünyasının eşitleme
+  günlüğünden besleniyor (protokolün sunucu tarafı: `hello`, 4401/4410/
+  4422/4400, `ready`, en fazla 4 onaysız `events`, `ping`, `reauth`);
+  bağlantı bir sahte çağrı sayılıyor (`messages.socket`: gecikme,
+  çevrimdışı ve `failNext` geçerli). Sahte kullanıcının 6 sn sonraki
+  yanıtı artık yoklama beklemeden soketten geliyor.
+
+**Kararlar**
+- Yeni paket yok: `dart:io` `WebSocket` (Android ve masaüstü).
+- WebSocket openapi'de olmadığından `ApiOperation` değil; yolu
+  `MessagesOperations.socketPath`, adresi `messagesSocketUri`.
+- Çerçeve içerikleri (metin, token, imleç) günlüğe yazılmıyor; yalnız
+  hata türleri.
+- Testlerde `messagesFakeOverrides()` varsayılanı soketsiz (eski yoklama
+  testleri aynen geçerli); soketli testler
+  `messagesFakeOverrides(socket: FakeMessagesSocketConnector.new)` ile.
+
+**Testler**
+- `test/features/messages/messages_socket_test.dart` (13): sunucu
+  çerçevelerinin ayrıştırılması, istemci çerçevelerinin tam alanları,
+  adres; bağlantı: `hello` token ve imleç, `ready`, uygula-sonra-onayla,
+  `pong`, kopunca 1 sn sonra uygulanan imleçten yeniden bağlanma, geri
+  çekilme sınırları ve 3 hatadan sonra 2 dk, 4401'de yenilenmiş token,
+  4410/4422'de sıfırlama, `ready` zaman aşımı, sessiz bağlantı, okunamayan
+  çerçeve, `reauth`, bağlanırken durdurma.
+- `test/features/messages/messages_live_test.dart` (9): sahte dünya ve
+  sahte soketle kabuk tutucusu soketi açıyor ve yoklama duruyor, rozet
+  `ready`'den; kendi mesajı POST ve soketten gelse de bir kez; yanıt
+  yoklamasız geliyor ve okundu oluyor, yeniden teslim edilen olaylar bir
+  şey değiştirmiyor; soket düşünce yoklama devralıyor ve soket geri
+  geliyor (yanıt iki kez uygulanmıyor); reddedilen bağlantıda yoklama;
+  sahte sunucunun 4401, 4422 ve `invalid_ack` kapanışları.
+- `test/real_backend/messages_socket_test.dart` (3, gerçek sunucu):
+  geçersiz token 4401 `invalid_token`, geçerli `hello` -> `ready`; Ayşe'nin
+  REST ile gönderdiği mesaj Can'ın uygulamasına soketten geliyor (yoklama
+  kapalıyken), silinmesi de canlı geliyor ve Can'ın okunmamış sayısı
+  eski haline dönüyor; arka plana alınıp geri gelince arada gelen mesaj
+  teslim ediliyor. Temizlik: mesajlar silindi, sohbet Ayşe için
+  temizlendi, Can'da oluşan iki mesaj bildirimi okundu yapıldı; Ayşe'nin
+  gelen kutusu (Mehmet ile 1 okunmamış), 59 okunmamış bildirimi ve Can'ın
+  okunmamış mesaj sayısı (0) değişmedi. Can tarafında, önceki gerçek
+  sunucu denemelerinde olduğu gibi, "Bu mesaj silindi" izleri kalıyor.
+
+**Kalite kapıları (i-ws sonu)**
+- `flutter analyze`: 0 sorun; `flutter test --concurrency=2`: 519 geçti,
+  18 atlandı (ortam değişkeni olmadan gerçek sunucu testleri), 0
+  başarısız; `dart run tool/check_forbidden.dart`: bulgu yok.
+- Özel kopyada `integration_test/app_flow_test.dart` (sahte mod, soket
+  açık): 1 geçti; `integration_test/real_backend_test.dart` (gerçek
+  sunucu, uygulamada soket açık): 9 geçti.
+- `test/real_backend/messages_socket_test.dart` (gerçek sunucu): 3 geçti.
+- Yerel kod, `pubspec.yaml` ve gölgelendiricilere dokunulmadı; APK yeniden
+  derlenmedi.
+
+## İyileştirmeler: son durum (improve-fixer, 2026-12-18)
+
+Dört iyileştirme biriminin (i-h3, i-caustics, i-ws, i-ux) ardından iki
+bağımsız inceleme 17 bulgu bildirdi (ikisi aynı sorunun iki raporu). Her
+bulgu önce kodla çürütülmeye çalışıldı; hiçbiri çürütülemedi. 16'sı kodda
+düzeltildi ve mantık içerenlere regresyon testi eklendi; biri (A4) yalnız
+belgelendi. Hiçbir iyileştirme v1 davranışına geri alınmadı.
+
+**Her iyileştirmenin getirdiği**
+- i-h3: `h3_flutter` ile cihazda H3; harita, gözlem ayrıntısı ve inceleme
+  bölgesinde altıgenler (H3 kütüphanesi yüklenemezse v1 daireleri);
+  akışta "Yakınımda" (`near`, yalnız çözünürlük 6 hücresi, yalnız
+  bellekte); haritada "Konumuma git" ve "Yakında neler var?" alt sayfası
+  (`/map/discoverable`, `/map/recent`). Sahte mod kare ızgara hücrelerini
+  altıgen olarak çiziyor.
+- i-caustics: açılış, giriş ve kayıt ekranlarında GPU gölgelendiricili
+  "Prism & Caustics" arka planı (yüklenemezse yedek ressam, 30 kare/sn,
+  arka planda ve üstü kapalıyken duruyor, sistemin "Animasyonları kaldır"
+  ayarında durağan); boş durumlarda `CausticOrb`.
+- i-ws: mesajlar ön plandayken WebSocket ile canlı (token ilk çerçevede,
+  events -> ack, ping/pong, reauth); soket kapalıyken eski yoklama.
+- i-ux: çevrimdışı bandı ve geri gelince ekrandaki listelerin yenilenmesi;
+  yüklemenin arka planda sürmesi (sekme simgesinde ilerleme, bitince
+  bağlantılı bildirim); "Neden kamera?" açıklaması, izin reddinde
+  "Ayarları aç".
+
+**Bu turda düzeltilenler**
+- PRIV-1 (izin açıklaması): `showLocationRationale` bir amaç alıyor
+  (`LocationPurpose.capture`, `nearbyFeed`, `nearbyMap`). "Yakınımda" ve
+  "Konumuma git" kendi metinlerini gösteriyor (`nearby.arb`:
+  `nearbyRationaleFeedBody`, `nearbyRationaleMapBody`; yalnız yaklaşık 36
+  km²'lik bölge, ne zaman gönderildiği); gözlem ekleme metni değişmedi.
+  Kalıcı ret ve kapalı konum servisi bildiriminde artık "Ayarları aç" /
+  "Konum ayarlarını aç" eylemi var (`systemSettingsOpenerProvider`).
+  Testler: `feed_nearby_test.dart`, `map_nearby_test.dart`.
+- PRIV-2 / map-mylocation-enables-feed-near: "Konumuma git" artık
+  `NearbyController.locate()` ile yalnız hücreyi okuyor; akışın
+  "Yakınımda" bayrağını (`enabled`) yalnız akış çipi (`enable()`) açıyor.
+  Test: akış kabukta açıkken "Konumuma git" sonrası akış yeniden
+  yüklenmiyor ve hiçbir istek `near` taşımıyor.
+- PRIV-3: `enable()` ve `locate()` 5 dakikadan genç hücreyi yeniden
+  kullanıyor; iki "Konumuma git" dokunuşu tek okuma.
+- PRIV-4: `current()` uygulama ön planda değilken cihazı okumuyor (eldeki
+  hücreyi ya da hiçbirini döndürüyor); yenileme öne gelişte yapılıyor.
+- nearby-refresh-failure-optout: arka plandaki yenileme konum bulamazsa
+  "Yakınımda" kapanmıyor, önceki hücre kalıyor ve 5 dakika yeniden
+  denenmiyor; konum servisi kapalıysa hücre gönderilmiyor ama seçenek
+  açık kalıyor; yalnız geri alınan izin kapatıyor. Akış isteği yenilemeyi
+  beklemiyor: elde hücre varsa o gönderiliyor, yenisi arka planda okunuyor.
+  Kapatma sırasında süren okumanın sonucu atılıyor.
+- PRIV-5 / sensitive-hexagon-centred-on-fine-cell: hassas türün hücresi
+  çözünürlük 6 ebeveynine kabalaştırılınca mini harita da ebeveynin
+  merkezine ortalanıyor (ince hücrenin merkezi ne çerçevede ne döşeme
+  isteklerinde görünüyor). Test: `observation_hexagon_test.dart`.
+- h3-fake-heatmap-tap: ısı haritası dokunuşu artık çizilen altıgenlerin
+  içinde nokta testiyle bulunuyor (`polygonContains`); sahte modda cihazda
+  yerel H3 gerçek hücre döndürse de hücre bilgisi açılıyor. Test: yerel
+  kütüphane gibi her noktaya gerçek hücre veren H3 ikamesiyle.
+- ws-backoff-reset-on-ready: başarısızlık sayacı `ready` ile değil,
+  bağlantı 30 sn canlı kaldıktan sonra sıfırlanıyor; daha kısa süren
+  bağlantı başarısız sayılıyor. Bekleme ilk yeniden bağlanmada da tam
+  rastgele (1-2 sn), sonra 1-4, 1-8 ... 30 sn; üç başarısızlıktan sonra
+  2 dakika. Testler: `messages_socket_test.dart` (art arda `ready`
+  sonrası kopmalarda bekleme büyüyor), `messages_live_test.dart`.
+- test-res6-directly-not-verified: P1 testi artık kayıt tutan bir H3
+  ikamesiyle `latLngToCell`'in yalnız çözünürlük 6 ile bir kez
+  çağrıldığını ve `cellToParent`'in hiç çağrılmadığını denetliyor.
+- A1: APK'lar güncel ağaçtan yeniden derlendi (aşağıda).
+- A2: kamera izni reddedilince sistem penceresinin kapanmasıyla gelen
+  "resumed" kamerayı yeniden istemiyor; yalnız "Ayarları aç"tan dönüşte ya
+  da "Tekrar dene" ile açılıyor. Test: `capture_ux_test.dart`.
+- A3: kaba konum önce düşük doğrulukla (8 sn) okunuyor; gelmezse (ağ
+  konumu olmayan emülatör, kapalı ağ konumu) en çok 10 dakikalık son
+  bilinen konum, o da yoksa tek bir yüksek doğruluklu okuma (12 sn).
+  Hangi doğrulukla okunursa okunsun konum aynı işlevde hücreye çevriliyor
+  ve yalnız hücre çıkıyor; P2 testi düşük doğruluğun önce istendiğini
+  denetliyor. Test: `test/core/location/geolocator_location_test.dart`
+  (sahte `GeolocatorPlatform`).
+- A5: Android `checkPermission` kalıcı reddi `denied` bildirdiği için
+  kalıcı ret süreç boyunca hatırlanıyor (`LocationPermissionMemory`);
+  "Neden konum?" boşuna yeniden çıkmıyor, izin verilince unutuluyor.
+- A6: README'deki şifresiz HTTP notu düzeltildi: uygulamanın trafiği
+  `dart:io` üzerinden ve `network_security_config.xml` ona uygulanmıyor;
+  debug her `http` adresine gidebiliyor, release `Env.validate` ile
+  yalnız `https` kabul ediyor. Hata ayıklama bildirimi ve XML yorumları da
+  buna göre düzeltildi.
+- A4 (v1'den kalma, belgelendi): `ACCESS_MEDIA_LOCATION` çalışırken
+  istenmiyor; Android 10 ve sonrasında galeriden seçilen fotoğrafın EXIF
+  konumu sistem tarafından siliniyor ve konum haritadan seçiliyor. İzni
+  istemek yeni bir eklenti ya da yerel kanal ve cihazda deneme gerektirdiği
+  için yapılmadı; README'de yazıyor.
+
+**Dışarıda kalanlar**
+- Emülatör olmadığından APK'lar Android'de çalıştırılmadı; A2 ve A3
+  düzeltmeleri kamera/geolocator kaynakları okunarak ve testlerle
+  doğrulandı.
+- Sahte dünyanın gözlem hücreleri kare ızgara olarak kaldı; "Yakınımda"
+  onayı kalıcı değil (yalnız bellek); uygulama içi "Hareketi azalt"
+  ayarı ve kare süresine göre kalite düşürme yok; çevrimdışı bandı
+  yalnız sekme köklerinde; sayfalı olmayan ekranlar bağlantı gelince
+  kendiliğinden yenilenmiyor; bağlantı dönüşündeki liste yenilemesi
+  uygulama arka plandayken de çalışabiliyor (konum okumadan).
+- Android kamera eklentisi ilk reddi kalıcı retten ayırmadığı için
+  "Ayarları aç" her kamera reddinde görünüyor.
+
+**Kapılar**
+- `flutter analyze`: 0 sorun. `flutter test --concurrency=3`: 534 geçti,
+  18 atlandı (gerçek sunucu testleri ortam değişkeni olmadan), 0
+  başarısız. `dart run tool/check_forbidden.dart`: bulgu yok.
+  `merge_arb` + `gen-l10n` yeniden çalışınca fark yok.
+- Özel kopyada (xvfb, Linux): `integration_test/app_flow_test.dart` (sahte
+  mod) 1/1; `integration_test/real_backend_test.dart` (127.0.0.1:8000,
+  şifre yalnız `--dart-define` ile) 9/9. Gerçek sunucu testine yeni
+  adımlar eklendi: kostik arka planlı giriş ekranı, "Yakınımda"
+  açıklaması ve `near` ile akış (sonra kapatılıyor), "Konumuma git"
+  (akış seçeneği kapalı kalıyor) ve "Yakında neler var?" alt sayfası.
+  Tohum denetimi: Ayşe'nin takipçi/takip/gönderi sayıları, 59 okunmamış
+  bildirim, Mehmet'le okunmamış sohbet, 12 gözlem, 4 kayıtlı öğe, ilk
+  gönderinin 6 beğeni / 4 yorumu, Can'ın okunmamış mesajı 0, uzman
+  kuyruğunda 1 gözlem: değişmedi; çalıştırmadan kalan gönderi, yorum,
+  gözlem ya da mesaj yok. (Ayşe'nin akışında iki tohum gönderisinin sırası
+  zamana bağlı puanla yer değiştirdi.)
+- Ekran görüntüleri ekip karalama klasöründe `mob/screens/` altında
+  yenilendi; yeni dosyalar: `23_login` (kostik arka plan), `24_nearby_rationale`,
+  `25_feed_nearby`, `26_map_my_location` (altıgenler), `27_map_nearby_sheet`.
+
+**APK'lar** (ekip karalama klasöründe `mob/apk/`)
+- `circuif-demo-sahte.apk` (debug, sahte mod) 220,0 MiB ve
+  `circuif-demo-gercek.apk` (debug, `http://10.0.2.2:8000`) 220,0 MiB: üç
+  ABI'de (arm64-v8a, armeabi-v7a, x86_64) `libflutter.so` ve `libh3.so`,
+  `shaders/caustics.frag` içeride.
+- `circuif-demo-sahte-x86_64-release.apk` 26,9 MiB (emülatör) ve
+  `circuif-demo-sahte-arm64-release.apk` 25,5 MiB (telefon):
+  `flutter build apk --release --split-per-abi
+  --dart-define-from-file=config/fake.json`; Flutter'ın hata ayıklama
+  anahtarıyla imzalı (depoda anahtar deposu yok), 16 KB hizalama denetimi
+  geçti. R8 çalıştı, ek proguard kuralı gerekmedi (JNI ile aranan
+  `com.github.dart_lang.jni.*` ve pigeon sınıfları eklentilerin kendi
+  kurallarıyla korunuyor). Release APK'lar yalnız sahte modda: release
+  derlemesi `http` sunucu adresini reddediyor.
+- aapt: paket `org.circuif.circuif`, minSdk 26, targetSdk 36; izinler
+  INTERNET, CAMERA, ACCESS_COARSE_LOCATION, ACCESS_FINE_LOCATION,
+  ACCESS_MEDIA_LOCATION, ACCESS_NETWORK_STATE (ve AndroidX'in kendi
+  `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` izni).

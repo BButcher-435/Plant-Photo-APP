@@ -12,14 +12,35 @@ Demoda çalışan başlıca akışlar:
   dondurulmuş hesapta "Hesabı yeniden etkinleştir", yasaklı hesapta açıklama.
 - **Akış:** "Senin için" ve "Keşfet" sonsuz listeleri, beğeni, kaydetme,
   iki seviyeli yorumlar, not ve fotoğraf gönderisi, kendi gönderini düzenleme
-  ve silme, "İncelemede" etiketi.
+  ve silme, "İncelemede" etiketi. İsteğe bağlı "Yakınımda" çipi: açıklama
+  ve izinden sonra akış, konumun çözünürlük 6 H3 hücresine (`near`, yaklaşık
+  36 km²) göre sıralanır; ham konum gönderilmez, hücre yalnız bellekte
+  tutulur.
 - **Gözlem ekleme (Ekle sekmesi):** kamera veya galeri, cihaz konumu ya da
-  fotoğraftaki EXIF konumu, haritadan elle konum seçme, tür seçici, yükleme
+  fotoğraftaki EXIF konumu (Android 10 ve sonrasında galeri fotoğrafları
+  konumsuz gelir, aşağıya bak), haritadan elle konum seçme, tür seçici, yükleme
   ilerlemesi; "Gözlemlerim" ve gözlem ayrıntısı (durum takibi, görünürlük
-  değiştirme, silme).
+  değiştirme, silme). Yükleme sürerken ilerleme paneli "Arka planda sürdür"
+  ile küçültülebilir: uygulama Akış'a geçer, Ekle sekmesinin simgesinde
+  ilerleme halkası (hata olursa kırmızı nokta) görünür, bitince "Göster"
+  bağlantılı bir bildirim çıkar.
+- **Bağlantı ve izinler:** cihazda ağ yokken sekmelerin altında
+  "Çevrimdışısın" bandı görünür; bağlantı geri gelince ekrandaki listeler
+  kendiliğinden yenilenir. Kamera ilk kez açılmadan önce "Neden kamera?",
+  konum ilk kez sorulmadan önce "Neden konum?" açıklaması gelir; izin
+  reddedilmişse ya da konum servisi kapalıysa "Ayarları aç" ile sistem
+  ayarlarına gidilir, dönünce kamera yeniden açılır ve konum yeniden
+  sorulur.
 - **Keşif haritası:** ısı haritası, noktalar ve kümeler, kategori/tür/ay
-  süzgeçleri, açıklama ve harita atfı. Hassas ve endemik türler yalnızca
-  bölge ya da ısı haritası olarak görünür; hiçbir yerde koordinat yazılmaz.
+  süzgeçleri, açıklama ve harita atfı. Hücreler cihazda `h3_flutter` ile
+  hesaplanan H3 altıgenleri olarak çizilir; bir altıgene dokununca o
+  hücredeki gözlem sayısı görünür. "Konumuma git" kamerayı kullanıcının
+  çözünürlük 6 hücresinin merkezine götürür (nokta çizilmez) ve akıştaki
+  "Yakınımda" seçeneğini açmaz; "Yakında neler var?" alt sayfasında "Burada
+  keşfedilebilir" ve "Son gözlemler" listeleri ("Yakınımda" açıksa
+  kullanıcının hücresine, değilse harita merkezine göre). Hassas ve
+  endemik türler yalnızca bölge ya da ısı haritası olarak görünür; hiçbir
+  yerde koordinat yazılmaz.
 - **Tür ansiklopedisi:** arama, kategori ve "Endemik" süzgeçleri, tür
   sayfası ("Haritada göster", "Bunu gözlemledim", tür kaydetme, türün
   herkese açık gözlemleri).
@@ -29,7 +50,8 @@ Demoda çalışan başlıca akışlar:
   (kullanıcı, gönderi, yorum, gözlem, mesaj) ve "Şikayetlerim".
 - **Mesajlar:** gelen kutusu ve okunmamış rozeti, sohbet (metin, fotoğraf,
   gözlem kartı), okundu bilgisi, silme, sessize alma, arşivleme, sohbeti
-  temizleme; canlı güncelleme yoklama (`GET /messages/sync`) ile.
+  temizleme; canlı güncelleme ön plandayken WebSocket (`/messages/ws`)
+  ile, soket kapalıyken yoklama (`GET /messages/sync`) ile.
 - **Ayarlar ve hesap:** gizlilik, bildirim tercihleri, tema, profil
   düzenleme, profil fotoğrafı, şifre değiştirme, hesabı dondurma ve silme.
 - **Bildirimler, yardım, destek, uzman paneli:** bildirim listesi ve rozeti,
@@ -37,17 +59,41 @@ Demoda çalışan başlıca akışlar:
   inceleme kuyruğu (onayla, türü düzelt, reddet). Ayrıca yarışmalar,
   duyurular ve etkinlikler (salt okunur).
 
+Görünüm: açılış, giriş ve kayıt ekranlarının zemininde tasarım sisteminin
+"Prism & Caustics" ışık deseni (`CausticBackground`) hareket eder; boş
+durumlarda aynı desenin durağan bir yuvarlağı (`CausticOrb`) görünür. Desen
+GPU gölgelendiricisiyle (`shaders/caustics.frag`) çizilir; gölgelendirici
+açılışta 2 saniye içinde yüklenemezse aynı renklerde daha basit bir çizim
+kullanılır. Işık saniyede en çok 30 kare çizer; uygulama arka plandayken ve
+ekranın üstünde başka bir sayfa ya da pencere açıkken durur. Telefonda
+"Animasyonları kaldır" (erişilebilirlik) açıksa desen hiç hareket etmez.
+
 Ayrıntılı ilerleme notları `ILERLEME.md`, API'de bulunmadığı için
 gizlenen özellikler `API_EKSIKLERI.md` dosyasındadır.
 
 ## APK'yı kurmak
 
-Hazır hata ayıklama (debug) APK'ları iki türdür:
+Hazır APK'lar:
 
-| Dosya | Mod |
-| --- | --- |
-| `circuif-demo-sahte.apk` | Sahte mod: sunucu gerekmez, tüm veriler uygulamanın içinde |
-| `circuif-demo-gercek.apk` | Gerçek sunucu modu: `http://10.0.2.2:8000` adresindeki sunucuya bağlanır |
+| Dosya | Derleme | Mod | Nereye | Boyut |
+| --- | --- | --- | --- | --- |
+| `circuif-demo-sahte.apk` | debug, tüm işlemci mimarileri | Sahte mod: sunucu gerekmez, tüm veriler uygulamanın içinde | Emülatör ya da telefon | ~220 MB |
+| `circuif-demo-gercek.apk` | debug, tüm işlemci mimarileri | Gerçek sunucu modu: `http://10.0.2.2:8000` adresindeki sunucuya bağlanır | Yalnız emülatör | ~220 MB |
+| `circuif-demo-sahte-x86_64-release.apk` | release, x86_64 | Sahte mod | Emülatör (x86_64 sistem görüntüsü) | ~27 MB |
+| `circuif-demo-sahte-arm64-release.apk` | release, arm64-v8a | Sahte mod | Telefon (ör. Pixel 8) | ~26 MB |
+
+Hangisi: emülatörde gerçek sunucuyla denemek için `circuif-demo-gercek.apk`,
+sunucusuz denemek için `circuif-demo-sahte-x86_64-release.apk` (ya da
+`circuif-demo-sahte.apk`). Telefonda `circuif-demo-sahte-arm64-release.apk`:
+release derlemesi daha küçük ve daha hızlıdır; debug APK'lar da telefonda
+çalışır ama belirgin biçimde yavaştır.
+
+Release APK'ları yalnız sahte moddadır: release derlemesi sunucu adresi
+olarak yalnız `https` kabul eder (`Env.validate`), demo sunucusu ise şifresiz
+`http` ile çalışır. Release APK'lar Flutter'ın hata ayıklama anahtarıyla
+imzalıdır (depoya anahtar deposu konmadı); mağazaya yüklenemez, kurulum
+için yeterlidir. Aynı paket adı farklı anahtarla kurulu ise önce eskisini
+kaldır (`adb uninstall org.circuif.circuif`).
 
 **Android emülatörüne kurmak:** emülatörü başlat, APK dosyasını sürükleyip
 emülatör penceresinin üzerine bırak. Kurulum bitince uygulama listesinde
@@ -91,6 +137,10 @@ veriler başa döner.
 ```sh
 flutter run --dart-define-from-file=config/fake.json
 flutter build apk --debug --dart-define-from-file=config/fake.json
+
+# Release, işlemci mimarisi başına ayrı APK (build/app/outputs/flutter-apk/
+# altında app-arm64-v8a-release.apk, app-x86_64-release.apk, ...):
+flutter build apk --release --split-per-abi --dart-define-from-file=config/fake.json
 ```
 
 Sahte modun demo hesapları (şifre olarak **en az 10 karakterli herhangi
@@ -132,9 +182,13 @@ flutter build apk --debug --dart-define=CIRCUIF_API_BASE_URL=http://192.168.1.20
 
 Önemli noktalar:
 
-- Hata ayıklama derlemesi yalnızca `localhost`, `127.0.0.1` ve `10.0.2.2`
-  için şifresiz HTTP'ye izin verir. Yerel ağ adresi gibi başka bir
-  adreste sunucu HTTPS ile sunulmalıdır.
+- Hata ayıklama (debug) derlemesi her `http` adresine bağlanabilir
+  (emülatör için `10.0.2.2`, telefon için bilgisayarın yerel ağ adresi).
+  Uygulamanın bütün trafiği (REST, mesaj WebSocket'i, görseller) Dart'ın
+  `dart:io` katmanından geçer ve Android'in `network_security_config.xml`
+  dosyası bu katmana uygulanmaz; o dosya yalnız yerel Android HTTP
+  yığınları için geçerlidir. Release derlemesi ise sunucu adresi olarak
+  yalnız `https` kabul eder (`Env.validate`).
 - **Sunucunun depolama adresleri de `10.0.2.2` olmalıdır.** Fotoğraf
   yükleme formları (ön imzalı `POST`) ve görsel adresleri sunucunun depolama
   ayarından gelir; `127.0.0.1` içeren bir adres emülatörde emülatörün
@@ -192,6 +246,15 @@ xvfb-run -a flutter test integration_test/real_backend_test.dart -d linux \
   --dart-define=CIRCUIF_REAL_BACKEND=true \
   --dart-define=CIRCUIF_REAL_BACKEND_PASSWORD=<tohum hesaplarının şifresi>
 
+# Kostik gölgelendiricinin cihazda yüklenip çizildiği (masaüstü ya da
+# emülatör)
+xvfb-run -a flutter test integration_test/caustics_test.dart -d linux
+
+# Yerel H3 kütüphanesinin (h3_flutter) başvuru vektörleriyle doğrulanması
+# (masaüstü ya da emülatör; `flutter test` ana makinede kütüphaneyi
+# yükleyemediği için birim testleri TestH3Service kullanır)
+xvfb-run -a flutter test integration_test/h3_service_test.dart -d linux
+
 # Yasak içerik taraması (atıf, tamamlanmamış iş işaretleri, print,
 # analiz bastırma, koordinata benzeyen sayılar ...)
 dart run tool/check_forbidden.dart
@@ -206,7 +269,25 @@ Masaüstü uçtan uca testlerini aynı proje klasöründe aynı anda çalıştı
 
 `test/real_backend/` altındaki depo testleri yalnızca
 `CIRCUIF_REAL_BACKEND_URL` ortam değişkeni verildiğinde çalışır; aksi
-halde atlanır.
+halde atlanır. Mesaj WebSocket'i denetimi
+(`test/real_backend/messages_socket_test.dart`: bir hesap REST ile yazar,
+öteki soketten alır) ayrıca `CIRCUIF_REAL_BACKEND_PEER_EMAIL` ister (aynı
+şifre; ilk hesabın ona yazabilmesi gerekir, ör. Ayşe -> Can); gönderdiği
+mesajları siler, sohbeti gönderen için temizler ve alıcıda oluşan mesaj
+bildirimlerini okundu yapar.
+
+**Canlı mesajlar.** Uygulama ön plandayken ve oturum açıkken
+`ws(s)://<sunucu>/api/v1/messages/ws` adresine bağlanır; token adreste ya
+da başlıkta değil ilk çerçevede (`hello`) gider. Soketten gelen `events`
+yoklamayla aynı yoldan gelen kutusuna ve açık sohbete uygulanır, sonra
+onaylanır (`ack`). Bağlantı koparsa 1-30 sn tam rastgele üstel bekleme ile
+yeniden bağlanır (ilk denemede de 1-2 sn arası rastgele, böylece sunucu
+yeniden başlayınca istemciler aynı anda gelmez), son uygulanan imleçten
+devam eder. `ready`'den sonra 30 saniye canlı kalmadan kopan bağlantı da
+başarısız sayılır; üç başarısız denemeden sonra yalnız 2 dakikada bir
+dener. Soket canlı değilken
+yoklama her zamanki gibi çalışır (sohbet açıkken 5 sn, değilse 30 sn).
+Sahte modda soket sahte mesaj dünyasının eşitleme günlüğünden beslenir.
 
 ## Proje yapısı
 
@@ -215,13 +296,16 @@ lib/
   main.dart, app/          Açılış, Env, yönlendirici (go_router), kabuk ve sekmeler,
                            açılış ekranı, rota sabitleri (routes.dart)
   core/                    ApiClient (dio), oturum ve jeton yenileme, DTO'lar,
-                           medya yükleme, EXIF, konum, hata mesajları
+                           medya yükleme, EXIF, konum, hata mesajları,
+                           ağ durumu (connectivity/), izin açıklamaları ve
+                           sistem ayarları (permissions/)
   design_system/           Renk/yazı belirteçleri, açık ve koyu tema, ortak bileşenler
   features/<özellik>/      Her özellik: data (HTTP), domain (modeller, arayüzler),
                            presentation (ekranlar), <özellik>_providers.dart
   fake_api/                Sahte sunucu: çekirdek dünya ve özellik başına sahte durum
   l10n/                    ARB parçaları, birleşik app_tr.arb, üretilen sınıflar
 assets/                    Inter yazı tipi (OFL), fikstür görselleri
+shaders/                   caustics.frag (kostik ışık gölgelendiricisi)
 config/                    fake.json, local.json.example
 integration_test/          Uçtan uca testler (sahte mod ve gerçek sunucu)
 test/                      Birim ve widget testleri (özellik başına klasörler,
@@ -237,8 +321,27 @@ android/                   org.circuif.circuif, en düşük SDK 26, yedekleme ka
 ## Gizlilik
 
 - Ekranda hiçbir yerde koordinat sayısı gösterilmez; konum yalnızca API'nin
-  verdiği biçimde çizilir (gizli: "Konum gizli"; yaklaşık: bölge dairesi,
-  iğne yok; hassas ve endemik türler: yalnızca bölge veya ısı haritası).
+  verdiği biçimde çizilir (gizli: "Konum gizli"; yaklaşık: H3 bölge
+  altıgeni, iğne yok; hassas ve endemik türler: yalnızca bölge veya ısı
+  haritası).
+- "Yakınımda" ve "Konumuma git" yalnız kullanıcı istediğinde, kendi
+  "Neden konum?" açıklamasından sonra konum okur; konum hemen çözünürlük 6
+  hücresine çevrilir, yalnız hücre bellekte tutulur ve en fazla 5 dakikada
+  bir, yalnız uygulama ön plandayken yenilenir. Önce düşük doğruluk
+  istenir; ağ konumu olmayan cihazlarda (emülatör) son bilinen konum (en
+  çok 10 dakikalık), o da yoksa tek bir hassas okuma kullanılır, ama yine
+  yalnız hücre işlevden çıkar. Hücre `near` olarak yalnız akıştaki
+  "Yakınımda" açıkken akış ve "Yakında neler var?" isteklerinde gider;
+  "Konumuma git" yalnız haritayı taşır. Kalıcı reddedilen izinde ya da
+  kapalı konum servisinde bildirimde "Ayarları aç" / "Konum ayarlarını aç"
+  çıkar; konum bir kez alınamazsa "Yakınımda" kapanmaz, önceki hücre
+  kullanılır.
+- Galeri fotoğraflarının EXIF konumu: Android 10 ve sonrasında sistem,
+  `ACCESS_MEDIA_LOCATION` izni çalışırken verilmemiş uygulamalara
+  fotoğrafın konumunu silerek verir. Uygulama bu izni istemediği için
+  telefonda galeriden seçilen fotoğraf konumsuz gelir ve konum haritadan
+  seçilir (kamerayla çekilen fotoğrafta cihaz konumu kullanılır). Sahte
+  modun örnek galeri fotoğrafı ve masaüstü testleri EXIF konumunu okur.
 - Ham GPS yalnızca gözlem gönderirken (`POST /observations`) kullanılır,
   bellekte tutulur, diske ve günlüğe yazılmaz.
 - Telemetri, analiz, reklam ve uzaktan yapılandırma yoktur.
