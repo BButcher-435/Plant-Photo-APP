@@ -119,6 +119,10 @@ void main() {
       );
     }
 
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('profile.tab.badges')),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('profile.tab.badges')));
     await tester.pumpAndSettle();
     expect(

@@ -2,6 +2,7 @@
 /// other users. A `null` user id means the caller.
 library;
 
+import 'package:circuif/core/api/api_exception.dart';
 import 'package:circuif/core/auth/session_controller.dart';
 import 'package:circuif/design_system/design_system.dart';
 import 'package:circuif/features/posts/domain/post_models.dart';
@@ -41,6 +42,13 @@ final journalPagerProvider = NotifierProvider.autoDispose
         idOf: (entry) => entry.observationId,
       ),
     );
+
+/// Whether [error] is the API's answer that another user's journal or
+/// inventory is not viewable: 404 `user_not_found`, whatever the reason
+/// (API_NOTES.md 13 asks the UI not to tell them apart). The caller's own
+/// journal (`userId == null`) is never hidden.
+bool isHiddenJournal(String? userId, Object? error) =>
+    userId != null && error is ProblemException && error.status == 404;
 
 /// The journal summary of a user (`null`: the caller).
 final journalSummaryProvider = FutureProvider.autoDispose

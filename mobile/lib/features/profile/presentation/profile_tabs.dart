@@ -72,7 +72,9 @@ class JournalTab extends ConsumerWidget {
       keyPrefix: 'journal',
       separator: const SizedBox(height: CircuifSpacing.sm),
       padding: const EdgeInsets.all(CircuifSpacing.md),
-      errorMessage: (context, error) => problemMessage(l10n, error),
+      errorMessage: (context, error) => isHiddenJournal(userId, error)
+          ? l10n.socialJournalUnavailable
+          : problemMessage(l10n, error),
       empty: EmptyView(
         key: const ValueKey('journal.empty'),
         icon: Icons.menu_book_outlined,

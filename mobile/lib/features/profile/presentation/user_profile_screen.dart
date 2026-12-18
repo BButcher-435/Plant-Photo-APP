@@ -9,6 +9,7 @@ import 'package:circuif/core/auth/session_controller.dart';
 import 'package:circuif/core/l10n/problem_messages.dart';
 import 'package:circuif/design_system/design_system.dart';
 import 'package:circuif/features/feed/feed_providers.dart';
+import 'package:circuif/features/profile/presentation/inventory_tab.dart';
 import 'package:circuif/features/profile/presentation/own_profile_screen.dart';
 import 'package:circuif/features/profile/presentation/profile_header.dart';
 import 'package:circuif/features/profile/presentation/profile_state.dart';
@@ -24,14 +25,14 @@ import 'package:material_ui/material_ui.dart';
 
 /// Profile of [userId]: header with counts, follow (`pending` for private
 /// profiles: "İstek gönderildi"), message, block and report; tabs posts,
-/// journal and badges when `content_visible`. The session user's own id
+/// journal, inventory and badges when `content_visible`. The session user's own id
 /// shows the own profile.
 ///
 /// Keys: `userProfile.screen`, `userProfile.follow`, `userProfile.message`,
 /// `userProfile.menu`, `userProfile.block`, `userProfile.report`,
 /// `userProfile.unblock`, `userProfile.private`, `userProfile.unavailable`,
 /// `userProfile.blocked`, `userProfile.followsYou`,
-/// `userProfile.tab.<posts|journal|badges>`.
+/// `userProfile.tab.<posts|journal|inventory|badges>`.
 class UserProfileScreen extends ConsumerWidget {
   /// Creates the screen.
   const UserProfileScreen({super.key, required this.userId});
@@ -191,9 +192,13 @@ class _LoadedState extends ConsumerState<_Loaded> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final p = _p;
-    final totals = p.contentVisible
-        ? ref.watch(journalSummaryProvider(p.id)).value?.totals
+    final summary = p.contentVisible
+        ? ref.watch(journalSummaryProvider(p.id))
         : null;
+    // A 404 on a reload hides the totals loaded before, like the inventory.
+    final totals = summary == null || isHiddenJournal(p.id, summary.error)
+        ? null
+        : summary.value?.totals;
     final status = p.viewerFollowStatus;
     final followButton = switch (status) {
       null => PrimaryButton(
@@ -297,6 +302,10 @@ class _LoadedState extends ConsumerState<_Loaded> {
         text: l10n.socialTabJournal,
       ),
       Tab(
+        key: const ValueKey('userProfile.tab.inventory'),
+        text: l10n.socialTabInventory,
+      ),
+      Tab(
         key: const ValueKey('userProfile.tab.badges'),
         text: l10n.socialTabBadges,
       ),
@@ -311,13 +320,16 @@ class _LoadedState extends ConsumerState<_Loaded> {
             SliverToBoxAdapter(child: header),
             SliverPersistentHeader(
               pinned: true,
-              delegate: ProfileTabBarDelegate(TabBar(tabs: tabs)),
+              delegate: ProfileTabBarDelegate(
+                TabBar(isScrollable: true, tabs: tabs),
+              ),
             ),
           ],
           body: TabBarView(
             children: [
               ProfilePostsTab(userId: p.id),
               JournalTab(userId: p.id),
+              InventoryTab(userId: p.id),
               BadgesTab(userId: p.id),
             ],
           ),

@@ -715,5 +715,68 @@
   "socialSpeciesObserve": "Bunu gözlemledim",
   "@socialSpeciesObserve": {
     "description": "S11 action opening capture with the species preselected"
+  },
+  "socialTabInventory": "Envanter",
+  "@socialTabInventory": {
+    "description": "S12/S13 tab with the per-category species breakdown"
+  },
+  "socialInventoryCategoryCounts": "{species} tür · {observations} gözlem",
+  "@socialInventoryCategoryCounts": {
+    "description": "Inventory category section subtitle",
+    "placeholders": {
+      "species": {
+        "type": "int"
+      },
+      "observations": {
+        "type": "int"
+      }
+    }
+  },
+  "socialInventoryCategoryOther": "Diğer",
+  "@socialInventoryCategoryOther": {
+    "description": "Inventory category whose names the API returns as null (no longer active)"
+  },
+  "socialInventorySpeciesCount": "{count} gözlem",
+  "@socialInventorySpeciesCount": {
+    "description": "Observation count of one inventory species row",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "socialInventoryFirstSeen": "İlk: {date}",
+  "@socialInventoryFirstSeen": {
+    "description": "First observation date of one inventory species row",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "socialInventoryMore": "ve {count} tür daha",
+  "@socialInventoryMore": {
+    "description": "Species of a category the inventory does not list (the API lists at most 500)",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "socialInventoryEmpty": "Doğrulanan gözlemlerindeki türler burada kategori kategori listelenecek.",
+  "@socialInventoryEmpty": {
+    "description": "Own empty inventory"
+  },
+  "socialInventoryEmptyOther": "Görüntülenebilecek doğrulanmış tür yok.",
+  "@socialInventoryEmptyOther": {
+    "description": "Another user's empty inventory (as far as the viewer may see)"
+  },
+  "socialInventoryUnavailable": "Bu kullanıcının envanteri görüntülenemiyor.",
+  "@socialInventoryUnavailable": {
+    "description": "404 user_not_found on another user's inventory; the reason is not guessed"
+  },
+  "socialJournalUnavailable": "Bu kullanıcının ajandası görüntülenemiyor.",
+  "@socialJournalUnavailable": {
+    "description": "404 user_not_found on another user's journal; the reason is not guessed"
   }
 }

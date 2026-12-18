@@ -10,6 +10,7 @@ import 'package:circuif/core/l10n/problem_messages.dart';
 import 'package:circuif/core/models/enums.dart';
 import 'package:circuif/design_system/design_system.dart';
 import 'package:circuif/features/posts/presentation/saved_screen.dart';
+import 'package:circuif/features/profile/presentation/inventory_tab.dart';
 import 'package:circuif/features/profile/presentation/profile_header.dart';
 import 'package:circuif/features/profile/presentation/profile_state.dart';
 import 'package:circuif/features/profile/presentation/profile_tabs.dart';
@@ -21,12 +22,13 @@ import 'package:material_ui/material_ui.dart';
 
 /// Own profile: header with counts and journal totals, "Gözlemlerim",
 /// "Profili düzenle", "Uzman Paneli" (experts only), the menu and the tabs
-/// posts, journal ("Ajanda"), badges and saved items.
+/// posts, journal ("Ajanda"), inventory ("Envanter"), badges and saved
+/// items.
 ///
 /// Keys: `profile.screen`, `profile.menu`, `profile.menu.<entry>`,
 /// `profile.logout`, `profile.notifications`, `profile.myObservations`,
 /// `profile.edit`, `profile.reviewPanel`, `profile.tab.<posts|journal|
-/// badges|saved>` and the header keys `profile.followers`,
+/// inventory|badges|saved>` and the header keys `profile.followers`,
 /// `profile.following`, `profile.totals`.
 class OwnProfileScreen extends ConsumerWidget {
   /// Creates the tab root.
@@ -60,6 +62,10 @@ class OwnProfileScreen extends ConsumerWidget {
       Tab(
         key: const ValueKey('profile.tab.journal'),
         text: l10n.socialTabJournal,
+      ),
+      Tab(
+        key: const ValueKey('profile.tab.inventory'),
+        text: l10n.socialTabInventory,
       ),
       Tab(
         key: const ValueKey('profile.tab.badges'),
@@ -140,6 +146,7 @@ class OwnProfileScreen extends ConsumerWidget {
             children: [
               ProfilePostsTab(userId: user.id),
               const JournalTab(userId: null),
+              const InventoryTab(userId: null),
               const BadgesTab(userId: null),
               const SavedItemsList(),
             ],

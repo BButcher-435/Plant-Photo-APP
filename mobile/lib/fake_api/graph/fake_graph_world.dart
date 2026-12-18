@@ -412,15 +412,27 @@ final class FakeGraphWorld {
     return entries.reversed.toList();
   }
 
-  /// The journal summary of [userId] for [viewerId].
+  /// The journal summary of [userId] for [viewerId]: categories in display
+  /// order (active ones in catalogue order, others by code), species
+  /// earliest first, over the entries [viewerId] may see.
   JournalSummaryOut summary(String userId, String viewerId) {
     final entries = journal(userId, viewerId).reversed.toList();
     final byCategory = <String, List<JournalEntryOut>>{};
     for (final e in entries) {
       byCategory.putIfAbsent(e.categoryCode, () => []).add(e);
     }
+    final active = [
+      for (final c in backend.categories)
+        if (byCategory.containsKey(c.code)) c.code,
+    ];
+    final order = [
+      ...active,
+      ...(byCategory.keys.where((code) => !active.contains(code)).toList()
+        ..sort()),
+    ];
     final categories = <JournalCategoryOut>[];
-    for (final MapEntry(key: code, value: list) in byCategory.entries) {
+    for (final code in order) {
+      final list = byCategory[code]!;
       final tallies = <String, JournalSpeciesTallyOut>{};
       for (final e in list) {
         final previous = tallies[e.species.id];
