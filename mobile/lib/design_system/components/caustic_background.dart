@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 
 import 'package:circuif/design_system/components/caustic_painter.dart';
 import 'package:circuif/design_system/components/caustic_shader.dart';
+import 'package:circuif/design_system/motion_policy.dart';
 import 'package:circuif/design_system/tokens.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -30,8 +31,9 @@ enum CausticQuality {
 }
 
 /// The tier for a background: animated only when [motion] is
-/// [CausticMotion.auto], the app allows animation (bootstrap) and the
-/// platform "reduce motion" flag is off.
+/// [CausticMotion.auto], the app allows animation (bootstrap) and reduced
+/// motion (platform flag or the in-app "Hareketi azalt", [MotionPolicy])
+/// is off.
 CausticQuality causticQuality({
   required CausticMotion motion,
   required bool animationAllowed,
@@ -242,7 +244,7 @@ class _CausticBackgroundState extends ConsumerState<CausticBackground>
           ? CausticMotion.still
           : widget.motion,
       animationAllowed: runtime.animationAllowed,
-      reducedMotion: MediaQuery.maybeDisableAnimationsOf(context) ?? false,
+      reducedMotion: MotionPolicy.of(context).reduced,
     );
     _useProgram((overrides?.forcePainter ?? false) ? null : runtime.program);
     _updateTicker();

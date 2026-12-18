@@ -1,5 +1,5 @@
-/// S25 app settings: local preferences, privacy information, licences,
-/// about, and the fake-server panel in fake mode.
+/// S25 app settings: local preferences (theme, reduced motion), privacy
+/// information, licences, about, and the fake-server panel in fake mode.
 library;
 
 import 'dart:async';
@@ -91,6 +91,8 @@ class AppSettingsScreen extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: CircuifSpacing.md),
+          const _MotionSetting(),
+          const SizedBox(height: CircuifSpacing.md),
           const Divider(),
           ListTile(
             key: const ValueKey('appSettings.privacy'),
@@ -126,6 +128,52 @@ class AppSettingsScreen extends ConsumerWidget {
           const SizedBox(height: CircuifSpacing.xxl),
         ],
       ),
+    );
+  }
+}
+
+/// "Hareketi azalt" (`appSettings.motion`): Sistem / Açık / Kapalı, stored
+/// on the device and applied app-wide by `MotionPolicyScope`
+/// (DESIGN_SYSTEM.md 9.3).
+class _MotionSetting extends ConsumerWidget {
+  const _MotionSetting();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final setting = ref.watch(reduceMotionProvider);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SettingsSectionHeader(l10n.accountMotionTitle),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: CircuifSpacing.lg),
+          child: SegmentedButton<ReduceMotion>(
+            key: const ValueKey('appSettings.motion'),
+            segments: [
+              ButtonSegment(
+                value: ReduceMotion.system,
+                label: Text(l10n.accountMotionSystem),
+              ),
+              ButtonSegment(
+                value: ReduceMotion.on,
+                label: Text(l10n.accountMotionOn),
+              ),
+              ButtonSegment(
+                value: ReduceMotion.off,
+                label: Text(l10n.accountMotionOff),
+              ),
+            ],
+            selected: {setting},
+            onSelectionChanged: (selection) => unawaited(
+              ref
+                  .read(reduceMotionProvider.notifier)
+                  .setReduceMotion(selection.first),
+            ),
+          ),
+        ),
+        SettingsHelpText(l10n.accountMotionHint),
+      ],
     );
   }
 }

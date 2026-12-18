@@ -66,12 +66,16 @@ class ErrorView extends StatelessWidget {
     this.onRetry,
     this.retryKey,
     this.title,
+    this.retryEnabled = true,
   });
 
   final String message;
   final VoidCallback? onRetry;
   final Key? retryKey;
   final String? title;
+
+  /// `false` shows the retry button disabled (a 429 wait is running).
+  final bool retryEnabled;
 
   @override
   Widget build(BuildContext context) {
@@ -90,7 +94,7 @@ class ErrorView extends StatelessWidget {
               key: retryKey,
               label: l10n.commonRetry,
               icon: Icons.refresh_rounded,
-              onPressed: onRetry,
+              onPressed: retryEnabled ? onRetry : null,
             ),
     );
   }
@@ -151,11 +155,15 @@ class InlineErrorRow extends StatelessWidget {
     required this.message,
     required this.onRetry,
     this.retryKey,
+    this.retryEnabled = true,
   });
 
   final String message;
   final VoidCallback onRetry;
   final Key? retryKey;
+
+  /// `false` shows the retry button disabled (a 429 wait is running).
+  final bool retryEnabled;
 
   @override
   Widget build(BuildContext context) {
@@ -175,7 +183,7 @@ class InlineErrorRow extends StatelessWidget {
           TertiaryButton(
             key: retryKey,
             label: AppLocalizations.of(context).commonRetry,
-            onPressed: onRetry,
+            onPressed: retryEnabled ? onRetry : null,
           ),
         ],
       ),

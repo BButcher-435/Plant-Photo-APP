@@ -343,13 +343,19 @@ class _Notices extends ConsumerWidget {
     }
     final until = state.rateLimitedUntil;
     if (until != null) {
-      final now = ref.read(clockProvider).now();
-      final seconds = until.difference(now).inSeconds.clamp(1, 3600);
+      // Counts down once per second and disappears at zero; the controller
+      // loads the layers again when the wait is over.
       children.add(
-        _MapBanner(
-          key: const ValueKey('map.rateLimited'),
-          icon: Icons.hourglass_top_rounded,
-          text: rateLimitedMessage(l10n, seconds),
+        CountdownBuilder(
+          until: until,
+          now: ref.read(clockProvider).now,
+          builder: (context, seconds) => seconds <= 0
+              ? const SizedBox.shrink()
+              : _MapBanner(
+                  key: const ValueKey('map.rateLimited'),
+                  icon: Icons.hourglass_top_rounded,
+                  text: rateLimitedMessage(l10n, seconds),
+                ),
         ),
       );
     }

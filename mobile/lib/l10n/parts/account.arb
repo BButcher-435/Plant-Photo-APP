@@ -410,6 +410,26 @@
   "@accountThemeDark": {
     "description": "Theme dark"
   },
+  "accountMotionTitle": "Hareketi azalt",
+  "@accountMotionTitle": {
+    "description": "App settings section title of the reduced-motion setting"
+  },
+  "accountMotionSystem": "Sistem",
+  "@accountMotionSystem": {
+    "description": "Reduced motion follows the device setting"
+  },
+  "accountMotionOn": "Açık",
+  "@accountMotionOn": {
+    "description": "Reduced motion always on"
+  },
+  "accountMotionOff": "Kapalı",
+  "@accountMotionOff": {
+    "description": "Reduced motion: the app adds no reduction of its own"
+  },
+  "accountMotionHint": "Açıkken arka plandaki ışık durur, sayfalar kısa bir geçişle açılır ve göstergeler anında değişir. Sistem, cihazın \"Animasyonları kaldır\" ayarını izler. Kapalı yalnızca uygulamanın kendi azaltmasını kapatır; cihaz ayarı açıksa hareket yine azalır.",
+  "@accountMotionHint": {
+    "description": "Explanation below the reduced-motion setting"
+  },
   "accountAppPrivacyTitle": "Konum ve gizlilik",
   "@accountAppPrivacyTitle": {
     "description": "App settings privacy info"

@@ -334,5 +334,9 @@
   "feedReportComment": "Şikayet et",
   "@feedReportComment": {
     "description": "Action reporting another user's comment"
+  },
+  "feedRateLimitEnded": "Bekleme süresi doldu. Şimdi tekrar deneyebilirsin.",
+  "@feedRateLimitEnded": {
+    "description": "Feed error text after a 429 wait has run out; the retry button is enabled again"
   }
 }

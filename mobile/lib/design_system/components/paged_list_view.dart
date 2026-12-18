@@ -32,6 +32,8 @@ typedef ErrorMessageBuilder = String Function(
 /// - when the device comes back online, a visible list reloads page 1.
 ///
 /// [header] is shown above the items (also in the empty state).
+/// [retryLocked] disables the retry buttons while a 429 wait runs;
+/// [refreshErrorBanner] may replace [OfflineBanner] for a failed refresh.
 class PagedListView<T> extends ConsumerWidget {
   /// Creates the list.
   const PagedListView({
@@ -45,6 +47,8 @@ class PagedListView<T> extends ConsumerWidget {
     this.padding = const EdgeInsets.symmetric(vertical: CircuifSpacing.md),
     this.errorMessage,
     this.reverse = false,
+    this.retryLocked = false,
+    this.refreshErrorBanner,
   });
 
   /// The pager provider of this list.
@@ -75,6 +79,14 @@ class PagedListView<T> extends ConsumerWidget {
   /// Builds from the bottom (chat history, newest first).
   final bool reverse;
 
+  /// Disables the retry buttons (a rate-limit wait is running).
+  final bool retryLocked;
+
+  /// The banner above the kept items after a failed refresh; `null` from
+  /// the builder (or no builder) shows [OfflineBanner].
+  final Widget? Function(BuildContext context, Object error)?
+  refreshErrorBanner;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(provider);
@@ -104,6 +116,7 @@ class PagedListView<T> extends ConsumerWidget {
         retryKey: ValueKey('$keyPrefix.error.retry'),
         message: messageFor(state.firstError!),
         onRetry: pager.retry,
+        retryEnabled: !retryLocked,
       );
     }
 
@@ -148,6 +161,7 @@ class PagedListView<T> extends ConsumerWidget {
                 errorMessage?.call(context, state.moreError!) ??
                 l10n.commonErrorLoadMore,
             onRetry: pager.retry,
+            retryEnabled: !retryLocked,
           );
         }
         return Padding(
@@ -164,12 +178,17 @@ class PagedListView<T> extends ConsumerWidget {
     );
 
     final refreshable = RefreshIndicator(onRefresh: pager.refresh, child: list);
-    if (state.refreshError == null || OfflineBannerScope.showingOf(context)) {
+    final refreshError = state.refreshError;
+    if (refreshError == null) {
+      return refreshable;
+    }
+    final banner = refreshErrorBanner?.call(context, refreshError);
+    if (banner == null && OfflineBannerScope.showingOf(context)) {
       return refreshable;
     }
     return Column(
       children: [
-        const OfflineBanner(),
+        banner ?? const OfflineBanner(),
         Expanded(child: refreshable),
       ],
     );

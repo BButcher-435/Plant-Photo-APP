@@ -3,9 +3,11 @@ import 'dart:async';
 import 'package:circuif/app/nav_actions.dart';
 import 'package:circuif/app/routes.dart';
 import 'package:circuif/core/api/api_exception.dart';
+import 'package:circuif/core/core_providers.dart';
 import 'package:circuif/core/l10n/problem_messages.dart';
 import 'package:circuif/core/location/nearby.dart';
 import 'package:circuif/design_system/design_system.dart';
+import 'package:circuif/features/feed/application/feed_rate_limit.dart';
 import 'package:circuif/features/feed/domain/feed_repository.dart';
 import 'package:circuif/features/feed/feed_providers.dart';
 import 'package:circuif/features/posts/domain/post_models.dart';
@@ -22,6 +24,9 @@ import 'package:material_ui/material_ui.dart';
 /// `feed_expired` reloads page 1 and shows "Akış yenilendi"; 422
 /// `invalid_cursor` reloads page 1 silently. `near` (a resolution-6 cell)
 /// is sent only after the user turns "Yakınımda" on and grants location.
+/// A 429 locks the whole page until `Retry-After` has passed: no tab sends
+/// a request, the error texts count down and the retry buttons stay
+/// disabled until the wait is over.
 class FeedScreen extends StatelessWidget {
   /// Creates the tab root.
   const FeedScreen({super.key});
@@ -180,11 +185,54 @@ class _FeedListState extends ConsumerState<FeedList>
     final state = ref.watch(provider);
     final home = widget.tab == FeedTab.home;
     final prefix = home ? 'feed.home' : 'feed.explore';
+    // Page-level 429 lock: while the wait runs, the error texts count down
+    // once per second and every retry button of the page is disabled.
+    return CountdownBuilder(
+      until: ref.watch(feedRateLimitProvider),
+      now: ref.read(clockProvider).now,
+      builder: (context, secondsLeft) {
+        String messageFor(Object error) => !isRateLimited(error)
+            ? problemMessage(l10n, error)
+            : secondsLeft > 0
+            ? rateLimitedMessage(l10n, secondsLeft)
+            : l10n.feedRateLimitEnded;
+        return _list(
+          context,
+          state: state,
+          home: home,
+          prefix: prefix,
+          secondsLeft: secondsLeft,
+          messageFor: messageFor,
+        );
+      },
+    );
+  }
+
+  Widget _list(
+    BuildContext context, {
+    required PagedState<PostCardOut> state,
+    required bool home,
+    required String prefix,
+    required int secondsLeft,
+    required String Function(Object error) messageFor,
+  }) {
+    final l10n = AppLocalizations.of(context);
+    final provider = feedPagerProvider(widget.tab);
     return PagedListView<PostCardOut>(
       key: ValueKey('$prefix.list'),
       provider: provider,
       keyPrefix: 'feed',
-      errorMessage: (context, error) => problemMessage(l10n, error),
+      errorMessage: (context, error) => messageFor(error),
+      retryLocked: secondsLeft > 0,
+      refreshErrorBanner: (context, error) => !isRateLimited(error)
+          ? null
+          : InlineErrorRow(
+              key: const ValueKey('feed.rateLimited'),
+              retryKey: const ValueKey('feed.rateLimited.retry'),
+              message: messageFor(error),
+              retryEnabled: secondsLeft <= 0,
+              onRetry: () => unawaited(ref.read(provider.notifier).refresh()),
+            ),
       empty: home
           ? EmptyView(
               key: const ValueKey('feed.empty'),

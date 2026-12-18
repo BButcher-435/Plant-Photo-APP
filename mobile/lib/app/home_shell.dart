@@ -88,6 +88,10 @@ class HomeShell extends ConsumerWidget {
               const OfflineBanner(key: ValueKey('shell.offlineBanner')),
             NavigationBar(
               key: const ValueKey('nav.bar'),
+              // Reduced motion: the indicator switches instantly.
+              animationDuration: MotionPolicy.of(context).reduced
+                  ? Duration.zero
+                  : null,
               selectedIndex: index,
               onDestinationSelected: (selected) => navigationShell.goBranch(
                 selected,
