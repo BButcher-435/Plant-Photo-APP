@@ -58,6 +58,17 @@ FORBIDDEN_PAYLOAD_FIELDS: Final = SENSITIVE_COLUMN_NAMES | frozenset(
         "comment",
         "ip_address",
         "user_agent",
+        # Free text of posts, comments, messages, profiles, reports and tickets,
+        # and credentials (Phase 4).
+        "body",
+        "bio",
+        "caption",
+        "details",
+        "subject",
+        "text",
+        "response",
+        "token",
+        "password_hash",
     }
 )
 
@@ -157,6 +168,164 @@ class ObservationVerificationRevoked(_ObservationEvent):
     reason: Literal["duplicate"]
     original_observation_id: UUID
     revoked_at: AwareDatetime
+
+
+class ObservationVisibilityChanged(_ObservationEvent):
+    """Content visibility and/or location visibility of an observation changed.
+
+    Consumers re-read the committed observation (``lock_projection_facts``);
+    the payload carries no visibility value on purpose.
+    """
+
+    event_type: ClassVar[str] = "observation.visibility_changed"
+
+    changed_at: AwareDatetime
+
+
+class _PostEvent(DomainEvent):
+    aggregate_type: ClassVar[str] = "post"
+
+    post_id: UUID
+    author_id: UUID
+
+    def aggregate_id(self) -> str:
+        return str(self.post_id)
+
+
+class PostStateChanged(_PostEvent):
+    """A post became published, held, removed, restored or deleted, or its visibility changed."""
+
+    event_type: ClassVar[str] = "post.state_changed"
+
+    change: Literal["published", "held", "removed", "restored", "deleted", "visibility_changed"]
+
+
+class PostLiked(_PostEvent):
+    """``user_id`` liked the post of ``author_id`` (recorded only for a new like)."""
+
+    event_type: ClassVar[str] = "post.liked"
+
+    user_id: UUID
+
+
+class CommentPublished(DomainEvent):
+    """A comment was published on a post (held comments record nothing).
+
+    ``parent_id`` and ``parent_author_id`` are set for a reply.
+    """
+
+    event_type: ClassVar[str] = "comment.published"
+    aggregate_type: ClassVar[str] = "comment"
+
+    comment_id: UUID
+    post_id: UUID
+    post_author_id: UUID
+    author_id: UUID
+    parent_id: UUID | None
+    parent_author_id: UUID | None
+
+    def aggregate_id(self) -> str:
+        return str(self.comment_id)
+
+
+class FollowCreated(DomainEvent):
+    """A follow edge was created: ``accepted`` at once or a ``pending`` request."""
+
+    event_type: ClassVar[str] = "follow.created"
+    aggregate_type: ClassVar[str] = "user"
+
+    follower_id: UUID
+    followee_id: UUID
+    status: Literal["accepted", "pending"]
+
+    def aggregate_id(self) -> str:
+        return str(self.followee_id)
+
+
+class FollowAccepted(DomainEvent):
+    """The followee accepted a pending follow request."""
+
+    event_type: ClassVar[str] = "follow.accepted"
+    aggregate_type: ClassVar[str] = "user"
+
+    follower_id: UUID
+    followee_id: UUID
+
+    def aggregate_id(self) -> str:
+        return str(self.followee_id)
+
+
+class MessageSent(DomainEvent):
+    """A direct message was sent; recorded only when the recipient is to be notified."""
+
+    event_type: ClassVar[str] = "message.sent"
+    aggregate_type: ClassVar[str] = "conversation"
+
+    message_id: UUID
+    conversation_id: UUID
+    sender_id: UUID
+    recipient_id: UUID
+    sent_at: AwareDatetime
+
+    def aggregate_id(self) -> str:
+        return str(self.conversation_id)
+
+
+class UserLocationPreferenceApplied(DomainEvent):
+    """The user asked to apply the current location preference to existing observations."""
+
+    event_type: ClassVar[str] = "user.location_preference_applied"
+    aggregate_type: ClassVar[str] = "user"
+
+    user_id: UUID
+    requested_at: AwareDatetime
+
+    def aggregate_id(self) -> str:
+        return str(self.user_id)
+
+
+class UserDeleted(DomainEvent):
+    """The account was deleted (tombstoned); the erasure consumer removes its data."""
+
+    event_type: ClassVar[str] = "user.deleted"
+    aggregate_type: ClassVar[str] = "user"
+
+    user_id: UUID
+    deleted_at: AwareDatetime
+
+    def aggregate_id(self) -> str:
+        return str(self.user_id)
+
+
+class SupportTicketAnswered(DomainEvent):
+    """A moderator answered a support ticket (``status`` is the ticket's status after it)."""
+
+    event_type: ClassVar[str] = "support.ticket_answered"
+    aggregate_type: ClassVar[str] = "support_ticket"
+
+    ticket_id: UUID
+    user_id: UUID
+    status: Literal["open", "in_progress", "resolved", "closed"]
+    answered_at: AwareDatetime
+
+    def aggregate_id(self) -> str:
+        return str(self.ticket_id)
+
+
+class AnnouncementPublished(DomainEvent):
+    """An announcement was published with ``notify``: every active user is told (in-app).
+
+    Recorded by the publish endpoint only when the moderator asked for the
+    broadcast; the notifications consumer re-reads the announcement.
+    """
+
+    event_type: ClassVar[str] = "announcement.published"
+    aggregate_type: ClassVar[str] = "announcement"
+
+    announcement_id: UUID
+
+    def aggregate_id(self) -> str:
+        return str(self.announcement_id)
 
 
 class ContestWinner(BaseModel):
@@ -284,4 +453,15 @@ EVENT_TYPES: Final[Mapping[str, type[DomainEvent]]] = build_event_registry(
     ObservationVerificationRevoked,
     ContestFinalized,
     BadgeAwarded,
+    ObservationVisibilityChanged,
+    PostStateChanged,
+    PostLiked,
+    CommentPublished,
+    FollowCreated,
+    FollowAccepted,
+    MessageSent,
+    UserLocationPreferenceApplied,
+    UserDeleted,
+    SupportTicketAnswered,
+    AnnouncementPublished,
 )

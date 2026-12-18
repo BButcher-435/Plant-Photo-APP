@@ -8,7 +8,9 @@ asyncpg. This module owns:
 * ``Database`` - lazily initialised engine / session factory, one per process.
 * ``get_db_session`` - FastAPI dependency yielding a unit-of-work session;
   ``get_read_db_session`` - the same for read-only use cases, in autocommit
-  mode (no BEGIN/ROLLBACK round trips around a request's reads).
+  mode (no BEGIN/ROLLBACK round trips around a request's reads), whose pooled
+  connection a read path gives back before waiting for something other than
+  its own statements (``release_read_connection``).
 * ``violated_constraint`` - the constraint an ``IntegrityError`` reports, for
   race-safe uniqueness checks (catch the violation, map it by name).
 
@@ -50,7 +52,7 @@ from collections import deque
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
 from datetime import datetime
-from typing import Any
+from typing import Any, Final
 
 import asyncpg
 import orjson
@@ -71,6 +73,7 @@ from sqlalchemy.orm import DeclarativeBase
 from sqlalchemy.pool import NullPool, Pool
 
 from app.core.config import DatabaseSettings
+from app.core.fair_pool import FairAsyncAdaptedQueuePool
 from app.core.logging import redact_sensitive_text
 
 # Deterministic names for every constraint/index (PostgreSQL limit: 63 bytes).
@@ -242,6 +245,8 @@ def create_engine(
         kwargs["poolclass"] = NullPool
     else:
         kwargs.update(
+            # Waiters for a connection are served in arrival order (app.core.fair_pool).
+            poolclass=FairAsyncAdaptedQueuePool,
             pool_size=settings.pool_size,
             max_overflow=settings.max_overflow,
             pool_timeout=settings.pool_timeout_seconds,
@@ -254,8 +259,33 @@ def create_engine(
     return engine
 
 
+# ``Session.info`` key marking the sessions of ``Database.read_sessionmaker`` (autocommit).
+READ_SESSION_INFO_KEY: Final = "circuif_autocommit_reads"
+
+
 def create_sessionmaker(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
     return async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
+
+
+async def release_read_connection(session: AsyncSession) -> None:
+    """Give the pooled connection of a read session back to the pool.
+
+    A session keeps the connection it checked out for its first statement
+    until it ends, also in autocommit mode, where nothing ties its statements
+    together. A read path calls this before it waits for something other than
+    its own statements (a per-process rebuild lock, another request's rebuild
+    of a shared cache): otherwise every waiter pins a connection it does not
+    use, and after a cold start the waiters hold the whole pool while the
+    requests behind them time out on the pool (503 ``service_unavailable``).
+    The next statement checks a connection out again (one pre-ping round
+    trip). Objects already loaded stay usable (``expire_on_commit=False``),
+    and so do the results already returned (asyncpg buffers their rows).
+
+    A no-op for any other session (a unit of work, a test's transactional
+    session): only autocommit reads have nothing to commit or lose.
+    """
+    if session.info.get(READ_SESSION_INFO_KEY) and session.in_transaction():
+        await session.commit()
 
 
 class DatabaseNotInitializedError(RuntimeError):
@@ -316,8 +346,11 @@ class Database:
         self._sessionmaker = create_sessionmaker(self._engine)
         # Same pool; a connection is switched to autocommit for the checkout only
         # (the asyncpg adapter does that in Python, without a round trip).
-        self._read_sessionmaker = create_sessionmaker(
-            self._engine.execution_options(isolation_level="AUTOCOMMIT")
+        self._read_sessionmaker = async_sessionmaker(
+            self._engine.execution_options(isolation_level="AUTOCOMMIT"),
+            expire_on_commit=False,
+            autoflush=False,
+            info={READ_SESSION_INFO_KEY: True},
         )
 
     @property

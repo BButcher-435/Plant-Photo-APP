@@ -34,10 +34,13 @@ Exceptions are listed in :data:`TASK_ROUTES` by exact name: the outbox relay
 (``circuif.outbox.relay``) has a queue of its own, see
 :func:`outbox_relay_queue`, and the outbox cleanup, the verification
 reconcile (``circuif.verification.reconcile``), the notifications purge
-(``circuif.maintenance.notifications_purge``) and the contest lifecycle
-(``circuif.maintenance.contest_lifecycle``) run on ``maintenance``. Tasks
-named ``circuif.default.<task>`` (the journal, notification, heatmap and
-contest consumers) fall through to the default queue; the badge consumer
+(``circuif.maintenance.notifications_purge``), the contest lifecycle
+(``circuif.maintenance.contest_lifecycle``), the media garbage collection
+(``circuif.maintenance.media_gc``) and the account erasure sweep
+(``circuif.maintenance.account_erasure_sweep``) run on ``maintenance``. Tasks
+named ``circuif.default.<task>`` (the journal, notification, heatmap,
+contest, account erasure and location preference consumers) fall through to
+the default queue; the badge consumer
 (``circuif.badges.award``) goes to ``badges`` and the feed fan-out consumer
 (``circuif.fanout.feed``) to ``fanout`` by their names.
 
@@ -69,6 +72,7 @@ from kombu.exceptions import OperationalError
 
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
+from app.core.moderation import warn_if_mock_image_adapter
 from app.workers.base import CircuifTask
 
 logger = structlog.get_logger(__name__)
@@ -118,6 +122,16 @@ FEED_TASK_NAME = "circuif.fanout.feed"
 # contests.lifecycle_interval_seconds.
 CONTESTS_TASK_NAME = "circuif.default.contests"
 CONTEST_LIFECYCLE_TASK_NAME = "circuif.maintenance.contest_lifecycle"
+# Media garbage collection (app.workers.maintenance): orphaned uploads, originals of
+# attached media and objects of discarded media, every media.gc_interval_seconds.
+MEDIA_GC_TASK_NAME = "circuif.maintenance.media_gc"
+# Account (app.workers.account): the erasure of deleted accounts and the location
+# preference consumer on the default queue, and the hourly sweep that finishes
+# pending erasures on the maintenance queue.
+ACCOUNT_ERASURE_TASK_NAME = "circuif.default.account_erasure"
+OBSERVATION_PRIVACY_TASK_NAME = "circuif.default.observation_privacy"
+ACCOUNT_ERASURE_SWEEP_TASK_NAME = "circuif.maintenance.account_erasure_sweep"
+ACCOUNT_ERASURE_SWEEP_SCHEDULE = crontab(minute=37)
 
 # Task modules every worker imports (``--include`` adds more).
 TASK_MODULES = (
@@ -130,6 +144,7 @@ TASK_MODULES = (
     "app.workers.badge",
     "app.workers.fanout",
     "app.workers.contests",
+    "app.workers.account",
 )
 
 # Adapter name (``verification.classifier`` / ``external_reference``) of the
@@ -197,6 +212,8 @@ TASK_ROUTES = {
     RECONCILE_TASK_NAME: {"queue": MAINTENANCE_QUEUE},
     NOTIFICATIONS_PURGE_TASK_NAME: {"queue": MAINTENANCE_QUEUE},
     CONTEST_LIFECYCLE_TASK_NAME: {"queue": MAINTENANCE_QUEUE},
+    MEDIA_GC_TASK_NAME: {"queue": MAINTENANCE_QUEUE},
+    ACCOUNT_ERASURE_SWEEP_TASK_NAME: {"queue": MAINTENANCE_QUEUE},
     **{
         f"circuif.{name}.*": {"queue": name} for name in WORKER_QUEUE_NAMES if name != DEFAULT_QUEUE
     },
@@ -347,6 +364,14 @@ def beat_schedule(settings: Settings) -> dict[str, dict[str, Any]]:
             "task": CONTEST_LIFECYCLE_TASK_NAME,
             "schedule": settings.contests.lifecycle_interval_seconds,
         },
+        "media-gc": {
+            "task": MEDIA_GC_TASK_NAME,
+            "schedule": float(settings.media.gc_interval_seconds),
+        },
+        "account-erasure-sweep": {
+            "task": ACCOUNT_ERASURE_SWEEP_TASK_NAME,
+            "schedule": ACCOUNT_ERASURE_SWEEP_SCHEDULE,
+        },
     }
 
 
@@ -426,7 +451,9 @@ def warn_about_mock_adapters(settings: Settings) -> list[str]:
 
 @worker_init.connect
 def _check_verification_adapters(**_: Any) -> None:
-    warn_about_mock_adapters(get_settings())
+    settings = get_settings()
+    warn_about_mock_adapters(settings)
+    warn_if_mock_image_adapter(settings)
 
 
 @setup_logging.connect

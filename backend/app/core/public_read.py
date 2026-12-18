@@ -1,10 +1,23 @@
-"""Shared helpers of the public read endpoints (map and feed).
+"""Shared helpers of the public read endpoints (map, feed, social and help reads).
 
-* :func:`public_read_rate_limit`: a FastAPI dependency admitting at most
-  ``map.requests_per_window`` requests per ``map.window_seconds`` for each
-  client: ``user:<uuid>`` for an authenticated caller, the client network
-  (:func:`~app.modules.auth.dependencies.client_rate_limit_key`) otherwise.
-  Over the limit: 429 ``rate_limited`` with ``Retry-After``.
+Read limits (contract 16.3; decision D87). Each is a FastAPI dependency
+admitting a client's requests under its own sliding window, counted per
+client: ``user:<uuid>`` for an authenticated caller, the client network
+(:func:`~app.modules.auth.dependencies.client_rate_limit_key`) otherwise.
+Over the limit: 429 ``rate_limited`` with ``Retry-After``.
+
+* :func:`map_read_rate_limit` (limiter ``map-read``,
+  ``map.requests_per_window`` per ``map.window_seconds``): the map routes and
+  the species observation list. Panning costs two requests per viewport.
+* :func:`feed_read_rate_limit` (limiter ``feed-read``,
+  ``feed.requests_per_window`` per ``feed.window_seconds``): the feed routes,
+  so feed paging never starves the map.
+* :func:`public_read_rate_limit` (limiter ``public-read``, the map numbers):
+  the other public reads (posts, comments, profiles and follow lists, help
+  pages), in a window of their own.
+
+Parameters:
+
 * :func:`parse_near`: the client's position as an H3 cell at resolution 5, 6
   or 7 that the client computes locally (a client never sends raw
   coordinates); the server uses only the cell centre and never stores or
@@ -34,17 +47,23 @@ from app.core.redis import SlidingWindowRateLimiter, redis_manager
 from app.modules.auth.dependencies import OptionalPrincipal, Principal, client_rate_limit_key
 
 __all__ = [
+    "FEED_READ_LIMITER",
+    "MAP_READ_LIMITER",
     "MAX_NEAR_RESOLUTION",
     "MIN_NEAR_RESOLUTION",
     "PUBLIC_READ_LIMITER",
     "InvalidBBoxError",
     "InvalidCellError",
+    "feed_read_rate_limit",
+    "map_read_rate_limit",
     "parse_bbox",
     "parse_near",
     "public_read_identifier",
     "public_read_rate_limit",
 ]
 
+MAP_READ_LIMITER: Final = "map-read"
+FEED_READ_LIMITER: Final = "feed-read"
 PUBLIC_READ_LIMITER: Final = "public-read"
 # Resolutions a ``near`` cell may have: res 5 ~ 253 km^2 .. res 7 ~ 5.2 km^2.
 MIN_NEAR_RESOLUTION: Final = 5
@@ -120,16 +139,59 @@ def public_read_identifier(request: Request, principal: Principal | None) -> str
     return client_rate_limit_key(request)
 
 
-async def public_read_rate_limit(request: Request, principal: OptionalPrincipal) -> None:
-    """Dependency: admit the request under the shared public read limit, else 429."""
-    settings: Settings = request.app.state.settings
+async def _admit(
+    request: Request, principal: Principal | None, *, name: str, limit: int, window_seconds: int
+) -> None:
+    """Count the request in the ``name`` window of its client; 429 over ``limit``."""
     limiter = SlidingWindowRateLimiter(
         redis_manager.client,
         key_prefix=redis_manager.key_prefix,
-        name=PUBLIC_READ_LIMITER,
-        limit=settings.map.requests_per_window,
-        window_seconds=settings.map.window_seconds,
+        name=name,
+        limit=limit,
+        window_seconds=window_seconds,
     )
     result = await limiter.hit(public_read_identifier(request, principal))
     if not result.allowed:
         raise RateLimitedError(result.retry_after_seconds)
+
+
+def _settings(request: Request) -> Settings:
+    settings: Settings = request.app.state.settings
+    return settings
+
+
+async def map_read_rate_limit(request: Request, principal: OptionalPrincipal) -> None:
+    """Dependency: admit the request under the map read limit (``map-read``), else 429."""
+    map_settings = _settings(request).map
+    await _admit(
+        request,
+        principal,
+        name=MAP_READ_LIMITER,
+        limit=map_settings.requests_per_window,
+        window_seconds=map_settings.window_seconds,
+    )
+
+
+async def feed_read_rate_limit(request: Request, principal: OptionalPrincipal) -> None:
+    """Dependency: admit the request under the feed read limit (``feed-read``), else 429."""
+    feed_settings = _settings(request).feed
+    await _admit(
+        request,
+        principal,
+        name=FEED_READ_LIMITER,
+        limit=feed_settings.requests_per_window,
+        window_seconds=feed_settings.window_seconds,
+    )
+
+
+async def public_read_rate_limit(request: Request, principal: OptionalPrincipal) -> None:
+    """Dependency: admit the request under the limit of the other public reads
+    (``public-read``, with the map numbers), else 429."""
+    map_settings = _settings(request).map
+    await _admit(
+        request,
+        principal,
+        name=PUBLIC_READ_LIMITER,
+        limit=map_settings.requests_per_window,
+        window_seconds=map_settings.window_seconds,
+    )

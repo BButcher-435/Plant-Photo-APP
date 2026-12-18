@@ -1,0 +1,23 @@
+# Reserved words of the built-in moderation rule ``reserved_names``
+# (app.core.moderation_rules.ReservedNamesRule), checked only in usernames
+# and display names (surface ``identity``).
+#
+# Same syntax and matching normalisation as blocked_terms.txt: whole tokens
+# ("circuif_destek" is the tokens "circuif" and "destek"), "stem*" for
+# prefixes, "*word*" for a word contained anywhere in a token. Staff and
+# service words are reserved so that nobody can pose as the platform's staff.
+# The brand is an invented word, so it is reserved inside any token as well
+# ("CircuifDestek", "TheCircuifTeam"). Common given names and surnames
+# ("Resmi", "Uzman") and the role words naturalists use about themselves
+# ("uzman", "expert") are deliberately not listed.
+
+*circuif*
+admin
+administrator
+moderator
+moderatör
+yönetici
+destek
+support
+official
+staff

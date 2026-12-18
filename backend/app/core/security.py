@@ -516,6 +516,7 @@ class Permission(StrEnum):
     ANNOUNCEMENT_MANAGE = "announcement:manage"
     EVENT_MANAGE = "event:manage"
     BADGE_MANAGE = "badge:manage"
+    SUPPORT_HANDLE = "support:handle"
 
 
 _USER_PERMISSIONS: Final = frozenset({Permission.OBSERVATION_SUBMIT})
@@ -535,6 +536,7 @@ ROLE_PERMISSIONS: Final[Mapping[UserRole, frozenset[Permission]]] = MappingProxy
             Permission.ANNOUNCEMENT_MANAGE,
             Permission.EVENT_MANAGE,
             Permission.BADGE_MANAGE,
+            Permission.SUPPORT_HANDLE,
         },
     }
 )

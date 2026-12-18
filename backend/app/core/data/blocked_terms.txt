@@ -1,0 +1,83 @@
+# Blocked terms of the built-in moderation rule ``blocked_terms``
+# (app.core.moderation_rules.BlockedTermsRule).
+#
+# Syntax: UTF-8, one term per line, "#" starts a comment line.
+# - A term matches whole tokens of the text after the matching normalisation
+#   (Unicode compatibility form, invisible characters removed, look-alike
+#   letters of other scripts read as Latin letters (latin_confusables.txt),
+#   Turkish-aware case folding, diacritics and other marks removed,
+#   leetspeak, letter runs collapsed to two). Write terms in their natural
+#   spelling; Turkish letters are folded the same way as the text.
+# - A multi-word term matches the same sequence of tokens.
+# - "stem*" matches every token that starts with the stem; a stem needs at
+#   least 4 letters after normalisation (a doubled letter counts once).
+# - "*word*" matches every token that contains the word; it needs at least 6
+#   letters after normalisation.
+#
+# The list is deliberately limited to unambiguous profanities and slurs: words
+# that are also ordinary words once the diacritics are folded ("şık" -> "sik",
+# "göt" -> "got", "piç" -> "pic") or that have innocent meanings are left out,
+# because a false positive rejects a legitimate post. Operators extend the list
+# with moderation.blocked_terms_extra or replace it with
+# moderation.blocked_terms_path.
+
+# --- English ---------------------------------------------------------------
+fuck*
+motherfuck*
+shit
+shitty
+shithead
+bullshit
+dipshit
+cunt*
+asshole*
+bitch*
+bastard
+dickhead
+wanker*
+twat*
+slut*
+whore*
+cocksucker*
+douchebag
+jackass
+dumbass
+nigger*
+nigga
+niggas
+faggot*
+kike*
+
+# --- Turkish ---------------------------------------------------------------
+amk
+amq
+amcık*
+amına koyayım
+amına koyim
+amına koydum
+amına koyduğum
+ananın amı
+orospu*
+orosbu*
+siktir*
+hassiktir
+siktiğim
+sikerim
+sikeyim
+sikiyim
+sikik
+yarrak*
+dalyarak*
+götveren*
+ibne*
+pezevenk*
+kahpe*
+yavşak*
+gavat*
+puşt
+şerefsiz*
+kaltak*
+sürtük*
+şıllık*
+kevaşe*
+gerizekalı*
