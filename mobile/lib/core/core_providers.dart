@@ -60,6 +60,7 @@ final mediaUploaderProvider = Provider<MediaUploader>((ref) {
     return FakeMediaUploader(
       ref.watch(fakeBackendProvider),
       ref.read(accessTokenGateProvider),
+      keepFiles: Env.useDeviceMedia,
     );
   }
   return HttpMediaUploader(ref.watch(apiClientProvider));

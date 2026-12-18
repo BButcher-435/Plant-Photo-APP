@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:circuif/design_system/tokens.dart';
 import 'package:circuif/l10n/generated/app_localizations.dart';
@@ -7,6 +9,10 @@ import 'package:material_ui/material_ui.dart';
 /// `asset://assets/fixtures/images/<name>.jpg`.
 const String kAssetUrlScheme = 'asset://';
 
+/// URL scheme of photos kept on the device by fake mode on a phone
+/// (`file:///.../circuif_fake_storage/<media_id>.jpg`).
+const String kFileUrlScheme = 'file://';
+
 /// Whether [url] is a presigned storage URL (cached in memory only).
 bool isPresignedUrl(String url) => url.contains('X-Amz-Signature');
 
@@ -14,6 +20,7 @@ bool isPresignedUrl(String url) => url.contains('X-Amz-Signature');
 ///
 /// - `null` URL: placeholder "Fotoğraf hazırlanıyor".
 /// - `asset://<path>`: loaded from the app bundle (fake mode fixtures).
+/// - `file://<path>`: a photo kept on the device by fake mode on a phone.
 /// - presigned `http(s)` URL: memory cache only.
 /// - other `http(s)` URL: disk cache through `cached_network_image`.
 ///
@@ -78,6 +85,15 @@ class RemoteImage extends StatelessWidget {
       if (source.startsWith(kAssetUrlScheme)) {
         image = Image.asset(
           source.substring(kAssetUrlScheme.length),
+          width: width,
+          height: height,
+          fit: fit,
+          semanticLabel: semanticLabel,
+          errorBuilder: failed,
+        );
+      } else if (source.startsWith(kFileUrlScheme)) {
+        image = Image.file(
+          File(Uri.parse(source).toFilePath()),
           width: width,
           height: height,
           fit: fit,

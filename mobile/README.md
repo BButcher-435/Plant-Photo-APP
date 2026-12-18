@@ -177,7 +177,9 @@ veriler başa döner.
 
 Telefonda ve emülatörde (Android) sahte modda da kamera ve galeri cihazın
 kendisidir: gerçek fotoğraf çekilir ya da seçilir, fotoğraf yalnız
-uygulamanın içindeki sahte sunucuya gider. Konum ise sahte modda demo
+uygulamanın içindeki sahte sunucuya gider ve gözlemde, gönderide, mesajda ya
+da profil fotoğrafında o gösterilir (uygulamanın geçici klasöründe tutulur,
+uygulama yeniden açılınca sahte dünya ile birlikte silinir). Konum ise sahte modda demo
 bölgesindeki sabit bir noktadır. Masaüstü (Linux) derlemesinde ve testlerde
 kamera ve galeri yerine paketteki örnek fotoğraflar kullanılır.
 
