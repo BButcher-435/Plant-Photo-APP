@@ -31,6 +31,7 @@ import 'package:circuif/features/upload/upload_providers.dart';
 import 'package:circuif/l10n/generated/app_localizations.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -191,6 +192,9 @@ final class CaptureHarness {
     ObservationRepository Function(FakeBackend, CallLog, Ref)? observations,
     GalleryPicker? gallery,
     TemporaryFiles? temporaryFiles,
+    MediaUploader Function(MediaUploader recording)? uploader,
+    CameraCapture Function()? camera,
+    List<Override> overrides = const [],
   }) async {
     final world = backend ?? newTestBackend();
     final log = CallLog();
@@ -205,7 +209,9 @@ final class CaptureHarness {
         galleryPickerProvider.overrideWithValue(gallery ?? FakeGalleryPicker()),
         if (temporaryFiles != null)
           temporaryFilesProvider.overrideWithValue(temporaryFiles),
-        cameraCaptureProvider.overrideWith((ref) => FakeCameraCapture()),
+        cameraCaptureProvider.overrideWith(
+          (ref) => camera?.call() ?? FakeCameraCapture(),
+        ),
         observationRepositoryProvider.overrideWith(
           (ref) =>
               observations?.call(world, log, ref) ??
@@ -217,12 +223,13 @@ final class CaptureHarness {
                 log,
               ),
         ),
-        mediaUploaderProvider.overrideWith(
-          (ref) => RecordingUploader(
+        mediaUploaderProvider.overrideWith((ref) {
+          final recording = RecordingUploader(
             FakeMediaUploader(world, ref.read(accessTokenGateProvider)),
             log,
-          ),
-        ),
+          );
+          return uploader?.call(recording) ?? recording;
+        }),
         speciesRepositoryProvider.overrideWith(
           (ref) => species = RecordingSpecies(
             FakeSpeciesRepository(world, ref.read(accessTokenGateProvider)),
@@ -234,6 +241,7 @@ final class CaptureHarness {
           (ref) =>
               FakeSettingsRepository(world, ref.read(accessTokenGateProvider)),
         ),
+        ...overrides,
       ],
     );
     await container

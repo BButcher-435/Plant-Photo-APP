@@ -313,6 +313,25 @@ class CaptureController extends Notifier<CaptureState> {
     _setDraft(next);
   }
 
+  /// Asks the device again for the location of a camera photo that has
+  /// none yet (the user came back from the system settings, where the
+  /// permission or the location service may have been switched on).
+  void retryDeviceLocation() {
+    final draft = state.draft;
+    if (state.step != CaptureStep.review ||
+        draft == null ||
+        !draft.fromCamera ||
+        draft.hasLocation ||
+        draft.locating) {
+      return;
+    }
+    final token = _draftToken;
+    _setDraft(draft.copyWith(locating: true, clearLocationFailure: true));
+    final pending = _requestFix();
+    dropLocationPrefetch();
+    unawaited(pending.then((result) => _applyDeviceFix(token, result)));
+  }
+
   /// Records a shutter or camera failure of step A.
   void reportPickError(Object error) {
     state = state.copyWith(picking: false, pickError: error);

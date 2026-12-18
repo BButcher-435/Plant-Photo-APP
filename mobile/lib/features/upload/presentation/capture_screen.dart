@@ -3,6 +3,7 @@ library;
 
 import 'dart:async';
 
+import 'package:circuif/app/home_shell.dart';
 import 'package:circuif/app/routes.dart';
 import 'package:circuif/core/core_providers.dart';
 import 'package:circuif/core/l10n/enum_labels.dart';
@@ -11,6 +12,9 @@ import 'package:circuif/core/location/device_location.dart';
 import 'package:circuif/core/location/raw_gps_fix.dart';
 import 'package:circuif/core/media/camera_capture.dart';
 import 'package:circuif/core/models/enums.dart';
+import 'package:circuif/core/permissions/camera_rationale.dart';
+import 'package:circuif/core/permissions/permission_rationale.dart';
+import 'package:circuif/core/permissions/system_settings.dart';
 import 'package:circuif/design_system/design_system.dart';
 import 'package:circuif/features/species/species_providers.dart';
 import 'package:circuif/features/upload/application/capture_controller.dart';
@@ -74,6 +78,16 @@ class _CameraStepState extends ConsumerState<_CameraStep>
   bool _opening = false;
   Object? _cameraError;
   bool _active = false;
+  bool _explainCamera = false;
+
+  /// "Ayarları aç" was tapped after a camera refusal: the camera is opened
+  /// again when the app comes back from the settings.
+  bool _awaitingCameraSettings = false;
+
+  bool get _cameraDenied {
+    final error = _cameraError;
+    return error is CameraUnavailableException && error.permissionDenied;
+  }
 
   @override
   void initState() {
@@ -100,7 +114,12 @@ class _CameraStepState extends ConsumerState<_CameraStep>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      if (_active) {
+      // The system permission dialog itself pauses the app: after a
+      // refusal the camera is asked again only from the settings
+      // ("Ayarları aç") or "Tekrar dene", never on its own.
+      final fromSettings = _awaitingCameraSettings;
+      _awaitingCameraSettings = false;
+      if (_active && (!_cameraDenied || fromSettings)) {
         unawaited(_open());
       }
     } else if (state == AppLifecycleState.paused ||
@@ -126,6 +145,13 @@ class _CameraStepState extends ConsumerState<_CameraStep>
     if (_camera != null || _opening) {
       return;
     }
+    // Before the first camera prompt the user sees why ("Neden kamera?").
+    if (ref.read(cameraRationaleProvider).needed) {
+      if (!_explainCamera) {
+        setState(() => _explainCamera = true);
+      }
+      return;
+    }
     unawaited(_prefetchLocation());
     final camera = ref.read(cameraCaptureProvider);
     setState(() {
@@ -147,6 +173,34 @@ class _CameraStepState extends ConsumerState<_CameraStep>
     } finally {
       if (mounted) {
         setState(() => _opening = false);
+      }
+    }
+  }
+
+  /// "Kamerayı aç" on the camera explanation: the system prompt follows.
+  Future<void> _continueToCamera() async {
+    await ref.read(cameraRationaleProvider).markShown();
+    if (!mounted) {
+      return;
+    }
+    setState(() => _explainCamera = false);
+    if (_active) {
+      await _open();
+    }
+  }
+
+  /// The camera permission was refused: the app's system settings page
+  /// (the camera opens again when the app resumes).
+  Future<void> _openAppSettings() async {
+    final l10n = AppLocalizations.of(context);
+    _awaitingCameraSettings = true;
+    final opened = await ref
+        .read(systemSettingsOpenerProvider)
+        .openAppSettings();
+    if (!opened) {
+      _awaitingCameraSettings = false;
+      if (mounted) {
+        showAppSnackBar(context, l10n.permissionSettingsUnavailable);
       }
     }
   }
@@ -229,6 +283,27 @@ class _CameraStepState extends ConsumerState<_CameraStep>
     Widget preview;
     if (ready) {
       preview = camera.preview();
+    } else if (_explainCamera) {
+      preview = _CameraRationale(onContinue: _continueToCamera);
+    } else if (cameraError is CameraUnavailableException &&
+        cameraError.permissionDenied) {
+      preview = _CameraMessage(
+        key: const ValueKey('capture.cameraDenied'),
+        message: l10n.permissionCameraDenied,
+        actions: [
+          SecondaryButton(
+            key: const ValueKey('capture.cameraSettings'),
+            label: l10n.permissionOpenAppSettings,
+            icon: Icons.settings_outlined,
+            onPressed: _openAppSettings,
+          ),
+          TertiaryButton(
+            key: const ValueKey('capture.cameraRetry'),
+            label: l10n.commonRetry,
+            onPressed: () => unawaited(_open()),
+          ),
+        ],
+      );
     } else if (cameraError != null) {
       preview = _CameraMessage(
         message:
@@ -351,76 +426,85 @@ class _CameraStepState extends ConsumerState<_CameraStep>
   }
 }
 
-/// The "Neden konum?" sheet shown before the system location prompt;
-/// `true` when the user continues to the prompt.
-Future<bool> showLocationRationale(BuildContext context) async {
-  final allowed = await showCircuifBottomSheet<bool>(
-    context,
-    builder: (context) {
-      final l10n = AppLocalizations.of(context);
-      final text = Theme.of(context).textTheme;
-      return SafeArea(
-        child: Padding(
-          key: const ValueKey('capture.locationRationale'),
-          padding: const EdgeInsets.symmetric(vertical: CircuifSpacing.lg),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Icon(
-                    Icons.location_on_outlined,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                  const SizedBox(width: CircuifSpacing.sm),
-                  Expanded(
-                    child: Text(
-                      l10n.captureLocationRationaleTitle,
-                      style: text.titleMedium,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: CircuifSpacing.md),
-              Text(l10n.captureLocationRationaleBody, style: text.bodyMedium),
-              const SizedBox(height: CircuifSpacing.lg),
-              PrimaryButton(
-                key: const ValueKey('capture.locationRationale.continue'),
-                label: l10n.captureLocationRationaleContinue,
-                onPressed: () => Navigator.of(context).pop(true),
-              ),
-              const SizedBox(height: CircuifSpacing.sm),
-              TertiaryButton(
-                key: const ValueKey('capture.locationRationale.notNow'),
-                label: l10n.captureLocationRationaleNotNow,
-                onPressed: () => Navigator.of(context).pop(false),
-              ),
-            ],
-          ),
-        ),
-      );
-    },
-  );
-  return allowed ?? false;
-}
-
 class _CameraMessage extends StatelessWidget {
-  const _CameraMessage({required this.message});
+  const _CameraMessage({
+    super.key,
+    required this.message,
+    this.actions = const [],
+  });
 
   final String message;
+  final List<Widget> actions;
 
   @override
   Widget build(BuildContext context) => Center(
-    child: Padding(
+    child: SingleChildScrollView(
       padding: const EdgeInsets.all(CircuifSpacing.xxl),
-      child: Text(
-        message,
-        textAlign: TextAlign.center,
-        style: const TextStyle(color: Colors.white),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Colors.white),
+          ),
+          for (final action in actions) ...[
+            const SizedBox(height: CircuifSpacing.md),
+            Theme(data: CircuifTheme.dark(), child: action),
+          ],
+        ],
       ),
     ),
   );
+}
+
+/// "Neden kamera?": shown in place of the preview before the first camera
+/// permission prompt; the gallery stays available below.
+class _CameraRationale extends StatelessWidget {
+  const _CameraRationale({required this.onContinue});
+
+  final Future<void> Function() onContinue;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final text = Theme.of(context).textTheme;
+    return Center(
+      child: SingleChildScrollView(
+        key: const ValueKey('capture.cameraRationale'),
+        padding: const EdgeInsets.all(CircuifSpacing.xxl),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.photo_camera_outlined,
+              color: Colors.white,
+              size: 40,
+            ),
+            const SizedBox(height: CircuifSpacing.md),
+            Text(
+              l10n.permissionCameraRationaleTitle,
+              textAlign: TextAlign.center,
+              style: text.titleMedium?.copyWith(color: Colors.white),
+            ),
+            const SizedBox(height: CircuifSpacing.sm),
+            Text(
+              l10n.permissionCameraRationaleBody,
+              textAlign: TextAlign.center,
+              style: text.bodyMedium?.copyWith(color: Colors.white),
+            ),
+            const SizedBox(height: CircuifSpacing.lg),
+            PrimaryButton(
+              key: const ValueKey('capture.cameraRationale.continue'),
+              label: l10n.permissionCameraRationaleContinue,
+              icon: Icons.photo_camera_rounded,
+              onPressed: onContinue,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 // ---------------------------------------------------------------- step B
@@ -432,15 +516,67 @@ class _ReviewStep extends ConsumerStatefulWidget {
   ConsumerState<_ReviewStep> createState() => _ReviewStepState();
 }
 
-class _ReviewStepState extends ConsumerState<_ReviewStep> {
+class _ReviewStepState extends ConsumerState<_ReviewStep>
+    with WidgetsBindingObserver {
   late final TextEditingController _note = TextEditingController(
     text: ref.read(captureControllerProvider).draft?.note ?? '',
   );
 
+  /// Whether the system settings were opened for the location; the device
+  /// is asked again when the app resumes.
+  bool _awaitingLocationSettings = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _awaitingLocationSettings) {
+      _awaitingLocationSettings = false;
+      unawaited(_retryLocation());
+    }
+  }
+
+  /// Back from the settings: asks the device again. When the permission
+  /// was never asked (the service was off before), "Neden konum?" comes
+  /// first.
+  Future<void> _retryLocation() async {
+    final service = ref.read(deviceLocationServiceProvider);
+    if (await service.needsPermissionPrompt()) {
+      if (!mounted || !await showLocationRationale(context)) {
+        return;
+      }
+    }
+    if (mounted) {
+      _controller.retryDeviceLocation();
+    }
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _note.dispose();
     super.dispose();
+  }
+
+  /// The location permission was refused for good, or the location
+  /// service is off: the matching system settings page.
+  Future<void> _openLocationSettings({required bool service}) async {
+    final l10n = AppLocalizations.of(context);
+    final opener = ref.read(systemSettingsOpenerProvider);
+    _awaitingLocationSettings = true;
+    final opened = service
+        ? await opener.openLocationSettings()
+        : await opener.openAppSettings();
+    if (!opened) {
+      _awaitingLocationSettings = false;
+      if (mounted) {
+        showAppSnackBar(context, l10n.permissionSettingsUnavailable);
+      }
+    }
   }
 
   CaptureController get _controller =>
@@ -510,11 +646,58 @@ class _ReviewStepState extends ConsumerState<_ReviewStep> {
 
   Future<void> _submit() async {
     final l10n = AppLocalizations.of(context);
+    final router = GoRouter.of(context);
+    final shell = StatefulNavigationShell.maybeOf(context);
     final created = await _controller.submit();
-    if (created == null || !mounted) {
+    if (!mounted) {
       return;
     }
     final messenger = ScaffoldMessenger.maybeOf(context);
+    // The user may have minimised the progress panel and moved to another
+    // tab (or a screen over the shell): no navigation, a snackbar instead.
+    if (!TickerMode.valuesOf(context).enabled) {
+      if (created != null) {
+        messenger
+          ?..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(
+                l10n.uploadDoneInBackground,
+                key: const ValueKey('upload.doneSnack'),
+              ),
+              action: SnackBarAction(
+                key: const ValueKey('upload.showObservation'),
+                label: l10n.uploadShowObservation,
+                onPressed: () => unawaited(
+                  router.push(AppRoutes.observationDetail(created.id)),
+                ),
+              ),
+            ),
+          );
+      } else if (ref.read(captureControllerProvider).hasError) {
+        messenger
+          ?..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(
+                l10n.uploadFailedInBackground,
+                key: const ValueKey('upload.failedSnack'),
+              ),
+              action: shell == null
+                  ? null
+                  : SnackBarAction(
+                      key: const ValueKey('upload.showCapture'),
+                      label: l10n.uploadShowCapture,
+                      onPressed: () => shell.goBranch(ShellTab.capture),
+                    ),
+            ),
+          );
+      }
+      return;
+    }
+    if (created == null) {
+      return;
+    }
     unawaited(context.push(AppRoutes.observationDetail(created.id)));
     messenger
       ?..hideCurrentSnackBar()
@@ -575,7 +758,11 @@ class _ReviewStepState extends ConsumerState<_ReviewStep> {
                           style: TextStyle(color: theme.colorScheme.error),
                         ),
                       ),
-                    _LocationRow(draft: draft, onPick: _pickLocation),
+                    _LocationRow(
+                      draft: draft,
+                      onPick: _pickLocation,
+                      onOpenSettings: _openLocationSettings,
+                    ),
                     const Divider(),
                     ListTile(
                       key: const ValueKey('capture.observedAt'),
@@ -654,10 +841,17 @@ class _ReviewStepState extends ConsumerState<_ReviewStep> {
 }
 
 class _LocationRow extends StatelessWidget {
-  const _LocationRow({required this.draft, required this.onPick});
+  const _LocationRow({
+    required this.draft,
+    required this.onPick,
+    required this.onOpenSettings,
+  });
 
   final CaptureDraft draft;
   final VoidCallback onPick;
+
+  /// Opens the location settings (`service: true`) or the app's settings.
+  final Future<void> Function({required bool service}) onOpenSettings;
 
   @override
   Widget build(BuildContext context) {
@@ -678,8 +872,8 @@ class _LocationRow extends StatelessWidget {
       };
     } else {
       status = switch (draft.locationFailure) {
-        LocationFailure.denied ||
-        LocationFailure.deniedForever => l10n.captureLocationDenied,
+        LocationFailure.denied => l10n.captureLocationDenied,
+        LocationFailure.deniedForever => l10n.permissionLocationDeniedForever,
         LocationFailure.serviceDisabled => l10n.captureLocationServiceOff,
         LocationFailure.unavailable => l10n.captureLocationUnavailable,
         null => l10n.captureLocationMissing,
@@ -706,6 +900,27 @@ class _LocationRow extends StatelessWidget {
                 )
               : null,
         ),
+        if (!draft.locating && !draft.hasLocation)
+          if (draft.locationFailure
+              case LocationFailure.deniedForever ||
+                  LocationFailure.serviceDisabled)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TertiaryButton(
+                key: const ValueKey('capture.locationSettings'),
+                label: draft.locationFailure == LocationFailure.serviceDisabled
+                    ? l10n.permissionOpenLocationSettings
+                    : l10n.permissionOpenAppSettings,
+                icon: Icons.settings_outlined,
+                onPressed: () => unawaited(
+                  onOpenSettings(
+                    service:
+                        draft.locationFailure ==
+                        LocationFailure.serviceDisabled,
+                  ),
+                ),
+              ),
+            ),
         if (!draft.locating)
           Align(
             alignment: Alignment.centerLeft,
@@ -903,11 +1118,23 @@ class _ProgressPanel extends ConsumerWidget {
                 style: Theme.of(context).textTheme.titleMedium,
               ),
               const SizedBox(height: CircuifSpacing.md),
-              if (error == null)
+              if (error == null) ...[
                 LinearProgressIndicator(
                   value: state.stage == SubmitStage.uploading ? progress : null,
-                )
-              else ...[
+                ),
+                // Minimise: the upload goes on while the user uses the
+                // other tabs; the "Ekle" tab shows its progress.
+                if (StatefulNavigationShell.maybeOf(context) case final shell?)
+                  Padding(
+                    padding: const EdgeInsets.only(top: CircuifSpacing.md),
+                    child: TertiaryButton(
+                      key: const ValueKey('capture.minimize'),
+                      label: l10n.uploadMinimize,
+                      icon: Icons.expand_more_rounded,
+                      onPressed: () => shell.goBranch(ShellTab.feed),
+                    ),
+                  ),
+              ] else ...[
                 _ErrorText(state: state),
                 const SizedBox(height: CircuifSpacing.lg),
                 Row(

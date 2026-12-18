@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:circuif/core/connectivity/connectivity_providers.dart';
+import 'package:circuif/core/connectivity/offline_banner_scope.dart';
 import 'package:circuif/core/l10n/problem_messages.dart';
 import 'package:circuif/design_system/components/cursor_pager.dart';
 import 'package:circuif/design_system/components/states.dart';
@@ -26,7 +28,8 @@ typedef ErrorMessageBuilder = String Function(
 ///   `'<keyPrefix>.loadingMore'` or [InlineErrorRow] with retry
 ///   `'<keyPrefix>.loadMore.retry'`,
 /// - pull to refresh; a failed refresh keeps the items and shows
-///   [OfflineBanner].
+///   [OfflineBanner] (unless the home shell already shows it),
+/// - when the device comes back online, a visible list reloads page 1.
 ///
 /// [header] is shown above the items (also in the empty state).
 class PagedListView<T> extends ConsumerWidget {
@@ -77,6 +80,18 @@ class PagedListView<T> extends ConsumerWidget {
     final state = ref.watch(provider);
     final pager = ref.read(provider.notifier);
     final l10n = AppLocalizations.of(context);
+    // Back online: a list on screen reloads page 1 (hidden tabs and covered
+    // routes do not; their tickers are off).
+    final visible = TickerMode.valuesOf(context).enabled;
+    ref.listen<bool>(onlineProvider, (previous, online) {
+      final current = ref.read(provider);
+      if (previous == false &&
+          online &&
+          visible &&
+          (current.hasLoaded || current.firstError != null)) {
+        unawaited(pager.refresh());
+      }
+    });
     String messageFor(Object error) =>
         errorMessage?.call(context, error) ?? problemMessage(l10n, error);
 
@@ -149,7 +164,7 @@ class PagedListView<T> extends ConsumerWidget {
     );
 
     final refreshable = RefreshIndicator(onRefresh: pager.refresh, child: list);
-    if (state.refreshError == null) {
+    if (state.refreshError == null || OfflineBannerScope.showingOf(context)) {
       return refreshable;
     }
     return Column(

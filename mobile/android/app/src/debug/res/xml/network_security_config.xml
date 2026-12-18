@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Debug builds only: cleartext HTTP to the local development backend. -->
+<!-- Debug builds only: cleartext HTTP of native Android HTTP stacks to the
+     local development backend. dart:io (dio, WebSocket, image loading) does
+     not apply this file; release builds require https (Env.validate). -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="false"/>
     <domain-config cleartextTrafficPermitted="true">

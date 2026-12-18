@@ -1,0 +1,34 @@
+{
+  "permissionCameraRationaleTitle": "Neden kamera?",
+  "@permissionCameraRationaleTitle": {
+    "description": "Title of the explanation shown before the camera permission prompt"
+  },
+  "permissionCameraRationaleBody": "Gözlemini fotoğrafla kaydetmek için kameraya erişmemiz gerekir. Fotoğraf yalnızca sen gönderdiğinde yüklenir. İstersen kamera yerine galeriden bir fotoğraf seçebilirsin.",
+  "@permissionCameraRationaleBody": {
+    "description": "Body of the camera permission explanation"
+  },
+  "permissionCameraRationaleContinue": "Kamerayı aç",
+  "@permissionCameraRationaleContinue": {
+    "description": "Continues from the camera explanation to the system prompt"
+  },
+  "permissionCameraDenied": "Kamera izni kapalı. Fotoğraf çekmek için uygulama ayarlarından kamera iznini açabilir ya da galeriden bir fotoğraf seçebilirsin.",
+  "@permissionCameraDenied": {
+    "description": "Shown when the camera permission was refused"
+  },
+  "permissionOpenAppSettings": "Ayarları aç",
+  "@permissionOpenAppSettings": {
+    "description": "Opens the app's page in the system settings after a permission was refused"
+  },
+  "permissionOpenLocationSettings": "Konum ayarlarını aç",
+  "@permissionOpenLocationSettings": {
+    "description": "Opens the device location settings when the location service is off"
+  },
+  "permissionLocationDeniedForever": "Konum izni kapalı. İzni uygulama ayarlarından açabilir ya da konumu haritadan seçebilirsin.",
+  "@permissionLocationDeniedForever": {
+    "description": "Location row text after the location permission was refused for good"
+  },
+  "permissionSettingsUnavailable": "Ayarlar açılamadı. İzni cihazın ayarlarından verebilirsin.",
+  "@permissionSettingsUnavailable": {
+    "description": "Snackbar when the system settings could not be opened"
+  }
+}

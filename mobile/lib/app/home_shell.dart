@@ -1,7 +1,10 @@
 import 'package:circuif/app/unread_badges.dart';
+import 'package:circuif/core/connectivity/connectivity_providers.dart';
+import 'package:circuif/core/connectivity/offline_banner_scope.dart';
 import 'package:circuif/design_system/design_system.dart';
 import 'package:circuif/features/messages/application/messages_sync.dart';
 import 'package:circuif/features/notifications/application/notifications_badge.dart';
+import 'package:circuif/features/upload/presentation/upload_tab_icon.dart';
 import 'package:circuif/l10n/generated/app_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -38,6 +41,8 @@ class HomeShell extends ConsumerWidget {
       ..watch(notificationsShellSyncProvider);
     final messagesUnread = ref.watch(messagesUnreadCountProvider);
     final notificationsUnread = ref.watch(notificationsUnreadCountProvider);
+    // The device-offline banner sits above the navigation bar (i-ux).
+    final online = ref.watch(onlineProvider);
     final index = navigationShell.currentIndex;
 
     NavigationDestination destination({
@@ -47,12 +52,17 @@ class HomeShell extends ConsumerWidget {
       required String label,
       int badge = 0,
       String? tooltip,
+      bool showsUpload = false,
     }) {
-      Widget wrap(IconData data) => CountBadge(
-        count: badge,
-        badgeKey: badge > 0 ? ValueKey('$key.badge') : null,
-        child: Icon(data),
-      );
+      Widget wrap(IconData data) {
+        final icon = CountBadge(
+          count: badge,
+          badgeKey: badge > 0 ? ValueKey('$key.badge') : null,
+          child: Icon(data),
+        );
+        return showsUpload ? UploadTabIcon(child: icon) : icon;
+      }
+
       return NavigationDestination(
         key: ValueKey(key),
         icon: wrap(icon),
@@ -70,47 +80,55 @@ class HomeShell extends ConsumerWidget {
         }
       },
       child: Scaffold(
-        body: navigationShell,
-        bottomNavigationBar: NavigationBar(
-          key: const ValueKey('nav.bar'),
-          selectedIndex: index,
-          onDestinationSelected: (selected) => navigationShell.goBranch(
-            selected,
-            initialLocation: selected == index,
-          ),
-          destinations: [
-            destination(
-              key: 'nav.feed',
-              icon: Icons.dynamic_feed_outlined,
-              selectedIcon: Icons.dynamic_feed_rounded,
-              label: l10n.commonTabFeed,
-            ),
-            destination(
-              key: 'nav.map',
-              icon: Icons.map_outlined,
-              selectedIcon: Icons.map_rounded,
-              label: l10n.commonTabMap,
-            ),
-            destination(
-              key: 'nav.capture',
-              icon: Icons.add_circle_outline_rounded,
-              selectedIcon: Icons.add_circle_rounded,
-              label: l10n.commonTabCapture,
-              tooltip: l10n.commonCaptureSemantics,
-            ),
-            destination(
-              key: 'nav.messages',
-              icon: Icons.chat_bubble_outline_rounded,
-              selectedIcon: Icons.chat_bubble_rounded,
-              label: l10n.commonTabMessages,
-              badge: messagesUnread,
-            ),
-            destination(
-              key: 'nav.profile',
-              icon: Icons.person_outline_rounded,
-              selectedIcon: Icons.person_rounded,
-              label: l10n.commonTabProfile,
-              badge: notificationsUnread,
+        body: OfflineBannerScope(showing: !online, child: navigationShell),
+        bottomNavigationBar: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (!online)
+              const OfflineBanner(key: ValueKey('shell.offlineBanner')),
+            NavigationBar(
+              key: const ValueKey('nav.bar'),
+              selectedIndex: index,
+              onDestinationSelected: (selected) => navigationShell.goBranch(
+                selected,
+                initialLocation: selected == index,
+              ),
+              destinations: [
+                destination(
+                  key: 'nav.feed',
+                  icon: Icons.dynamic_feed_outlined,
+                  selectedIcon: Icons.dynamic_feed_rounded,
+                  label: l10n.commonTabFeed,
+                ),
+                destination(
+                  key: 'nav.map',
+                  icon: Icons.map_outlined,
+                  selectedIcon: Icons.map_rounded,
+                  label: l10n.commonTabMap,
+                ),
+                destination(
+                  key: 'nav.capture',
+                  icon: Icons.add_circle_outline_rounded,
+                  selectedIcon: Icons.add_circle_rounded,
+                  label: l10n.commonTabCapture,
+                  tooltip: l10n.commonCaptureSemantics,
+                  showsUpload: true,
+                ),
+                destination(
+                  key: 'nav.messages',
+                  icon: Icons.chat_bubble_outline_rounded,
+                  selectedIcon: Icons.chat_bubble_rounded,
+                  label: l10n.commonTabMessages,
+                  badge: messagesUnread,
+                ),
+                destination(
+                  key: 'nav.profile',
+                  icon: Icons.person_outline_rounded,
+                  selectedIcon: Icons.person_rounded,
+                  label: l10n.commonTabProfile,
+                  badge: notificationsUnread,
+                ),
+              ],
             ),
           ],
         ),

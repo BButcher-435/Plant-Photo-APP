@@ -1,0 +1,39 @@
+{
+  "uploadMinimize": "Arka planda sürdür",
+  "@uploadMinimize": {
+    "description": "Minimises the upload progress sheet; the upload goes on while the user uses other tabs"
+  },
+  "uploadInProgressSemantics": "Gözlem yükleniyor, yüzde {percent}",
+  "@uploadInProgressSemantics": {
+    "description": "Semantics of the progress ring on the Ekle tab with a known percentage",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "uploadBusySemantics": "Gözlem gönderiliyor",
+  "@uploadBusySemantics": {
+    "description": "Semantics of the progress ring on the Ekle tab without a percentage"
+  },
+  "uploadFailedSemantics": "Gözlem gönderilemedi",
+  "@uploadFailedSemantics": {
+    "description": "Semantics of the error mark on the Ekle tab"
+  },
+  "uploadDoneInBackground": "Gözlemin alındı, doğrulanıyor.",
+  "@uploadDoneInBackground": {
+    "description": "Snackbar when an upload finished while another tab was shown"
+  },
+  "uploadFailedInBackground": "Gözlemin gönderilemedi.",
+  "@uploadFailedInBackground": {
+    "description": "Snackbar when an upload failed while another tab was shown"
+  },
+  "uploadShowObservation": "Göster",
+  "@uploadShowObservation": {
+    "description": "Snackbar action opening the observation just sent"
+  },
+  "uploadShowCapture": "Aç",
+  "@uploadShowCapture": {
+    "description": "Snackbar action opening the Ekle tab after a failed upload"
+  }
+}

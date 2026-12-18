@@ -59,6 +59,37 @@ abstract interface class DeviceLocationService {
   Future<bool> needsPermissionPrompt();
 }
 
+/// Android's `checkPermission` reports a permanent refusal as `denied`
+/// (only a request tells them apart), so the app remembers, for the life of
+/// the process, that a request answered `deniedForever`; the "Neden konum?"
+/// sheet is then not shown again before a request that cannot prompt.
+abstract final class LocationPermissionMemory {
+  static bool _deniedForever = false;
+
+  /// Whether the last location request was refused for good.
+  static bool get deniedForever => _deniedForever;
+
+  /// Records the answer of a location permission request.
+  static void record(LocationPermission permission) {
+    _deniedForever = permission == LocationPermission.deniedForever;
+  }
+
+  /// Forgets the refusal (tests).
+  static void reset() => _deniedForever = false;
+}
+
+/// Asks for the location permission when it is not granted yet (Android
+/// and iOS show their prompt only when they still may) and records the
+/// answer in [LocationPermissionMemory].
+Future<LocationPermission> ensureLocationPermission() async {
+  var permission = await Geolocator.checkPermission();
+  if (permission == LocationPermission.denied) {
+    permission = await Geolocator.requestPermission();
+    LocationPermissionMemory.record(permission);
+  }
+  return permission;
+}
+
 /// Largest coordinate uncertainty the API accepts.
 const double maxCoordinateUncertaintyM = 100000;
 
@@ -101,7 +132,12 @@ final class GeolocatorLocationService implements DeviceLocationService {
       if (!await Geolocator.isLocationServiceEnabled()) {
         return false;
       }
-      return await Geolocator.checkPermission() == LocationPermission.denied;
+      final permission = await Geolocator.checkPermission();
+      if (permission != LocationPermission.denied) {
+        LocationPermissionMemory.record(permission);
+        return false;
+      }
+      return !LocationPermissionMemory.deniedForever;
     } on Exception {
       return false;
     }
@@ -115,10 +151,7 @@ final class GeolocatorLocationService implements DeviceLocationService {
       if (!await Geolocator.isLocationServiceEnabled()) {
         return const LocationFailed(LocationFailure.serviceDisabled);
       }
-      var permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-      }
+      final permission = await ensureLocationPermission();
       if (permission == LocationPermission.denied) {
         return const LocationFailed(LocationFailure.denied);
       }
