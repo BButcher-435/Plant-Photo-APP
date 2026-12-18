@@ -65,17 +65,18 @@ final mediaUploaderProvider = Provider<MediaUploader>((ref) {
   return HttpMediaUploader(ref.watch(apiClientProvider));
 });
 
-/// Gallery access.
+/// Gallery access: the device's own whenever [Env.useDeviceMedia].
 final galleryPickerProvider = Provider<GalleryPicker>((ref) {
-  if (Env.useFakeApi) {
+  if (!Env.useDeviceMedia) {
     return FakeGalleryPicker();
   }
   return ImagePickerGallery();
 });
 
-/// A new camera session per use (dispose it when done).
+/// A new camera session per use (dispose it when done): the device camera
+/// whenever [Env.useDeviceMedia].
 final cameraCaptureProvider = Provider.autoDispose<CameraCapture>((ref) {
-  if (Env.useFakeApi) {
+  if (!Env.useDeviceMedia) {
     return FakeCameraCapture();
   }
   return DeviceCameraCapture();

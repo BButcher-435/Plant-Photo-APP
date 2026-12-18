@@ -30,4 +30,17 @@ void main() {
     );
     expect(check('https://api.example.org', release: true), isNull);
   });
+
+  test('device camera and gallery: real outside fake mode and on phones', () {
+    expect(
+      Env.deviceMediaFor(useFakeApi: false, mobilePlatform: false),
+      isTrue,
+    );
+    expect(Env.deviceMediaFor(useFakeApi: false, mobilePlatform: true), isTrue);
+    expect(Env.deviceMediaFor(useFakeApi: true, mobilePlatform: true), isTrue);
+    expect(
+      Env.deviceMediaFor(useFakeApi: true, mobilePlatform: false),
+      isFalse,
+    );
+  });
 }

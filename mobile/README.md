@@ -175,6 +175,12 @@ sunucudan gelir; her istek 250-400 ms gecikmeyle yanıtlanır, gözlemler
 zamanla "Doğrulanıyor"dan "Doğrulandı"ya geçer. Uygulama kapatılınca
 veriler başa döner.
 
+Telefonda ve emülatörde (Android) sahte modda da kamera ve galeri cihazın
+kendisidir: gerçek fotoğraf çekilir ya da seçilir, fotoğraf yalnız
+uygulamanın içindeki sahte sunucuya gider. Konum ise sahte modda demo
+bölgesindeki sabit bir noktadır. Masaüstü (Linux) derlemesinde ve testlerde
+kamera ve galeri yerine paketteki örnek fotoğraflar kullanılır.
+
 ```sh
 flutter run --dart-define-from-file=config/fake.json
 flutter build apk --debug --dart-define-from-file=config/fake.json

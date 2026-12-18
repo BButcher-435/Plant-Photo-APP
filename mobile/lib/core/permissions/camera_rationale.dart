@@ -53,8 +53,8 @@ final class PreferencesCameraRationale implements CameraRationale {
   }
 }
 
-/// [CameraRationale] in memory (fake mode, whose camera asks nothing, and
-/// tests).
+/// [CameraRationale] in memory (the fixture camera of fake mode on the
+/// desktop, which asks nothing, and tests).
 final class MemoryCameraRationale implements CameraRationale {
   /// Creates the store; [needed] starts as given.
   MemoryCameraRationale({this.needed = false});
@@ -70,7 +70,7 @@ final class MemoryCameraRationale implements CameraRationale {
 
 /// The camera explanation state of this device.
 final cameraRationaleProvider = Provider<CameraRationale>((ref) {
-  if (Env.useFakeApi) {
+  if (!Env.useDeviceMedia) {
     return MemoryCameraRationale();
   }
   return PreferencesCameraRationale(

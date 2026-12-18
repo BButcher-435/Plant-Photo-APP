@@ -1,6 +1,8 @@
 /// Compile-time configuration. The only place that reads `--dart-define`s.
 library;
 
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 
 /// Why the configuration cannot start the app.
@@ -48,6 +50,22 @@ abstract final class Env {
 
   /// The API root used by `ApiClient`: [apiBaseUrl] plus `/api/v1`.
   static String get apiRoot => '$apiBaseUrl/api/v1';
+
+  /// Whether the camera and the gallery are the device's own. Always outside
+  /// fake mode; in fake mode only on a phone or tablet (Android, iOS), so a
+  /// demo on a real device takes real photos while every other piece of data
+  /// stays in the fake world. Desktop builds and host tests keep the bundled
+  /// fixture photos.
+  static bool get useDeviceMedia => deviceMediaFor(
+    useFakeApi: useFakeApi,
+    mobilePlatform: !kIsWeb && (Platform.isAndroid || Platform.isIOS),
+  );
+
+  /// The rule behind [useDeviceMedia].
+  static bool deviceMediaFor({
+    required bool useFakeApi,
+    required bool mobilePlatform,
+  }) => !useFakeApi || mobilePlatform;
 
   /// Checks the configuration; `null` means it can start.
   static EnvProblem? validate() => validateValues(

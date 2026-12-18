@@ -41,8 +41,8 @@ final class GeolocatorSettingsOpener implements SystemSettingsOpener {
   }
 }
 
-/// [SystemSettingsOpener] that only counts the requests (fake mode, whose
-/// camera and location never refuse, and tests).
+/// [SystemSettingsOpener] that only counts the requests (fake mode on the
+/// desktop, whose fixture camera and location never refuse, and tests).
 final class RecordingSettingsOpener implements SystemSettingsOpener {
   /// Number of [openAppSettings] calls.
   int appSettingsOpened = 0;
@@ -65,7 +65,7 @@ final class RecordingSettingsOpener implements SystemSettingsOpener {
 
 /// The system settings of this device.
 final systemSettingsOpenerProvider = Provider<SystemSettingsOpener>((ref) {
-  if (Env.useFakeApi) {
+  if (!Env.useDeviceMedia) {
     return RecordingSettingsOpener();
   }
   return const GeolocatorSettingsOpener();
