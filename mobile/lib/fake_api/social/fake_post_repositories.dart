@@ -3,6 +3,7 @@ library;
 
 import 'package:circuif/core/api/access_token_gate.dart';
 import 'package:circuif/core/api/cursor_page.dart';
+import 'package:circuif/core/location/near_cell.dart';
 import 'package:circuif/fake_api/fake_backend.dart';
 import 'package:circuif/fake_api/fake_paging.dart';
 import 'package:circuif/fake_api/social/fake_social_store.dart';
@@ -27,6 +28,7 @@ final class FakeFeedRepository implements FeedRepository {
     FeedTab tab, {
     String? cursor,
     int limit = 20,
+    NearCell? near,
   }) => _gate.authorized((token) async {
     final op = tab == FeedTab.home
         ? FeedOperations.home

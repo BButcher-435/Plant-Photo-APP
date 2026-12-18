@@ -4,6 +4,7 @@ import 'package:circuif/app/nav_actions.dart';
 import 'package:circuif/app/routes.dart';
 import 'package:circuif/core/api/api_exception.dart';
 import 'package:circuif/core/l10n/problem_messages.dart';
+import 'package:circuif/core/location/nearby.dart';
 import 'package:circuif/design_system/design_system.dart';
 import 'package:circuif/features/feed/domain/feed_repository.dart';
 import 'package:circuif/features/feed/feed_providers.dart';
@@ -19,7 +20,8 @@ import 'package:material_ui/material_ui.dart';
 ///
 /// The tabs keep independent lists. A next page answering 410
 /// `feed_expired` reloads page 1 and shows "Akış yenilendi"; 422
-/// `invalid_cursor` reloads page 1 silently. `near` is never sent.
+/// `invalid_cursor` reloads page 1 silently. `near` (a resolution-6 cell)
+/// is sent only after the user turns "Yakınımda" on and grants location.
 class FeedScreen extends StatelessWidget {
   /// Creates the tab root.
   const FeedScreen({super.key});
@@ -59,12 +61,73 @@ class FeedScreen extends StatelessWidget {
             ],
           ),
         ),
-        body: const TabBarView(
+        body: const Column(
           children: [
-            FeedList(tab: FeedTab.home),
-            FeedList(tab: FeedTab.explore),
+            FeedNearbyBar(),
+            Expanded(
+              child: TabBarView(
+                children: [
+                  FeedList(tab: FeedTab.home),
+                  FeedList(tab: FeedTab.explore),
+                ],
+              ),
+            ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// The "Yakınımda" option (`feed.near`): off by default; turning it on
+/// explains the location use first when needed (P11) and ranks both feeds
+/// by the user's resolution-6 cell. A refusal leaves the feeds as they are.
+class FeedNearbyBar extends ConsumerWidget {
+  /// Creates the bar.
+  const FeedNearbyBar({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final state = ref.watch(nearbyProvider);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: CircuifSpacing.lg),
+      child: Row(
+        children: [
+          SelectChip(
+            key: const ValueKey('feed.near'),
+            label: l10n.nearbyFeedChip,
+            icon: Icons.near_me_outlined,
+            selected: state.enabled,
+            onSelected: state.busy
+                ? null
+                : (selected) {
+                    if (selected) {
+                      unawaited(
+                        requestNearby(
+                          context,
+                          ref,
+                          request: NearbyRequest.feed,
+                        ),
+                      );
+                    } else {
+                      ref.read(nearbyProvider.notifier).disable();
+                    }
+                  },
+          ),
+          if (state.enabled) ...[
+            const SizedBox(width: CircuifSpacing.sm),
+            Expanded(
+              child: Text(
+                l10n.nearbyFeedActive,
+                key: const ValueKey('feed.near.active'),
+                style: Theme.of(context).textTheme.bodySmall,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }

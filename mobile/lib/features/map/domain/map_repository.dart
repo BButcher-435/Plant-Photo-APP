@@ -1,6 +1,7 @@
 /// The discovery map's data access.
 library;
 
+import 'package:circuif/core/location/near_cell.dart';
 import 'package:circuif/features/map/domain/map_models.dart';
 
 /// Parameters of one layer request. [bbox] is the padded viewport string of
@@ -40,4 +41,11 @@ abstract interface class MapRepository {
 
   /// `GET /map/observations?bbox&zoom&category&species_id` (no month).
   Future<MapObservationsOut> observations(MapLayerQuery query);
+
+  /// `GET /map/discoverable?near&limit` (no `month`: the server uses the
+  /// current month). 422 `invalid_cell` for a bad cell.
+  Future<DiscoverableOut> discoverable(NearCell near, {int limit = 20});
+
+  /// `GET /map/recent?near&limit`.
+  Future<RecentObservationsOut> recent(NearCell near, {int limit = 20});
 }

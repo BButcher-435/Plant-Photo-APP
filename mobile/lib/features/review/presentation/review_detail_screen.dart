@@ -525,6 +525,7 @@ class _DetailBody extends StatelessWidget {
               ObservationLocationView(
                 location: region.asLocation(),
                 sensitive: true,
+                keepCellResolution: true,
                 height: 160,
               ),
               const SizedBox(height: CircuifSpacing.xs),

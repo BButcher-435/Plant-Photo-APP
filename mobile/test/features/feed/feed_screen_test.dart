@@ -1,5 +1,6 @@
 import 'package:circuif/core/api/api_exception.dart';
 import 'package:circuif/core/api/cursor_page.dart';
+import 'package:circuif/core/location/near_cell.dart';
 import 'package:circuif/fake_api/fake_overrides.dart';
 import 'package:circuif/fake_api/social/fake_social_store.dart';
 import 'package:circuif/features/feed/domain/feed_repository.dart';
@@ -15,6 +16,7 @@ final class _ScriptedFeed implements FeedRepository {
 
   final List<CursorPage<PostCardOut>> pages;
   final List<(FeedTab, String?)> calls = [];
+  final List<NearCell?> nears = [];
   ApiException? failNextPage;
 
   @override
@@ -22,8 +24,10 @@ final class _ScriptedFeed implements FeedRepository {
     FeedTab tab, {
     String? cursor,
     int limit = 20,
+    NearCell? near,
   }) async {
     calls.add((tab, cursor));
+    nears.add(near);
     if (cursor == null) {
       return pages[0];
     }

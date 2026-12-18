@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:circuif/core/api/api_exception.dart';
 import 'package:circuif/core/core_providers.dart';
+import 'package:circuif/core/location/near_cell.dart';
 import 'package:circuif/core/time/clock.dart';
 import 'package:circuif/features/map/application/map_controller.dart';
 import 'package:circuif/features/map/domain/map_models.dart';
@@ -47,6 +48,14 @@ final class RecordingMapRepository implements MapRepository {
     }
     return pointsAnswer;
   }
+
+  @override
+  Future<DiscoverableOut> discoverable(NearCell near, {int limit = 20}) async =>
+      const DiscoverableOut(month: 4, items: []);
+
+  @override
+  Future<RecentObservationsOut> recent(NearCell near, {int limit = 20}) async =>
+      const RecentObservationsOut(items: []);
 }
 
 const MapViewport _turkey = MapViewport(

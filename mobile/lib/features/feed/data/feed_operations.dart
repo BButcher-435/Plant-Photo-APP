@@ -3,8 +3,8 @@ library;
 
 import 'package:circuif/core/api/api_operation.dart';
 
-/// `/feed` operations. The `near` parameter is never sent (no H3 on the
-/// device in the demo).
+/// `/feed` operations. `near` (a resolution-6 cell) is sent only after the
+/// user turned "Yakınımda" on.
 abstract final class FeedOperations {
   /// `GET /feed`: the caller's home feed.
   static const ApiOperation home = ApiOperation('feed.home', 'GET', '/feed');

@@ -1,4 +1,5 @@
-/// DTOs of `GET /map/heatmap` and `GET /map/observations`.
+/// DTOs of `GET /map/heatmap`, `GET /map/observations`,
+/// `GET /map/discoverable` and `GET /map/recent`.
 ///
 /// Coordinates in these objects are public map positions (exact points of
 /// non-sensitive species or cell centres). They are drawn on the map only;
@@ -7,6 +8,7 @@ library;
 
 import 'package:circuif/core/models/json_read.dart';
 import 'package:circuif/core/models/observation.dart';
+import 'package:circuif/core/models/user.dart';
 
 /// `CellCenterOut`: the centre of an H3 cell.
 final class CellCenterOut {
@@ -279,5 +281,158 @@ final class MapClustersOut extends MapObservationsOut {
   Map<String, Object?> toJson() => {
     'mode': 'clusters',
     'clusters': [for (final cluster in clusters) cluster.toJson()],
+  };
+}
+
+/// `DiscoverableSpeciesOut`: a species likely to be found around a cell
+/// this season.
+final class DiscoverableSpeciesOut {
+  /// Creates an item.
+  const DiscoverableSpeciesOut({
+    required this.species,
+    required this.score,
+    required this.nearbyObservations,
+    required this.inHabitat,
+  });
+
+  /// Parses a `DiscoverableSpeciesOut` document.
+  factory DiscoverableSpeciesOut.fromJson(Map<String, Object?> json) =>
+      DiscoverableSpeciesOut(
+        species: ObservationSpeciesOut.fromJson(json.obj('species')),
+        score: json.dbl('score'),
+        nearbyObservations: json.integer('nearby_observations'),
+        inHabitat: json.booleanOrNull('in_habitat'),
+      );
+
+  /// `species`.
+  final ObservationSpeciesOut species;
+
+  /// `score` (ranking only, not shown).
+  final double score;
+
+  /// `nearby_observations`.
+  final int nearbyObservations;
+
+  /// `in_habitat`; `null` for location-sensitive species.
+  final bool? inHabitat;
+
+  /// The JSON document.
+  Map<String, Object?> toJson() => {
+    'species': species.toJson(),
+    'score': score,
+    'nearby_observations': nearbyObservations,
+    'in_habitat': inHabitat,
+  };
+}
+
+/// `DiscoverableOut` of `GET /map/discoverable`.
+final class DiscoverableOut {
+  /// Creates a response.
+  const DiscoverableOut({required this.month, required this.items});
+
+  /// Parses a `DiscoverableOut` document.
+  factory DiscoverableOut.fromJson(Map<String, Object?> json) =>
+      DiscoverableOut(
+        month: json.integer('month'),
+        items: json.list('items', DiscoverableSpeciesOut.fromJson),
+      );
+
+  /// `month` (1-12) the list was ranked for.
+  final int month;
+
+  /// `items`, best first.
+  final List<DiscoverableSpeciesOut> items;
+
+  /// The JSON document.
+  Map<String, Object?> toJson() => {
+    'month': month,
+    'items': [for (final item in items) item.toJson()],
+  };
+}
+
+/// `RecentObservationOut`: a recently verified public observation near a
+/// cell. Its [location] is drawn only by the P6 rules, never as text.
+final class RecentObservationOut {
+  /// Creates an item.
+  const RecentObservationOut({
+    required this.observationId,
+    required this.user,
+    required this.species,
+    required this.categoryCode,
+    required this.observedAt,
+    required this.verifiedAt,
+    required this.location,
+    required this.media,
+  });
+
+  /// Parses a `RecentObservationOut` document.
+  factory RecentObservationOut.fromJson(Map<String, Object?> json) =>
+      RecentObservationOut(
+        observationId: json.str('observation_id'),
+        user: PublicUserOut.fromJsonOrNull(json['user']),
+        species: ObservationSpeciesOut.fromJson(json.obj('species')),
+        categoryCode: json.strOrNull('category_code'),
+        observedAt: json.time('observed_at'),
+        verifiedAt: json['verified_at'] == null
+            ? null
+            : json.time('verified_at'),
+        location: ObservationLocationOut.fromJson(json.obj('location')),
+        media: ObservationMediaOut.fromJson(json.obj('media')),
+      );
+
+  /// `observation_id`.
+  final String observationId;
+
+  /// `user` (`MapUserOut`), `null` when not shown.
+  final PublicUserOut? user;
+
+  /// `species`.
+  final ObservationSpeciesOut species;
+
+  /// `category_code`.
+  final String? categoryCode;
+
+  /// `observed_at`.
+  final DateTime observedAt;
+
+  /// `verified_at`.
+  final DateTime? verifiedAt;
+
+  /// `location`.
+  final ObservationLocationOut location;
+
+  /// `media`.
+  final ObservationMediaOut media;
+
+  /// The JSON document.
+  Map<String, Object?> toJson() => {
+    'observation_id': observationId,
+    'user': user?.toJson(),
+    'species': species.toJson(),
+    'category_code': categoryCode,
+    'observed_at': utcIso(observedAt),
+    'verified_at': verifiedAt == null ? null : utcIso(verifiedAt!),
+    'location': location.toJson(),
+    'media': media.toJson(),
+  };
+}
+
+/// `RecentObservationsOut` of `GET /map/recent`.
+final class RecentObservationsOut {
+  /// Creates a response.
+  const RecentObservationsOut({required this.items});
+
+  /// Parses a `RecentObservationsOut` document.
+  factory RecentObservationsOut.fromJson(Map<String, Object?> json) =>
+      RecentObservationsOut(
+        items: json.list('items', RecentObservationOut.fromJson),
+      );
+
+  /// `items`, newest verification first.
+  final List<RecentObservationOut> items;
+
+  /// The JSON document.
+  Map<String, Object?> toJson() => {
+    'items': [for (final item in items) item.toJson()],
   };
 }

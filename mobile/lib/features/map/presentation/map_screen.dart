@@ -1,12 +1,15 @@
 /// S06 discovery map: heatmap, points and clusters of the viewport with
-/// filters, legend, attribution and a list alternative.
+/// filters, legend, attribution and a list alternative; "Konumuma git" and
+/// the "Burada keşfedilebilir / Son gözlemler" sheet.
 library;
 
 import 'dart:async';
 
 import 'package:circuif/app/nav_actions.dart';
 import 'package:circuif/core/core_providers.dart';
+import 'package:circuif/core/h3/h3_providers.dart';
 import 'package:circuif/core/l10n/problem_messages.dart';
+import 'package:circuif/core/location/nearby.dart';
 import 'package:circuif/design_system/design_system.dart';
 import 'package:circuif/features/map/application/map_controller.dart';
 import 'package:circuif/features/map/domain/map_models.dart';
@@ -15,6 +18,7 @@ import 'package:circuif/features/map/presentation/map_filter_bar.dart';
 import 'package:circuif/features/map/presentation/map_layers.dart';
 import 'package:circuif/features/map/presentation/map_list_view.dart';
 import 'package:circuif/features/map/presentation/map_sheets.dart';
+import 'package:circuif/features/map/presentation/nearby_sheet.dart';
 import 'package:circuif/l10n/generated/app_localizations.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -45,11 +49,15 @@ class MapScreen extends ConsumerStatefulWidget {
   /// Creates the screen.
   const MapScreen({super.key});
 
-  /// Initial camera: Turkey at zoom 5 (no device location is used).
+  /// Initial camera: Turkey at zoom 5 (the device location is used only
+  /// after "Konumuma git").
   static const LatLng turkey = LatLng(39, 35);
 
   /// Zoom of [turkey].
   static const double turkeyZoom = 5;
+
+  /// Zoom of "Konumuma git" (the centre of the user's resolution-6 cell).
+  static const double myLocationZoom = 10;
 
   @override
   ConsumerState<MapScreen> createState() => _MapScreenState();
@@ -86,6 +94,24 @@ class _MapScreenState extends ConsumerState<MapScreen> {
       setState(() => _tappedCell = null);
       return;
     }
+    // The hexagons as drawn: their ids come from the response (in fake
+    // mode the fake grid's), so the tap is tested against the same
+    // boundaries rather than against a cell computed for the point.
+    final boundaries = cellBoundaries(
+      ref.read(h3ServiceProvider),
+      heatmap.cells.map((cell) => cell.h3),
+    );
+    if (boundaries != null) {
+      HeatmapCellOut? hit;
+      for (var i = 0; i < heatmap.cells.length; i++) {
+        if (polygonContains(boundaries[i], point)) {
+          hit = heatmap.cells[i];
+          break;
+        }
+      }
+      setState(() => _tappedCell = hit);
+      return;
+    }
     final camera = _map.camera;
     HeatmapCellOut? hit;
     var best = double.infinity;
@@ -114,6 +140,27 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     final zoom = (_map.camera.zoom + 2).clamp(0.0, 18.0);
     _map.move(LatLng(cluster.center.latitude, cluster.center.longitude), zoom);
     _onCamera(_map.camera);
+  }
+
+  /// "Konumuma git": after the explanation (first time only, P11) moves
+  /// the camera to the centre of the user's resolution-6 cell. No dot is
+  /// drawn, and the feed's "Yakınımda" stays as it is.
+  Future<void> _goToMyLocation() async {
+    final cell = await requestNearby(context, ref, request: NearbyRequest.map);
+    if (cell == null || !mounted || !_ready) {
+      return;
+    }
+    final centre = ref.read(h3ServiceProvider).cellToCenter(cell.value);
+    if (centre == null) {
+      return;
+    }
+    _map.move(centre, MapScreen.myLocationZoom);
+    _onCamera(_map.camera);
+  }
+
+  void _openNearby() {
+    final centre = _ready ? _map.camera.center : MapScreen.turkey;
+    unawaited(showNearbySheet(context, centre));
   }
 
   void _fitTurkey() {
@@ -220,6 +267,30 @@ class _MapScreenState extends ConsumerState<MapScreen> {
                           onClose: () => setState(() => _tappedCell = null),
                         ),
                       ),
+                    Positioned(
+                      right: CircuifSpacing.lg,
+                      bottom: 96,
+                      child: Column(
+                        children: [
+                          IconButton.filledTonal(
+                            key: const ValueKey('map.myLocation'),
+                            tooltip: l10n.nearbyMyLocation,
+                            icon: const Icon(Icons.my_location_rounded),
+                            onPressed:
+                                ref.watch(nearbyProvider.select((s) => s.busy))
+                                ? null
+                                : () => unawaited(_goToMyLocation()),
+                          ),
+                          const SizedBox(height: CircuifSpacing.sm),
+                          IconButton.filledTonal(
+                            key: const ValueKey('map.nearbyButton'),
+                            tooltip: l10n.nearbySheetButton,
+                            icon: const Icon(Icons.explore_outlined),
+                            onPressed: _openNearby,
+                          ),
+                        ],
+                      ),
+                    ),
                     if (state.loaded &&
                         state.isEmpty &&
                         !state.loading &&

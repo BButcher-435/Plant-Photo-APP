@@ -1,14 +1,19 @@
 /// Layers of the discovery map: tiles, heatmap cells, observation areas,
 /// point and cluster markers, and the tile attribution.
 ///
-/// Cells are drawn as circles around the API's cell centre with the average
-/// H3 radius of their resolution (no H3 library on the device; see
-/// `mobile/ILERLEME.md`). Generalized observations are areas, never pins.
+/// Cells are drawn as their H3 hexagons (boundaries computed on the device
+/// from the cell ids the API returns, DESIGN_SYSTEM.md 2.8 and 2.10). When
+/// a cell has no boundary (the native H3 library could not be loaded) it
+/// falls back to a circle around the API's cell centre with the average
+/// H3 radius of its resolution. Generalized observations are areas, never
+/// pins.
 library;
 
 import 'dart:math' as math;
 
 import 'package:circuif/app/env.dart';
+import 'package:circuif/core/h3/h3_providers.dart';
+import 'package:circuif/core/h3/h3_service.dart';
 import 'package:circuif/design_system/design_system.dart';
 import 'package:circuif/features/map/domain/map_models.dart';
 import 'package:circuif/features/map/domain/map_viewport.dart';
@@ -68,9 +73,43 @@ class DiscoveryTileLayer extends ConsumerWidget {
   }
 }
 
-/// The heatmap cells as translucent circles coloured by intensity
-/// (API_NOTES.md 12.5). No labels; the count shows on tap.
-class HeatmapCellsLayer extends StatelessWidget {
+/// The boundaries of [cells] from [h3], or `null` when any cell has none
+/// (then every cell is drawn as a circle).
+List<List<LatLng>>? cellBoundaries(H3Service h3, Iterable<String> cells) {
+  final boundaries = <List<LatLng>>[];
+  for (final cell in cells) {
+    final boundary = h3.cellToBoundary(cell);
+    if (boundary == null || boundary.length < 3) {
+      return null;
+    }
+    boundaries.add(boundary);
+  }
+  return boundaries;
+}
+
+/// Whether [point] lies inside [polygon] (ray casting on latitude and
+/// longitude; cells never span the antimeridian at the map's zooms).
+bool polygonContains(List<LatLng> polygon, LatLng point) {
+  var inside = false;
+  for (var i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    final a = polygon[i];
+    final b = polygon[j];
+    if ((a.latitude > point.latitude) != (b.latitude > point.latitude) &&
+        point.longitude <
+            (b.longitude - a.longitude) *
+                    (point.latitude - a.latitude) /
+                    (b.latitude - a.latitude) +
+                a.longitude) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
+/// The heatmap cells as translucent H3 hexagons coloured by intensity
+/// (API_NOTES.md 12.5), or circles without an H3 library. No labels; the
+/// count shows on tap.
+class HeatmapCellsLayer extends ConsumerWidget {
   /// Creates the layer.
   const HeatmapCellsLayer({super.key, required this.heatmap});
 
@@ -78,9 +117,34 @@ class HeatmapCellsLayer extends StatelessWidget {
   final HeatmapOut heatmap;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final camera = MapCamera.of(context);
     final colors = CircuifColors.of(context);
+    final boundaries = cellBoundaries(
+      ref.watch(h3ServiceProvider),
+      heatmap.cells.map((cell) => cell.h3),
+    );
+    if (boundaries != null) {
+      return PolygonLayer(
+        key: const ValueKey('map.heatmap'),
+        polygons: [
+          for (var i = 0; i < heatmap.cells.length; i++)
+            () {
+              final t = heatmapIntensity(
+                heatmap.cells[i].count,
+                heatmap.maxCount,
+              );
+              final fill = colors.heatmapFill(t);
+              return Polygon<Object>(
+                points: boundaries[i],
+                color: fill,
+                borderColor: fill.withValues(alpha: 0.35),
+                borderStrokeWidth: 1,
+              );
+            }(),
+        ],
+      );
+    }
     return CircleLayer(
       key: const ValueKey('map.heatmap'),
       circles: [
@@ -105,8 +169,10 @@ class HeatmapCellsLayer extends StatelessWidget {
   }
 }
 
-/// Generalized observations as tappable translucent areas (no pin).
-class ObservationAreasLayer extends StatelessWidget {
+/// Generalized observations as tappable translucent areas (no pin): the
+/// H3 hexagon of the returned cell with a tap target at the cell centre,
+/// or a circle without an H3 library.
+class ObservationAreasLayer extends ConsumerWidget {
   /// Creates the layer.
   const ObservationAreasLayer({
     super.key,
@@ -121,11 +187,19 @@ class ObservationAreasLayer extends StatelessWidget {
   final ValueChanged<MapPointOut> onTap;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final camera = MapCamera.of(context);
     final colors = CircuifColors.of(context);
     final l10n = AppLocalizations.of(context);
-    return MarkerLayer(
+    final h3 = ref.watch(h3ServiceProvider);
+    final hexagons = <String, List<LatLng>>{
+      for (final point in points)
+        if (point.cell case final cell?)
+          if (h3.cellToBoundary(cell) case final boundary?
+              when boundary.length >= 3)
+            point.observationId: boundary,
+    };
+    final markers = MarkerLayer(
       markers: [
         for (final point in points)
           () {
@@ -146,17 +220,42 @@ class ObservationAreasLayer extends StatelessWidget {
                   key: ValueKey('map.area.${point.observationId}'),
                   behavior: HitTestBehavior.opaque,
                   onTap: () => onTap(point),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: colors.cellFill,
-                      border: Border.all(color: colors.cellStroke, width: 1.5),
-                    ),
-                  ),
+                  child: hexagons.containsKey(point.observationId)
+                      ? const SizedBox.expand()
+                      : DecoratedBox(
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: colors.cellFill,
+                            border: Border.all(
+                              color: colors.cellStroke,
+                              width: 1.5,
+                            ),
+                          ),
+                        ),
                 ),
               ),
             );
           }(),
+      ],
+    );
+    if (hexagons.isEmpty) {
+      return markers;
+    }
+    return Stack(
+      children: [
+        PolygonLayer(
+          key: const ValueKey('map.areas.hexagons'),
+          polygons: [
+            for (final boundary in hexagons.values)
+              Polygon<Object>(
+                points: boundary,
+                color: colors.cellFill,
+                borderColor: colors.cellStroke,
+                borderStrokeWidth: 1.5,
+              ),
+          ],
+        ),
+        markers,
       ],
     );
   }

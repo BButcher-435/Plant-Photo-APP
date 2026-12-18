@@ -54,6 +54,7 @@ dependencies:
   intl: any
   flutter_localizations:
     sdk: flutter
+  h3_flutter: ^0.8.0
 
 dev_dependencies:
   flutter_test:
@@ -80,6 +81,9 @@ flutter:
   # the material Icons class.
   uses-material-design: true
   generate: true
+
+  shaders:
+    - shaders/caustics.frag
 
   assets:
     - assets/fixtures/images/

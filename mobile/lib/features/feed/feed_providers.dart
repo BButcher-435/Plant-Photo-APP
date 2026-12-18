@@ -4,6 +4,7 @@ library;
 import 'package:circuif/app/env.dart';
 import 'package:circuif/core/auth/session_controller.dart';
 import 'package:circuif/core/core_providers.dart';
+import 'package:circuif/core/location/nearby.dart';
 import 'package:circuif/design_system/components/cursor_pager.dart';
 import 'package:circuif/fake_api/social/fake_post_repositories.dart';
 import 'package:circuif/fake_api/social/fake_social_store.dart';
@@ -24,7 +25,9 @@ final feedRepositoryProvider = Provider<FeedRepository>((ref) {
   return HttpFeedRepository(ref.watch(apiClientProvider));
 });
 
-/// The paged list of a feed tab; rebuilt from page 1 at every sign-in.
+/// The paged list of a feed tab; rebuilt from page 1 at every sign-in and
+/// when "Yakınımda" is turned on or off. The first page carries the `near`
+/// cell while the option is on (next pages follow the server's snapshot).
 final feedPagerProvider =
     NotifierProvider.family<
       CursorPager<PostCardOut>,
@@ -34,10 +37,17 @@ final feedPagerProvider =
       (tab) => CursorPager<PostCardOut>(
         fetcher: (ref) {
           ref.watch(sessionGenerationProvider);
+          ref.watch(nearbyProvider.select((s) => s.enabled));
           final repo = ref.watch(feedRepositoryProvider);
           return refreshingPostCache(
             ref,
-            (cursor) => repo.page(tab, cursor: cursor),
+            (cursor) async => repo.page(
+              tab,
+              cursor: cursor,
+              near: cursor == null
+                  ? await ref.read(nearbyProvider.notifier).current()
+                  : null,
+            ),
             (card) => card.post,
           );
         },
