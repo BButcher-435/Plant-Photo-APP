@@ -13,13 +13,16 @@ kilometre bazlı ısı haritasıyla gösterilir; ham GPS koordinatları istemciy
 gönderilmez.
 
 > **Durum:** Faz 1 (altyapı ve veri modeli), Faz 2 (kimlik ve gözlem
-> doğrulama) ve Faz 3 (akış, harita, rozetler ve yarışmalar) tamamlandı. API
-> kayıt ve oturum, tür ansiklopedisi, fotoğraf yükleme, gözlem ve uzman
-> inceleme uç noktalarının yanında keşif ajandası, bildirimler, harita ve ısı
-> haritası, sıralı akış, rozetler, yarışmalar, duyurular ve topluluk
-> etkinlikleri sunar; arka planda outbox relay'i, hibrit doğrulama hattı ve
-> altı olay tüketicisi çalışır. Takip, paylaşım, mesajlaşma ve hesap ayarları
-> Faz 4'tedir (bkz. [Faz durumu](#faz-durumu)).
+> doğrulama), Faz 3 (akış, harita, rozetler ve yarışmalar) ve Faz 4 (sosyal,
+> mesajlaşma ve ayarlar) tamamlandı. API kayıt ve oturum, tür ansiklopedisi,
+> fotoğraf yükleme, gözlem ve uzman inceleme, keşif ajandası, bildirimler,
+> harita ve ısı haritası, sıralı akış, rozetler, yarışmalar, duyurular ve
+> topluluk etkinliklerinin yanında fotoğraf ve not gönderileri, yorumlar,
+> beğeni ve kaydetme, takip ve engelleme, içerik moderasyonu ve şikâyet
+> kuyruğu, WebSocket ve yoklamayla doğrudan mesajlaşma, gizlilik ayarları,
+> hesap yönetimi ve KVKK hesap silme, yardım ve destek talepleri sunar. Tohum
+> verisi `make seed` ile yüklenir. Faz 5 mobil istemci ve üretim
+> dağıtımıdır (bkz. [Faz durumu](#faz-durumu)).
 
 ## İçindekiler
 
@@ -29,6 +32,7 @@ gönderilmez.
 - [Hızlı başlangıç](#hızlı-başlangıç)
 - [Faz 2 akışını yerel olarak deneme](#faz-2-akışını-yerel-olarak-deneme)
 - [Faz 3 özelliklerini yerel olarak deneme](#faz-3-özelliklerini-yerel-olarak-deneme)
+- [Faz 4 özelliklerini yerel olarak deneme](#faz-4-özelliklerini-yerel-olarak-deneme)
 - [Makefile hedefleri](#makefile-hedefleri)
 - [Dizin yapısı](#dizin-yapısı)
 - [Yerel geliştirme](#yerel-geliştirme)
@@ -40,16 +44,16 @@ gönderilmez.
 
 Fonksiyonel gereksinimler (proje önerisi). Tüm gereksinimlerin veri modeli
 Faz 1'de hazırdır; son sütun özelliğin uygulandığı veya uygulanacağı fazı
-gösterir. FG-1, FG-2 ve FG-3 Faz 2'de, FG-4, FG-5, FG-7 ve FG-8 Faz 3'te
-uygulanmıştır (hesap ayarları, profil düzenleme ve takip uç noktaları Faz
-4'te).
+gösterir. FG-1, FG-2 ve FG-3 Faz 2'de, FG-4, FG-5, FG-7 ve FG-8 Faz 3'te,
+FG-6, FG-9 ve FG-10 ile profil düzenleme ve takip uç noktaları Faz 4'te
+uygulanmıştır.
 
 | Kod | Özellik | Öncelik | Faz |
 | --- | --- | --- | --- |
-| FG-1 | Kayıt, giriş ve profil yönetimi | Yüksek | 2 |
+| FG-1 | Kayıt, giriş ve profil yönetimi | Yüksek | 2 (profil düzenleme ve avatar 4) |
 | FG-2 | Fotoğraf, GPS koordinatı ve zaman bilgisiyle gözlem oluşturma | Yüksek | 2 |
 | FG-3 | Hibrit doğrulama: görsel tanıma, dış referans, bölge uyumu, tekrar tespiti; gerektiğinde uzman/topluluk onayı | Yüksek | 2 (kopyaların uzman onayında sonuçlandırılması 3) |
-| FG-4 | Doğrulanan gözlemin keşif ajandasına eklenmesi ve takipçi akışında gösterilmesi | Yüksek | 3 (ajanda ve sıralı akış; takip uç noktaları 4) |
+| FG-4 | Doğrulanan gözlemin keşif ajandasına eklenmesi ve takipçi akışında gösterilmesi | Yüksek | 3 (ajanda ve sıralı akış), 4 (takip) |
 | FG-5 | Haritada genel gözlemler için nokta, koruma altındaki endemik türler için km bazlı ısı haritası | Yüksek | 3 |
 | FG-6 | Takip, fotoğraf/yazı paylaşımı, beğeni, yorum ve kaydetme | Orta | 4 |
 | FG-7 | Duyurular, yarışmalar ve geçmiş etkinlikler | Orta | 3 |
@@ -141,7 +145,9 @@ Ayrıntılar: [docs/architecture.md](docs/architecture.md),
 
 ### Gereksinimler
 
-- Docker Engine ve **Docker Compose v2** (`docker compose` komutu)
+- Docker Engine ve **Docker Compose v2.24 veya üstü** (`docker compose`
+  komutu; backend konteynerleri `.env` dosyasını isteğe bağlı `env_file` ile
+  okur)
 - **GNU make**
 - Linux'ta normal (root olmayan) bir kullanıcı hesabı: Makefile dev imajını
   sizin UID/GID değerlerinizle derler, böylece konteynerlerin kaynak ağacına
@@ -186,13 +192,19 @@ Bilgisayarınızda PostgreSQL, Redis veya RabbitMQ zaten çalışıyorsa port
 ### Testler
 
 ```bash
-make test                               # tüm test paketi, konteynerde
+make test                               # test paketi (perf hariç), konteynerde
 make test args='-m "not integration"'   # yalnızca birim testleri
 make test args='-m "not slow"'          # gerçek işçi alt süreci başlatan testler hariç
 make test args="-k health -x"           # pytest argümanları
-make test args="tests/integration/e2e"  # uçtan uca senaryolar
-make test args="tests/integration/perf" # gecikme ve 500 kullanıcılı yük testleri (slow)
+make test args='-m e2e'                 # uçtan uca senaryolar
+make perf                               # gecikme, yük ve WebSocket teslim testleri (perf)
+make perf args="-k social"              # tek bir gecikme testi
+make coverage                           # make test + app/ satır ve dal kapsaması (kapı %90)
 ```
+
+`make test` `perf` işaretli testleri dışlar (gecikme ölçümleri makineye
+bağlıdır); `make perf` yalnızca onları çalıştırır. `args` içindeki bir `-m`
+varsayılan seçimin yerine geçer.
 
 Testler geliştirme verisine dokunmaz: ayrı `circuif_test` veritabanını, Redis
 db 15'i ve ayrı `circuif_test` RabbitMQ vhost'unu kullanır. `make test` önce
@@ -215,8 +227,12 @@ yarışmaya, rozetlere ve bildirimlere ulaştığını (gerçek işçiyle 0,25�
 sn), silmenin bunları geri aldığını, yarışmanın sonuçlandırılmasını ve
 kopyaların uzman onayında sonuçlandırılmasını doğrular. Gecikme ve yük
 testleri (`tests/integration/perf/`) FOG-1 hedeflerini sert denetler: 500
-eşzamanlı kullanıcıda akış ve harita p95 ≤ 500 ms, ısı haritası ≤ 1500 ms
-(ölçülen değerler
+eşzamanlı kullanıcıda akış ve harita p95 ≤ 500 ms, ısı haritası ≤ 1500 ms;
+Faz 4 sosyal uç noktalarında p95 ≤ 300/500 ms, WebSocket teslimi ≤ 1 sn (aynı
+süreç) ve ≤ 2 sn (süreçler arası), hesap silme temizliği ≤ 30 sn. Faz 4 uçtan
+uca testi (`test_phase4_flow.py`) iki API süreci ve gerçek işçiyle takip,
+paylaşım, mesajlaşma (WebSocket), moderasyon, engelleme, dondurma ve hesap
+silmeyi yürütür (ölçülen değerler
 [docs/architecture.md](docs/architecture.md#91-gecikme-testleri-ve-ölçülen-değerler)).
 Senaryolar ve testlerin doğruladığı kurallar
 [docs/architecture.md](docs/architecture.md#43-ortamlar-imajlar-ve-test-yalıtımı)
@@ -536,6 +552,115 @@ Notlar:
   `duplicate_copies` alanı bunları listeler ve kopyanın ajanda, akış, harita ve
   yarışma kayıtları kalkar.
 
+## Faz 4 özelliklerini yerel olarak deneme
+
+**1. Tohum verisi.** Yığın çalışırken:
+
+```bash
+make seed                       # işçi ve beat'i durdurur, tohumu yükler, yeniden başlatır
+make seed password='Baska-Bir-Parola-2026'   # ortak parolayı değiştirmek için
+```
+
+Tohum, Türkçe doğa içeriğiyle tutarlı bir tanıtım dünyasını gerçek API
+üzerinden kurar ve sonunda doğrular (ilk çalıştırma yaklaşık 30 sn; ikinci
+çalıştırma hiçbir şey yazmaz). Yalnızca geliştirme ve test içindir:
+`staging`/`production` ayarlarında, canlı bir Celery işçisi varken, bucket'lar
+eksikken veya veritabanı son migration'da değilken hiçbir şey yazmadan çıkış
+kodu 2 ile reddeder (`make seed` işçi ve beat'i bu yüzden durdurur).
+
+Tanıtım hesapları (ortak geliştirme parolası `Spil-Dagi-Lalesi-2026`):
+
+| E-posta | Kullanıcı adı | Rol ve durum |
+| --- | --- | --- |
+| `ayse.yilmaz@example.org` | `ayse.doga` | Kullanıcı; tohumun merkezi (gözlemler, yarışma ödülü, okunmamış mesaj) |
+| `mehmet.demir@example.org` | `mehmet.kus` | Kullanıcı; BiyoBlitz şampiyonu |
+| `elif.kaya@example.org` | `elif.botanik` | Uzman (çiçek ve bitki); inceleme kuyruğunda bekleyen gözlem var |
+| `can.ozturk@example.org` | `can.jeoloji` | Kullanıcı; etkin kayaç yarışmasında önde |
+| `zeynep.arslan@example.org` | `zeynep.kelebek` | Kullanıcı; gizli profil, yanıtlanmış destek talebi |
+| `selin.aydin@example.org` | `selin.gezgin` | Kullanıcı; şikâyet edilmiş bir yorum |
+| `deniz.sahin@example.org` | `deniz.sahin` | Moderatör |
+| `burak.celik@example.org` | `burak.yolcu` | Dondurulmuş (giriş 403 `account_frozen`; `POST /auth/reactivate` ile açılır) |
+
+Dünyada her durumda bir yarışma (arşivlenmiş, sonuçlanmış, ek sürede, etkin,
+planlı, taslak), fotoğraf ve not gönderileri, yorumlar ve beğeniler, bekleyen
+bir takip isteği ve bir engelleme, `coordinate_disclosure` kuralıyla
+beklemeye alınmış bir not ve moderasyon kuyruğunda sistem şikâyeti, gözlem
+kartı ve fotoğraf içeren bir sohbet, açık bir destek talebi vardır.
+
+**2. Sosyal katman ve moderasyon:**
+
+```bash
+API=http://localhost:8000/api/v1
+login() { curl -sS -X POST "$API/auth/login" -H 'Content-Type: application/json' \
+  -d "{\"email\": \"$1\", \"password\": \"Spil-Dagi-Lalesi-2026\"}" | jq -r .tokens.access_token; }
+AYSE=$(login ayse.yilmaz@example.org); MEHMET=$(login mehmet.demir@example.org)
+DENIZ=$(login deniz.sahin@example.org)
+
+# Profil başlığı, ana akış (gözlem paylaşımları, fotoğraf ve not gönderileri) ve kaydedilenler
+curl -sS "$API/users/lookup?username=mehmet.kus" -H "Authorization: Bearer $AYSE" | jq '{username, follower_count, viewer_follow_status}'
+curl -sS "$API/feed?limit=5" -H "Authorization: Bearer $AYSE" | jq '.items[] | {kind: .post.kind, body: .post.body, photos: (.media | length)}'
+curl -sS "$API/me/saved" -H "Authorization: Bearer $AYSE" | jq '.items[] | {kind, available}'
+
+# Not gönderisi; koordinat içeren metin moderatörü bekler (status: held)
+curl -sS -X POST "$API/posts" -H "Authorization: Bearer $AYSE" -H 'Content-Type: application/json' \
+  -d '{"kind": "note", "body": "Spil Dağı yamaçlarında lale mevsimi başladı."}' | jq '.post | {id, status}'
+
+# Moderatörün kuyruğu (beklemedeki not ve şikâyet edilen yorum)
+curl -sS "$API/admin/reports" -H "Authorization: Bearer $DENIZ" | jq '.items[] | {source, target_type, reason, priority}'
+```
+
+**3. WebSocket ile doğrudan mesaj.** İlk terminalde Ayşe'nin soketini açın
+(`websockets` geliştirme bağımlılığı `backend/.venv` içindedir) ve token'ı ilk
+çerçevede gönderin; token hiçbir zaman URL'ye yazılmaz:
+
+```bash
+echo "$AYSE"   # aşağıdaki hello çerçevesine yapıştırın
+cd backend && .venv/bin/python -m websockets ws://localhost:8000/api/v1/messages/ws
+> {"type": "hello", "token": "<AYSE>", "cursor": null}
+< {"type":"ready","cursor":"...","heartbeat_seconds":25.0,"max_unacked":4,...}
+```
+
+İkinci terminalde Mehmet sohbeti açar (açmak, o sohbette mesaj almayı kabul
+etmektir) ve yazar; Ayşe'nin soketine bir `events` çerçevesi gelir, istemci
+`{"type": "ack", "cursor": "<çerçevedeki cursor>"}` ile onaylar ve sunucunun
+`ping` çerçevelerine `{"type": "pong"}` ile yanıt verir:
+
+```bash
+AYSE_ID=$(curl -sS "$API/users/lookup?username=ayse.doga" -H "Authorization: Bearer $MEHMET" | jq -r .id)
+CONV=$(curl -sS -X POST "$API/messages/conversations" -H "Authorization: Bearer $MEHMET" \
+  -H 'Content-Type: application/json' -d "{\"user_id\": \"$AYSE_ID\"}" | jq -r .id)
+curl -sS -X POST "$API/messages/conversations/$CONV/messages" -H "Authorization: Bearer $MEHMET" \
+  -H 'Content-Type: application/json' \
+  -d "{\"client_message_id\": \"$(python3 -c 'import uuid; print(uuid.uuid4())')\", \"kind\": \"text\", \"body\": \"Leylekler geldi mi?\"}" | jq '{seq, is_mine}'
+
+# WebSocket yoksa aynı öğeler yoklamayla: imleçsiz çağrı güncel imleci verir
+curl -sS "$API/messages/sync" -H "Authorization: Bearer $AYSE" | jq '{cursor, has_more}'
+curl -sS "$API/messages/unread-count" -H "Authorization: Bearer $AYSE"
+```
+
+**4. Ayarlar ve hesap:**
+
+```bash
+curl -sS "$API/settings" -H "Authorization: Bearer $AYSE" | jq
+# Yeni gözlemlerin varsayılanı genelleştirilmiş konum; var olanlara arka planda uygula
+curl -sS -X PATCH "$API/settings" -H "Authorization: Bearer $AYSE" -H 'Content-Type: application/json' \
+  -d '{"location_precision": "generalized", "messages_from": "everyone"}' | jq
+curl -sS -X POST "$API/settings/location-precision/apply" -H "Authorization: Bearer $AYSE" | jq
+# Bildirim tercihleri (uygulama içi kanal, tür başına)
+curl -sS -X PATCH "$API/settings/notifications" -H "Authorization: Bearer $AYSE" \
+  -H 'Content-Type: application/json' -d '{"items": [{"kind": "post_liked", "in_app": false}]}' | jq '.items[:3]'
+# Yardım ve destek
+curl -sS "$API/help/verification-rules?lang=tr" | jq '[.rules[].name]'
+curl -sS "$API/support/tickets" -H "Authorization: Bearer $AYSE" | jq '.items[] | {subject, status}'
+```
+
+Parola değişikliği, dondurma ve silme güncel parolayı ister
+(`POST /account/password`, `/account/freeze`, `/account/delete`); hesap silme
+hesabı hemen kapatır, veri arka planda saniyeler içinde temizlenir. Bütün uç
+noktalar, WebSocket protokolü ve Faz 3'ten bu yana istemciye dönük
+değişiklikler [docs/api.md](docs/api.md) dokümanındadır; OpenAPI belgesi
+[docs/openapi.json](docs/openapi.json)'dur (`make openapi` yeniden üretir).
+
 ## Makefile hedefleri
 
 `make` (ya da `make help`) hedefleri listeler.
@@ -550,15 +675,18 @@ Notlar:
 | `make restart [s=worker]` | Tüm servisleri ya da birini yeniden başlatır (Celery süreçleri kod değişikliğini böyle alır; API kendini otomatik yeniler) |
 | `make migrate` | Migration'ları uygular (`alembic upgrade head`) |
 | `make makemigration m="açıklama"` | Model değişikliklerinden migration üretir (`alembic revision --autogenerate`); üretilen dosya gözden geçirilmelidir |
-| `make seed` | Tohum verisi yükler; Faz 4'te eklenecek, şu an işlem yapmaz |
-| `make test [args="..."]` | Test vhost'unu hazırlar ve test paketini konteynerde çalıştırır |
+| `make seed [password=...]` | İdempotent tanıtım verisini yükler (Türkçe doğa içeriği, gerçek API üzerinden); bu sırada `worker` ve `beat` servislerini durdurur ve sonra yeniden başlatır |
+| `make test [args="..."]` | Test vhost'unu hazırlar ve test paketini (`perf` işaretliler hariç) konteynerde çalıştırır |
+| `make perf [args="..."]` | Yalnızca gecikme, yük ve WebSocket teslim testlerini (`perf`) çalıştırır |
+| `make coverage [args="..."]` | `make test` + `app/` satır ve dal kapsaması (kapı %90) |
 | `make test-broker` | Compose'daki RabbitMQ'da test vhost'unu (`RABBITMQ_TEST_VHOST`, varsayılan `circuif_test`) ve izinlerini oluşturur; tekrar çalıştırmak zararsızdır |
 | `make test-local [args="..."]` | Test paketini host üzerinde `backend/.venv` ile çalıştırır |
 | `make lint` | `ruff check` ve `ruff format --check` |
 | `make format` | Lint bulgularını otomatik düzeltir ve kodu biçimlendirir |
 | `make typecheck` | `mypy app scripts` (strict) |
 | `make docs` | `docs/er-diagram.md` dosyasını modellerden ve `docs/templates/er-diagram.md.in` şablonundan yeniden üretir |
-| `make docs-check` | Dokümanları kodla karşılaştırır: ER belgesi güncel mi, tablo/sütun ve kısıt adları var mı, FK silme politikaları doğru mu, bağlantılar çalışıyor mu |
+| `make openapi` | `docs/openapi.json` dosyasını (API'nin OpenAPI belgesi, varsayılan ayarlarla) koddan yeniden üretir |
+| `make docs-check` | Dokümanları kodla karşılaştırır: ER belgesi ve OpenAPI dışa aktarımı güncel mi, tablo/sütun ve kısıt adları var mı, FK silme politikaları doğru mu, bağlantılar çalışıyor mu |
 | `make shell` | Çalışan `api` konteynerinde kabuk açar |
 | `make psql` | Geliştirme veritabanında `psql` açar |
 | `make redis-cli` | `redis-cli` açar |
@@ -570,21 +698,26 @@ Notlar:
 .
 ├── backend/                  # Python arka ucu (FastAPI + Celery)
 │   ├── app/
-│   │   ├── api/              # Sürümlü API yönlendiricisi (/api/v1) ve sağlık yoklamaları
+│   │   ├── api/              # Sürümlü API yönlendiricisi (/api/v1), sağlık yoklamaları,
+│   │   │                     #   OpenAPI üreticisi (openapi.py)
 │   │   ├── core/             # Yapılandırma, DB, ORM, Redis, depolama, güvenlik, hata, log,
-│   │   │                     #   sayfalama, yanıt şemaları, eklenti yükleyici, ortak okuma
-│   │   │                     #   hız sınırı, aşırı yük koruması; data/: parola engel listesi
+│   │   │                     #   sayfalama, yanıt şemaları, eklenti yükleyici, okuma hız
+│   │   │                     #   sınırları, aşırı yük koruması, içerik moderasyon hattı ve
+│   │   │                     #   kuralları, metin normalleştirme; data/: parola engel listesi,
+│   │   │                     #   yasaklı terimler, ayrılmış adlar, benzer harf tablosu
 │   │   ├── events/           # Olay kataloğu, outbox, relay, abonelikler, tüketici yardımcıları
 │   │   ├── modules/          # 13 iş modülü: auth, settings, species, media, observations,
 │   │   │                     #   agenda, map, notifications, feed, social, messages, contests,
 │   │   │                     #   badges (observations/verification/: hibrit doğrulama hattı;
 │   │   │                     #   her tüketici modülde consumers.py)
 │   │   ├── workers/          # Celery uygulaması, asenkron çalışma zamanı, heartbeat, relay,
-│   │   │                     #   bakım, doğrulama, reconcile ve Faz 3 tüketici görevleri
-│   │   │                     #   (projections, heatmap, badge, fanout, contests)
+│   │   │                     #   bakım ve medya GC, doğrulama, reconcile, tüketici görevleri
+│   │   │                     #   (projections, heatmap, badge, fanout, contests, account) ve
+│   │   │                     #   süreç içi outbox boşaltıcısı (inline)
+│   │   ├── seed/             # Tohum verisi: veri kümesi, görüntüler, çalıştırıcı
 │   │   ├── cli.py            # Operasyon komutları (bootstrap-storage, outbox-requeue,
 │   │   │                     #   grant-role, grant-specialty, revoke-specialty,
-│   │   │                     #   heatmap-rebuild, contest-finalize)
+│   │   │                     #   heatmap-rebuild, contest-finalize, seed)
 │   │   ├── main.py           # ASGI uygulama fabrikası
 │   │   └── model_registry.py # Tüm modelleri Base.metadata'ya kaydeder
 │   ├── alembic/              # Migration ortamı ve sürümleri
@@ -593,7 +726,7 @@ Notlar:
 │   ├── alembic.ini
 │   ├── pyproject.toml
 │   └── uv.lock
-├── docs/                     # Mimari, API ve veri modeli dokümanları
+├── docs/                     # Mimari, API ve veri modeli dokümanları, OpenAPI belgesi
 ├── infra/postgres/           # PostgreSQL 16 + PostGIS + pgvector imajı ve initdb betiği
 ├── docker-compose.yml        # Yerel geliştirme yığını
 ├── Makefile                  # Geliştirici komutları
@@ -642,12 +775,13 @@ açılışında yüklenir; yüklenemeyen bir yapılandırma (ör. bilinmeyen
 puanlayıcısını ve rozet kural kaydını açılışta kurar: kayıtlı bir özelliği
 adlandırmayan `CIRCUIF_FEED__WEIGHTS` veya yüklenemeyen bir eklenti API'nin
 açılmasını engeller. Bütün kuyrukları tüketen tek bir işçinin `-Q` listesi
-`WORKER_QUEUE_NAMES` (`app/workers/celery_app.py`) değeridir; Faz 3
+`WORKER_QUEUE_NAMES` (`app/workers/celery_app.py`) değeridir; Faz 3 ve Faz 4
 tüketicileri `default`, `fanout`, `badges` ve `maintenance` kuyruklarındadır,
-yeni bir kuyruk eklenmedi.
+yeni bir kuyruk eklenmedi. API içerik moderasyon hattını da açılışta kurar:
+bilinmeyen veya yüklenemeyen bir moderasyon kuralı API'nin açılmasını engeller.
 
-Faz 2 ve Faz 3 ayar grupları (`.env.example` her birini varsayılanı ve
-açıklamasıyla listeler):
+Faz 2, Faz 3 ve Faz 4 ayar grupları (`.env.example` her ayarı varsayılanı ve
+Türkçe açıklamasıyla listeler):
 
 | Grup | Ne ayarlanır |
 | --- | --- |
@@ -658,15 +792,22 @@ açıklamasıyla listeler):
 | `CIRCUIF_HTTP__*`, `CIRCUIF_DATABASE__POOL_TIMEOUT_SECONDS` | Süreç başına eşzamanlı istek sınırı, 503 yanıtlarının `Retry-After` değeri, API sürecinin çöp toplayıcı eşikleri, havuz bekleme süresi |
 | `CIRCUIF_GEO__HEATMAP_H3_RESOLUTIONS` | Isı haritası çözünürlükleri ({4, 5, 6} alt kümesi, 5 zorunlu) |
 | `CIRCUIF_FEED__*` | Akış sıralama ağırlıkları ve özellik eklentileri, zaman çizelgesi sınırları ve ömürleri, ünlü eşiği, fan-out parti boyutu, anlık görüntü ve yeniden kullanım süreleri, sayfa boyutu |
-| `CIRCUIF_MAP__*` | Isı haritası hücre sınırı, harita önbellek süreleri, nokta/küme eşikleri, "burada keşfedilebilir" ve yakındaki son gözlemler, harita ve akış okumalarının ortak hız sınırı |
+| `CIRCUIF_MAP__*` | Isı haritası hücre sınırı, harita önbellek süreleri, nokta/küme eşikleri, "burada keşfedilebilir" ve yakındaki son gözlemler, harita okuma hız sınırı (60 sn'de 240) |
 | `CIRCUIF_CONTESTS__*` | Sonuçlandırma ek süresi, kazanan sayısı, liderlik tablosu önbelleği ve sınırı, bölge alan ve köşe sınırları, yaşam döngüsü aralığı |
 | `CIRCUIF_BADGES__*` | Rozet kural eklentileri |
-| `CIRCUIF_NOTIFICATIONS__*` | Okunmuş bildirimlerin saklama süresi, yarışma sonuç bildirimlerinin parti boyutu |
+| `CIRCUIF_NOTIFICATIONS__*` | Okunmuş bildirimlerin saklama süresi, yarışma sonuç ve duyuru bildirimlerinin parti boyutları |
+| `CIRCUIF_SOCIAL__*` | Gönderi fotoğrafı sayısı, gövde ve yorum uzunlukları, sayfa boyutları, engelleme sınırı, sosyal yazma hız sınırları |
+| `CIRCUIF_MODERATION__*` | Metin ve görsel kuralları, görsel adaptörü ve eşikleri, ek yasaklı terimler, yüzey başına bağlantı sınırları, yasaklı alan adları, koordinat ondalık sayısı |
+| `CIRCUIF_MESSAGES__*` | Mesaj uzunluğu, mesaj hız sınırları, senkronizasyon günlüğünün saklama süresi, WebSocket zaman aşımları, onay penceresi, çerçeve ve bağlantı sınırları |
+| `CIRCUIF_ACCOUNT__*` | Hesap hız sınırları, avatar boyutu, profil metni uzunlukları, konum tercihi ve hesap silme temizliğinin parti boyutları, bekleme süresi ve süpürme |
+| `CIRCUIF_SUPPORT__*`, `CIRCUIF_OBSERVATIONS__*` | Destek talebi hız sınırları ve açık talep sınırı, yardım önbellek süresi; gözlem yazma hız sınırı |
+| `CIRCUIF_PUBLIC_BASE_URL` | API'nin istemcilerin eriştiği kök adresi (OpenAPI `servers`) |
 
-Bu ayarlar `docker-compose.yml` içindeki `x-backend-env` listesinde yoktur:
-`.env` içinde değiştirildiklerinde yalnızca host üzerindeki çalıştırmaları
-etkiler. Konteynerlerde değiştirmek için ilgili satırı `x-backend-env`
-listesine ekleyin.
+Backend konteynerleri depo kökündeki `.env` dosyasını `env_file` ile okur
+(isteğe bağlı): bu ayarlar `.env` içinde değiştirildiklerinde hem host
+üzerindeki çalıştırmalarda hem de `make restart` sonrası konteynerlerde
+geçerlidir. `docker-compose.yml` içindeki `x-backend-env` listesi önceliklidir
+(konteynerler altyapıya servis adlarıyla bağlanır).
 
 Yönetici komutları (`docker compose exec api python -m app.cli <komut>` veya
 `backend/` dizininde `.venv/bin/python -m app.cli <komut>`):
@@ -680,6 +821,7 @@ Yönetici komutları (`docker compose exec api python -m app.cli <komut>` veya
 | `revoke-specialty --email E --category KOD` | Yetkiyi geri alır |
 | `heatmap-rebuild [--batch-size N]` | Isı haritası sayılarını katkı defterinden yeniden hesaplar (çalışan tüketiciyle güvenle birlikte çalışır) |
 | `contest-finalize SLUG` | Bitmiş bir yarışmayı ek süreyi beklemeden sonuçlandırır (bitmemişse 4, bilinmeyen slug 3 koduyla çıkar) |
+| `seed [--password P]` | Tanıtım verisini yükler (başarı 0, doğrulama hatası 1, reddedildi 2); konteynerde `make seed` kullanın, çünkü canlı bir işçinin yanında çalışmayı reddeder |
 
 ### Testleri host üzerinde çalıştırma
 
@@ -729,9 +871,11 @@ cd backend
 Aynı kontroller konteynerde `make lint` ve `make typecheck` ile çalışır.
 Model değişikliğinden sonra `make makemigration m="..."` ile migration
 üretilir; üretilen dosya gözden geçirilip depoya eklenir. Ardından
-`make docs` ER belgesini yeniden üretir, `make docs-check` dokümanların kodla
-tutarlı olduğunu doğrular (host üzerinde:
-`.venv/bin/python scripts/docs_tool.py er` ve `... check`).
+`make docs` ER belgesini, `make openapi` OpenAPI belgesini yeniden üretir;
+`make docs-check` dokümanların kodla tutarlı olduğunu doğrular (host üzerinde:
+`.venv/bin/python scripts/docs_tool.py er`, `... openapi` ve `... check`).
+Bir route veya şema değişikliğinden sonra `docs/openapi.json` yeniden
+üretilmezse `tests/unit/test_openapi_export.py` başarısız olur.
 
 ## Nesne depolama notu (RustFS)
 
@@ -762,8 +906,8 @@ Cloudflare R2) `CIRCUIF_STORAGE__*` ayarlarıyla kullanılabilir.
 | Faz 1 | Altyapı ve veri modeli: Docker Compose yığını, yapılandırma, veritabanı/Redis/nesne depolama katmanları, güvenlik primitifleri (Argon2id, parola politikası, JWT, refresh token üreteci ve özeti, RBAC, hız sınırlama), hata ve loglarda hassas veri maskeleme, Celery (kuyruklar, DLX, heartbeat), sağlık yoklamaları, 38 tablo ve ilk migration, testler | **Tamamlandı** |
 | Faz 2 | Kimlik uç noktaları ve oturum yönetimi (katı refresh rotasyonu, yeniden kullanım tespiti, hız sınırları, rol ve uzmanlık komutları), şema düzeyinde hassas alan koruması, tür ansiklopedisi uç noktaları, medya yükleme ve işleme, gözlem oluşturma ve konum genelleştirme, olay kataloğu ve outbox relay, eklenti mimarili hibrit doğrulama hattı, uzman inceleme, reconcile görevi, uçtan uca testler | **Tamamlandı** |
 | Faz 3 | 13. modül `feed` ve altı olay tüketicisi; keşif ajandası ve envanter özeti; `FeedScorer` ile sıralı ana ve keşfet akışı (Redis zaman çizelgeleri, hibrit fan-out, sıralama anlık görüntüsü); katkı defterli ısı haritası (km ızgarası, endemik gizlilik koruyucusu), harita noktaları, "burada keşfedilebilir" ve yakındaki son gözlemler; uygulama içi bildirimler; rozet kural motoru ve varsayılan katalog; yarışmalar, canlı liderlik tablosu, duyurular ve topluluk etkinlikleri ile moderatör uç noktaları; uzman onayında kopyaların sonuçlandırılması; aşırı yük koruması; migration 0004; uçtan uca, gecikme ve 500 kullanıcılı yük testleri | **Tamamlandı** |
-| Faz 4 | Takip, paylaşım ve etkileşim uç noktaları, mesajlaşma, ayarlar, hesap yönetimi ve KVKK hesap silme, yardım, tohum verisi, ansiklopedi yönetimi | Planlandı |
-| Faz 5 | Flutter mobil istemci (Prism & Caustics tasarım teması) ve uzman paneli, yük ve dayanıklılık testleri, üretim dağıtımı | Planlandı |
+| Faz 4 | Fotoğraf ve not gönderileri, iki seviyeli yorumlar, beğeni, kaydetme ve kaydedilenler, takip ve istekler, profil başlığı, engelleme; çekirdekte eklentili içerik moderasyon hattı ve şikâyet kuyruğu, moderasyon rolleri; senkronizasyon günlüğü, WebSocket ve yoklamayla doğrudan mesajlaşma; gizlilik ve konum hassasiyeti ayarları, gözlem görünürlüğü, bildirim tercihleri, profil ve avatar, parola, dondurma, yasak, yeniden etkinleştirme ve iki aşamalı KVKK hesap silme; yardım ve destek talepleri; akışın revizyon korumalı yazımı; medya yaşam döngüsü ve GC; istemci API eklemeleri ve üretilen OpenAPI belgesi; EXIF-konum tutarlılığı kuralı; migration 0005; tohum verisi; kapsama kapısı; uçtan uca, sosyal gecikme ve WebSocket teslim testleri | **Tamamlandı** |
+| Faz 5 | Flutter mobil istemci (Prism & Caustics tasarım teması), uzman ve moderatör paneli, ansiklopedi yönetimi, yük ve dayanıklılık testleri, üretim dağıtımı | Planlandı |
 
 Ayrıntılı yol haritası: [docs/architecture.md](docs/architecture.md#11-faz-yol-haritası).
 
@@ -775,8 +919,12 @@ Ayrıntılı yol haritası: [docs/architecture.md](docs/architecture.md#11-faz-y
   tasarımları, olay teslim semantiği, konum gizliliği, güvenlik, performans
   ve ölçülen değerler, mimari karar kayıtları
 - [API referansı](docs/api.md): uç noktalar (istek, yanıt, hata kodları,
-  sayfalama, hız sınırları), Celery görevleri, alan olayları kataloğu ve
-  operasyon komutları
+  sayfalama, hız sınırları), doğrudan mesaj WebSocket protokolü, mobil istemci
+  rehberi (yükleme protokolü, hata modeli, etkin alan sınırları, yoklama
+  aralıkları), Celery görevleri, alan olayları kataloğu, operasyon komutları ve
+  Faz 3 -> Faz 4 istemci değişiklikleri
+- [OpenAPI belgesi](docs/openapi.json): koddan üretilen API sözleşmesi
+  (`make openapi`)
 - [Veri modeli ve ER diyagramları](docs/er-diagram.md): alan diyagramları, tablo
   kataloğu, FK silme politikası, kısıtlar ve indeksler, başlangıç verisi
   (kategoriler ve varsayılan rozet kataloğu)

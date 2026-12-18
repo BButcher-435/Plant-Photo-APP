@@ -6,12 +6,19 @@ becomes a Mermaid ``erDiagram`` block of that domain's tables and
 ``<!-- ENUMS -->`` becomes the enum value table. The prose lives in the
 template, the schema facts come from the models, so the two cannot drift.
 
-Commands (run from ``backend/``; ``make docs`` / ``make docs-check`` wrap them)::
+``docs/openapi.json`` is the OpenAPI document of the real API
+(:func:`app.api.openapi.build_openapi`), built from the default settings so
+the export never depends on the environment it runs in.
+
+Commands (run from ``backend/``; ``make docs`` / ``make openapi`` /
+``make docs-check`` wrap them)::
 
     python scripts/docs_tool.py er            # regenerate docs/er-diagram.md
+    python scripts/docs_tool.py openapi       # regenerate docs/openapi.json
     python scripts/docs_tool.py check         # fail if the docs disagree with the code
 
-``check`` verifies that the ER document is up to date, that every
+``check`` verifies that the ER document and the OpenAPI export are up to
+date, that every
 ``table.column`` and constraint/index name quoted in inline code exists, that
 the FK deletion policy table lists every foreign key exactly once with its real
 ``ON DELETE`` action, and that intra-repository links and anchors resolve
@@ -21,6 +28,7 @@ the FK deletion policy table lists every foreign key exactly once with its real
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import sys
 import unicodedata
@@ -31,17 +39,22 @@ from typing import Any
 import sqlalchemy as sa
 from geoalchemy2 import Geometry
 from pgvector.sqlalchemy import VECTOR
+from pydantic_settings import BaseSettings, PydanticBaseSettingsSource
 from sqlalchemy.dialects.postgresql import ARRAY, CITEXT, INET, JSONB
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
+from app.api.openapi import build_openapi  # noqa: E402
+from app.core.config import Settings  # noqa: E402
+from app.main import create_app  # noqa: E402
 from app.model_registry import metadata  # noqa: E402
 
 DEFAULT_REPO_ROOT = BACKEND_DIR.parent
 TEMPLATE = Path("docs/templates/er-diagram.md.in")
 ER_DOCUMENT = Path("docs/er-diagram.md")
+OPENAPI_DOCUMENT = Path("docs/openapi.json")
 CHECKED_DOCUMENTS = (
     Path("README.md"),
     Path("docs/architecture.md"),
@@ -90,7 +103,14 @@ DOMAINS: dict[str, tuple[str, ...]] = {
         "user_blocks",
         "moderation_reports",
     ),
-    "D4B": ("dm_conversations", "dm_participants", "direct_messages", "notifications"),
+    "D4B": (
+        "dm_conversations",
+        "dm_participants",
+        "direct_messages",
+        "dm_sync_states",
+        "dm_sync_events",
+        "notifications",
+    ),
     "D5": ("outbox_events", "processed_events"),
 }
 SKIP_COLUMNS = frozenset({"created_at", "updated_at"})
@@ -99,6 +119,8 @@ SKIP_COLUMNS = frozenset({"created_at", "updated_at"})
 NOTES: dict[str, str] = {
     "users.email": "anonimleştirmede NULL",
     "users.token_version": "JWT ver claim",
+    "users.erased_at": "silinen hesabın veri temizliği tamamlandı",
+    "user_profiles.avatar_media_id": "avatarın medya kaydı, türev anahtarında sahip yok",
     "refresh_tokens.token_hash": "HMAC-SHA256 (pepper)",
     "refresh_tokens.family_id": "rotasyon ailesi",
     "species_encyclopedia.is_location_sensitive": "GENERATED: endemik, korunan veya IUCN VU/EN/CR",
@@ -112,6 +134,9 @@ NOTES: dict[str, str] = {
     "media_assets.phash": "64-bit algısal özet",
     "media_assets.dhash": "64-bit fark özeti",
     "media_assets.variants": "türev adı -> bucket ve anahtar",
+    "media_assets.original_purged_at": "orijinal silindi, yalnızca EXIF içermeyen türevler kaldı",
+    "media_assets.objects_purged_at": "atılan kaydın nesneleri medya GC ile silindi",
+    "media_assets.attached_at": "gönderi, mesaj veya avatara bağlandı, bağlanmayan atılır",
     "media_embeddings.embedding": "vector(512), sürüm başına kısmi HNSW",
     "observations.raw_location": "HASSAS: POINT 4326, deferred + raiseload",
     "observations.altitude_m": "HASSAS: GPS yüksekliği, deferred + raiseload",
@@ -144,7 +169,33 @@ NOTES: dict[str, str] = {
     "user_badges.revoked_at": "moderatör geri alması, satır korunur ve yeniden verilmez",
     "user_badges.revoked_by_id": "geri alan moderatör",
     "notifications.dedupe_key": "idempotent oluşturma",
+    "follows.accepted_at": "yalnızca kabul edilmiş takipte dolu",
+    "posts.status": "enum ContentStatus, is_feed_eligible ile birlikte (CHECK)",
+    "posts.moderation_reason": "yalnızca yayında olmayan gönderide dolu",
+    "posts.revision": "durum, görünürlük veya silmede artar, akış özeti koruması",
+    "posts.edited_at": "son metin düzenlemesi",
+    "comments.status": "enum ContentStatus",
+    "comments.moderation_reason": "yalnızca yayında olmayan yorumda dolu",
     "moderation_reports.target_id": "polimorfik, FK yok",
+    "moderation_reports.source": "enum ReportSource, kullanıcı veya moderasyon hattı",
+    "moderation_reports.priority": "0 en acil (hassas konum), 3 en düşük",
+    "moderation_reports.target_owner_id": "bildirilen içeriğin sahibi",
+    "moderation_reports.rule_name": "sistem bildirimini açan kural",
+    "moderation_reports.action": "enum ModerationAction, çözüm kararı",
+    "dm_conversations.last_seq": "son mesajın sıra numarası",
+    "direct_messages.seq": "konuşma içindeki sıra (1, 2, ...)",
+    "direct_messages.client_message_id": "istemcinin verdiği kimlik, idempotent gönderim",
+    "dm_participants.last_read_seq": "okunan son mesajın sırası",
+    "dm_participants.cleared_through_seq": "bu sıraya kadarki mesajlar kullanıcıdan gizli",
+    "dm_participants.accepted_at": "konuşmayı açınca veya yanıtlayınca dolar, temizlemede NULL",
+    "dm_participants.last_message_at": "gelen kutusu sırası, temizlemede NULL",
+    "dm_sync_states.last_seq": "kullanıcının senkron günlüğündeki son sıra",
+    "dm_sync_states.purged_through_seq": "silinmiş günlük öneki",
+    "dm_sync_events.seq": "kullanıcı başına boşluksuz, commit sıralı",
+    "dm_sync_events.conversation_id": "FK yok, yalnızca kimlik",
+    "dm_sync_events.message_id": "FK yok, yalnızca kimlik",
+    "support_tickets.response": "moderatörün yanıtı",
+    "support_tickets.responded_at": "yanıt zamanı, response ile birlikte",
     "outbox_events.id": "event_id (UUIDv7)",
     "outbox_events.available_at": "yeniden deneme zamanı",
     "processed_events.consumer": "tüketici adı",
@@ -411,12 +462,42 @@ def check_links(path: Path, text: str, label: Path) -> list[str]:
     return problems
 
 
+class DefaultSettings(Settings):
+    """The application settings with their defaults only (no environment, no ``.env``)."""
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        return (init_settings,)
+
+
+def render_openapi_document() -> str:
+    """The OpenAPI document of the application built with the default settings.
+
+    The settings read neither the environment nor a ``.env`` file, so the
+    export (``servers`` included) is the same on every machine.
+    """
+    document = build_openapi(create_app(DefaultSettings()))
+    return json.dumps(document, indent=2, ensure_ascii=False) + "\n"
+
+
 def run_checks(repo_root: Path) -> list[str]:
     template = (repo_root / TEMPLATE).read_text(encoding="utf-8")
     er_document = repo_root / ER_DOCUMENT
     problems = []
     if render_er_document(template) != er_document.read_text(encoding="utf-8"):
         problems.append(f"{ER_DOCUMENT} is out of date: run `make docs`")
+    openapi_document = repo_root / OPENAPI_DOCUMENT
+    if not openapi_document.is_file() or render_openapi_document() != openapi_document.read_text(
+        encoding="utf-8"
+    ):
+        problems.append(f"{OPENAPI_DOCUMENT} is out of date: run `make openapi`")
     for relative in CHECKED_DOCUMENTS:
         path = repo_root / relative
         text = path.read_text(encoding="utf-8")
@@ -428,7 +509,7 @@ def run_checks(repo_root: Path) -> list[str]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0] if __doc__ else None)
-    parser.add_argument("command", choices=("er", "check"))
+    parser.add_argument("command", choices=("er", "openapi", "check"))
     parser.add_argument("--repo-root", type=Path, default=DEFAULT_REPO_ROOT)
     args = parser.parse_args(argv)
     repo_root: Path = args.repo_root
@@ -437,6 +518,10 @@ def main(argv: list[str] | None = None) -> int:
             template = (repo_root / TEMPLATE).read_text(encoding="utf-8")
             (repo_root / ER_DOCUMENT).write_text(render_er_document(template), encoding="utf-8")
             print(f"wrote {ER_DOCUMENT}")
+            return 0
+        if args.command == "openapi":
+            (repo_root / OPENAPI_DOCUMENT).write_text(render_openapi_document(), encoding="utf-8")
+            print(f"wrote {OPENAPI_DOCUMENT}")
             return 0
         problems = run_checks(repo_root)
     except DocsError as exc:

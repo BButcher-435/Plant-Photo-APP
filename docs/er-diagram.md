@@ -1,7 +1,7 @@
 # Circuif Veri Modeli ve ER Diyagramları
 
-Bu doküman Faz 1'de oluşturulan, Faz 2 ve Faz 3'te genişletilen veritabanı
-şemasını anlatır. Diyagramlar ve tablolar doğrudan SQLAlchemy modellerinden
+Bu doküman Faz 1'de oluşturulan, Faz 2, Faz 3 ve Faz 4'te genişletilen
+veritabanı şemasını anlatır. Diyagramlar ve tablolar doğrudan SQLAlchemy modellerinden
 (`Base.metadata`) çıkarılmıştır; şemanın kendisi `backend/alembic/versions/`
 altındaki migration'larla kurulur:
 
@@ -11,6 +11,7 @@ altındaki migration'larla kurulur:
 | 0002 | `20261216_0002_species_media_asset.py` | `species_media.media_id`: referans görselin medya kaydı, `ON DELETE SET NULL` FK ve `uq_species_media_media_id` (Faz 2) |
 | 0003 | `20261216_0003_observations_updated_at_index.py` | `ix_observations_updated_at_id`: reconcile görevinin değişiklik sırası sayfaları için, `CREATE INDEX CONCURRENTLY` ile (Faz 2) |
 | 0004 | `20261217_0004_phase3_projections.py` | Faz 3 projeksiyonları: `heatmap_contributions` ısı haritası katkı defteri; `journal_entries.visibility` (doğrulanma anındaki içerik görünürlüğü, mevcut kayıtlar gözlemden doldurulur) ve `ix_journal_entries_user_visibility_observed_at`; `contest_participants.last_scored_at` ve eski `(contest_id, score)` liderlik indeksinin yerine `ix_contest_participants_leaderboard`; `ix_observations_user_verified` (önce, `CREATE INDEX CONCURRENTLY` ile); `user_badges.revoked_at` ve `user_badges.revoked_by_id`; varsayılan rozet kataloğunun tohumu |
+| 0005 | `20261217_0005_phase4_social_messages_settings.py` | Faz 4: gönderi ve yorumların moderasyon durumu (`posts.status`, `posts.revision`, `posts.edited_at`, `comments.status`), `uq_post_media_media_id`, takiplerin `accepted_at` tutarlılığı ve sayfa indeksleri, şikâyet kuyruğu sütunları (`source`, `priority`, `target_owner_id`, `rule_name`, `action`) ve açık şikâyet tekilliği, üç yeni bildirim türü, `user_profiles.avatar_media_id` ve sayaçların kaynak tablolardan yeniden hesaplanması, mesaj sıra numaraları (`direct_messages.seq`, `dm_conversations.last_seq`), idempotent gönderim (`client_message_id`), sıra numarasıyla okundu işareti ve "benim için temizle" noktası, `dm_sync_states` ve `dm_sync_events` senkronizasyon günlüğü, `users.erased_at`, medya yaşam döngüsü işaretleri (`attached_at`, `original_purged_at`, `objects_purged_at`) ve `support_tickets.response`. Mevcut tablolara eklenen CHECK'ler `NOT VALID` eklenip geri doldurmadan hemen sonra doğrulanır |
 
 > Bu dosya `docs/templates/er-diagram.md.in` şablonundan `make docs` ile
 > üretilir; elle düzenlemeyin. Model değiştiğinde şablondaki açıklamaları
@@ -38,8 +39,8 @@ Mimari bağlam (modül sınırları, olay akışı, konum gizliliği, KVKK) içi
 | --- | --- |
 | Veritabanı | PostgreSQL 16 + PostGIS + pgvector |
 | Eklentiler | `postgis` (geometri, GiST), `pg_trgm` (bulanık ad arama), `citext` (büyük/küçük harf duyarsız e-posta ve kullanıcı adı), `vector` (görsel gömmeleri) |
-| Tablo sayısı | 39 (12 iş modülünün tabloları + olay altyapısı; 13. modül `feed` tablosuzdur, durumu Redis'tedir) |
-| Yabancı anahtar sayısı | 85, hepsinde `ON DELETE` davranışı açıkça belirtilmiş |
+| Tablo sayısı | 41 (12 iş modülünün tabloları + olay altyapısı; 13. modül `feed` tablosuzdur, durumu Redis'tedir) |
+| Yabancı anahtar sayısı | 89, hepsinde `ON DELETE` davranışı açıkça belirtilmiş |
 | Erişim | SQLAlchemy 2 (async) + asyncpg, migration'lar Alembic |
 
 Her tablo tek bir modülün sahipliğindedir (bkz. [Tablo kataloğu](#5-tablo-kataloğu)).
@@ -99,6 +100,7 @@ erDiagram
     timestamptz last_login_at
     timestamptz frozen_at
     timestamptz deleted_at
+    timestamptz erased_at "silinen hesabın veri temizliği tamamlandı"
   }
   user_profiles {
     uuid user_id PK, FK
@@ -112,6 +114,7 @@ erDiagram
     int post_count
     int observation_count
     int species_count
+    uuid avatar_media_id FK "avatarın medya kaydı, türev anahtarında sahip yok"
   }
   refresh_tokens {
     uuid id PK
@@ -153,7 +156,10 @@ erDiagram
     varchar status "enum TicketStatus"
     uuid handled_by_id FK
     timestamptz resolved_at
+    varchar response "moderatörün yanıtı"
+    timestamptz responded_at "yanıt zamanı, response ile birlikte"
   }
+  media_assets |o--o{ user_profiles : "avatar_media_id"
   users ||--o| user_profiles : "user_id"
   refresh_tokens |o--o{ refresh_tokens : "replaced_by_id"
   users ||--o{ refresh_tokens : "user_id"
@@ -181,6 +187,20 @@ erDiagram
   değeri artırır.
 - `expert_specialties` uzmanın inceleme kapsamını belirler: uzman kategorisi
   bu tablodaki kodlardan biri olan veya kategorisi olmayan gözlemleri görür.
+- Hesap silme iki aşamalıdır (Faz 4, [ADR-04](architecture.md#adr-04-hesap-silme-kvkk-anonimleştirmesi)):
+  istek işlemi `users` satırını tombstone'a çevirir, verinin temizliği arka
+  planda tamamlanınca `users.erased_at` yazılır. `erased_at` yalnızca
+  silinmiş hesapta dolu olabilir (`ck_users_erased_only_when_deleted`);
+  `ix_users_pending_erasure` saatlik süpürme görevinin temizliği bitmemiş
+  hesapları bulduğu kısmi indekstir.
+- `user_profiles.avatar_media_id` avatarın `media_assets` kaydıdır
+  (`ON DELETE SET NULL`); `avatar_key` herkese açık küçük resim türevinin
+  anahtarıdır. Avatarı değiştirmek önceki kaydı atar, nesneleri hemen silinir.
+  `follower_count`, `following_count` ve `post_count` migration 0005'te
+  kaynak tablolardan yeniden hesaplanır ve sosyal yazmalar tarafından aynı
+  işlemde güncellenir.
+- `support_tickets.response` moderatörün yanıtıdır; `responded_at` ile
+  birlikte dolu ya da birlikte NULL'dur (`ck_support_tickets_response_consistent`).
 
 ### 4.2 Tür ansiklopedisi, medya, gözlem ve doğrulama (`species`, `media`, `observations`)
 
@@ -250,6 +270,9 @@ erDiagram
     jsonb exif "HASSAS: deferred + raiseload"
     timestamptz captured_at
     timestamptz deleted_at
+    timestamptz original_purged_at "orijinal silindi, yalnızca EXIF içermeyen türevler kaldı"
+    timestamptz objects_purged_at "atılan kaydın nesneleri medya GC ile silindi"
+    timestamptz attached_at "gönderi, mesaj veya avatara bağlandı, bağlanmayan atılır"
   }
   media_embeddings {
     uuid media_id PK, FK
@@ -377,6 +400,18 @@ erDiagram
   model sürümü arka planda gömme üretirken arama eski sürümü kullanmaya devam
   edebilir. Her sürümün kendi kısmi HNSW indeksi vardır
   ([bölüm 7.4](#74-uzamsal-metin-ve-vektör-indeksleri)).
+- Medya yaşam döngüsü işaretleri (migration 0005): `attached_at` gönderi,
+  mesaj veya avatar fotoğrafının referans satırıyla aynı işlemde bağlandığı
+  andır; bağlanmamış (`attached_at IS NULL`) gönderi, mesaj ve avatar
+  medyaları `media.orphan_grace_seconds` sonra atılır
+  (`ix_media_assets_unattached`). `original_purged_at` orijinal (`ingested/`)
+  nesnenin ve EXIF'in silindiği, yalnızca EXIF'siz türevlerin kaldığı andır;
+  bağlanmış ama orijinali henüz silinmemiş medyaları
+  `ix_media_assets_original_pending` bulur. `objects_purged_at` atılmış
+  (`status = 'deleted'`) bir kaydın nesnelerinin medya GC'si tarafından
+  silindiği andır (`ck_media_assets_objects_purged_when_deleted`,
+  `ix_media_assets_discarded`). Türev anahtarları sahip kimliği taşımaz:
+  `derived/<amaç>/<yyyy>/<mm>/<medya kimliği>/<türev>.<uzantı>`.
 
 ### 4.3 Ajanda, harita, rozet ve yarışma/etkinlik
 
@@ -617,7 +652,7 @@ erDiagram
     uuid follower_id PK, FK
     uuid followee_id PK, FK
     varchar status "enum FollowStatus"
-    timestamptz accepted_at
+    timestamptz accepted_at "yalnızca kabul edilmiş takipte dolu"
   }
   posts {
     uuid id PK
@@ -631,10 +666,14 @@ erDiagram
     int bookmark_count
     bool is_feed_eligible
     timestamptz deleted_at
+    varchar status "enum ContentStatus, is_feed_eligible ile birlikte (CHECK)"
+    varchar moderation_reason "yalnızca yayında olmayan gönderide dolu"
+    bigint revision "durum, görünürlük veya silmede artar, akış özeti koruması"
+    timestamptz edited_at "son metin düzenlemesi"
   }
   post_media {
     uuid post_id PK, FK
-    uuid media_id PK, FK
+    uuid media_id PK, FK, UK
     smallint position
   }
   likes {
@@ -648,6 +687,8 @@ erDiagram
     uuid parent_id FK
     varchar body
     timestamptz deleted_at
+    varchar status "enum ContentStatus"
+    varchar moderation_reason "yalnızca yayında olmayan yorumda dolu"
   }
   bookmarks {
     uuid id PK
@@ -670,12 +711,17 @@ erDiagram
     uuid handled_by_id FK
     timestamptz handled_at
     varchar resolution_note
+    varchar source "enum ReportSource, kullanıcı veya moderasyon hattı"
+    smallint priority "0 en acil (hassas konum), 3 en düşük"
+    uuid target_owner_id FK "bildirilen içeriğin sahibi"
+    varchar rule_name "sistem bildirimini açan kural"
+    varchar action "enum ModerationAction, çözüm kararı"
   }
   users ||--o{ follows : "followee_id"
   users ||--o{ follows : "follower_id"
   users ||--o{ posts : "author_id"
   observations |o--o{ posts : "observation_id"
-  media_assets ||--o{ post_media : "media_id"
+  media_assets ||--o| post_media : "media_id"
   posts ||--o{ post_media : "post_id"
   posts ||--o{ likes : "post_id"
   users ||--o{ likes : "user_id"
@@ -689,13 +735,44 @@ erDiagram
   users ||--o{ user_blocks : "blocker_id"
   users |o--o{ moderation_reports : "handled_by_id"
   users |o--o{ moderation_reports : "reporter_id"
+  users |o--o{ moderation_reports : "target_owner_id"
 ```
 
 - `bookmarks` hem gönderi hem tür kaydedebilir; `num_nonnulls(post_id, species_id) = 1`
-  kısıtı her satırda tam bir hedef olmasını sağlar.
+  kısıtı her satırda tam bir hedef olmasını sağlar. Kaydedilenler listesi
+  `ix_bookmarks_user_saved_page` ile `(created_at, id)` azalan sırada sayfalanır.
+- Gönderi türleri: `observation` (gözlem paylaşımı, Faz 3), `photo` (1-4
+  fotoğraf, isteğe bağlı açıklama) ve `note` (yalnızca metin). Fotoğraf ve not
+  gönderisi konum taşımaz. `posts.status` moderasyon durumudur (`published`,
+  `held`, `removed`); `is_feed_eligible` her zaman `status = 'published'`
+  değerine eşittir (`ck_posts_feed_eligible_status`) ve
+  `moderation_reason` yalnızca yayımlanmamış gönderide dolu olabilir.
+  `revision` durum, görünürlük veya silme değişikliğinde artar; Redis'teki
+  akış hash'i bu değerle korunur, eski bir olay daha yeni bir durumu ezemez.
+  `edited_at` yalnızca yazar gövdeyi değiştirdiğinde yazılır.
+- `uq_post_media_media_id`: bir medya kaydı en fazla bir gönderiye aittir
+  (fotoğraf gönderisinin idempotency hakemi; eşzamanlı iki gönderimden biri
+  bu kısıtta kaybeder).
+- Yorumlar iki seviyelidir: `parent_id` yalnızca bir üst düzey yoruma
+  işaret edebilir (yanıta yanıt servis tarafından 422 ile reddedilir), yorum
+  kendi üstü olamaz (`ck_comments_not_own_parent`). `comments.status` ve
+  `moderation_reason` gönderilerle aynı kuralları taşır.
+- `follows.accepted_at` yalnızca kabul edilmiş takipte doludur
+  (`ck_follows_accepted_at_status`); takipçi, takip edilen ve istek listeleri
+  kendi kısmi sayfa indeksleriyle okunur. `ix_follows_followee_status_follower`
+  fan-out'un keyset taramasını, sınırlı sayımları ve toplu istek kabulünü
+  karşılar.
 - `moderation_reports.target_id` polimorfiktir ve bilinçli olarak FK değildir:
   hedefler farklı modüllerin tablolarındadır ve şikâyet, hedef silindikten sonra
-  da denetim izi olarak kalmalıdır.
+  da denetim izi olarak kalmalıdır. `source` şikâyetin kaynağıdır (`user` veya
+  moderasyon hattının dosyaladığı `system`; sistem şikâyetinde `reporter_id`
+  NULL, `rule_name` dolu), `priority` 0 (en acil) ile 3 arasıdır,
+  `target_owner_id` hedefin sahibidir (`ON DELETE SET NULL`), `action`
+  çözüm eylemidir (`dismiss`, `remove_content`, `ban_user`) ve yalnızca
+  çözülmüş şikâyette `handled_at` ile birlikte doludur
+  (`ck_moderation_reports_resolution`). Bir kullanıcının bir hedef için tek
+  açık şikâyeti (`uq_moderation_reports_open_user`), bir hedefin tek açık
+  sistem şikâyeti (`uq_moderation_reports_open_system`) olabilir.
 
 #### Mesajlaşma ve bildirim
 
@@ -706,15 +783,19 @@ erDiagram
     uuid user_low_id FK
     uuid user_high_id FK
     timestamptz last_message_at
+    bigint last_seq "son mesajın sıra numarası"
   }
   dm_participants {
     uuid conversation_id PK, FK
     uuid user_id PK, FK
     timestamptz last_read_at
-    uuid last_read_message_id FK
     int unread_count
     bool is_muted
     bool is_archived
+    bigint last_read_seq "okunan son mesajın sırası"
+    bigint cleared_through_seq "bu sıraya kadarki mesajlar kullanıcıdan gizli"
+    timestamptz accepted_at "konuşmayı açınca veya yanıtlayınca dolar, temizlemede NULL"
+    timestamptz last_message_at "gelen kutusu sırası, temizlemede NULL"
   }
   direct_messages {
     uuid id PK
@@ -722,10 +803,23 @@ erDiagram
     uuid sender_id FK
     varchar kind "enum MessageKind"
     varchar body
-    uuid media_id FK
+    uuid media_id FK, UK
     uuid observation_id FK
-    timestamptz edited_at
     timestamptz deleted_at
+    bigint seq "konuşma içindeki sıra (1, 2, ...)"
+    uuid client_message_id "istemcinin verdiği kimlik, idempotent gönderim"
+  }
+  dm_sync_states {
+    uuid user_id PK, FK
+    bigint last_seq "kullanıcının senkron günlüğündeki son sıra"
+    bigint purged_through_seq "silinmiş günlük öneki"
+  }
+  dm_sync_events {
+    uuid user_id PK, FK
+    bigint seq PK "kullanıcı başına boşluksuz, commit sıralı"
+    varchar kind "enum SyncEventKind"
+    uuid conversation_id "FK yok, yalnızca kimlik"
+    uuid message_id "FK yok, yalnızca kimlik"
   }
   notifications {
     uuid id PK
@@ -739,22 +833,43 @@ erDiagram
   users ||--o{ dm_conversations : "user_high_id"
   users ||--o{ dm_conversations : "user_low_id"
   dm_conversations ||--o{ dm_participants : "conversation_id"
-  direct_messages |o--o{ dm_participants : "last_read_message_id"
   users ||--o{ dm_participants : "user_id"
   dm_conversations ||--o{ direct_messages : "conversation_id"
-  media_assets |o--o{ direct_messages : "media_id"
+  media_assets |o--o| direct_messages : "media_id"
   observations |o--o{ direct_messages : "observation_id"
   users ||--o{ direct_messages : "sender_id"
+  users ||--o| dm_sync_states : "user_id"
+  users ||--o{ dm_sync_events : "user_id"
   users |o--o{ notifications : "actor_id"
   users ||--o{ notifications : "user_id"
 ```
 
 - Sohbet çifti sıralı saklanır (`user_low_id < user_high_id`) ve benzersizdir;
   sohbet açmak yarış koşulu olmayan bir `INSERT ... ON CONFLICT` işlemidir.
+- Her mesajın sohbet içinde boşluksuz bir sıra numarası vardır
+  (`direct_messages.seq`, `uq_direct_messages_conversation_id_seq`); sohbetin
+  son numarası `dm_conversations.last_seq` sütunundadır. Gönderim
+  `(sender_id, client_message_id)` ile idempotenttir
+  (`uq_direct_messages_sender_id_client_message_id`); bir fotoğraf tek bir
+  mesaja aittir (`uq_direct_messages_media_id`, NULL'lar sınırlanmaz).
+- `dm_participants` katılımcının sohbet durumunu sıra numarasıyla tutar:
+  `last_read_seq` okundu işareti, `cleared_through_seq` "benim için temizle"
+  noktasıdır (okundu işareti temizleme noktasının gerisinde kalamaz,
+  `ck_dm_participants_read_covers_cleared`). `accepted_at` katılımcının
+  sohbette mesaj almayı kabul ettiği andır (sohbeti açmak veya yanıtlamak),
+  `last_message_at` gelen kutusunun sırasıdır (`ix_dm_participants_inbox`;
+  temizlenmiş ve boş sohbetlerde NULL).
+- `dm_sync_events` kullanıcı başına boşluksuz bir senkronizasyon günlüğüdür:
+  `(user_id, seq)` anahtarlı `message`, `read` ve `conversation` girdileri.
+  WebSocket ve yoklama aynı günlüğü okur. `dm_sync_states` kullanıcının son
+  numarasını ve saklama süresi dolup silinen önekin sonunu tutar
+  (`0 <= purged_through_seq <= last_seq`); bu önekin gerisindeki bir imleç
+  410 `sync_cursor_expired` alır.
 - `notifications (user_id, dedupe_key)` benzersizdir; olay tüketicisi aynı
   olayı iki kez işlese de tek bildirim oluşur (Faz 3'te anahtar
-  `"<event_id>:<kind>"`). Okunmuş bildirimler saklama süresi dolunca her gece
-  silinir.
+  `"<event_id>:<kind>"`; Faz 4'te aktör anahtarlı türler için
+  `"<tür>:<parçalar>"`, duyuru yayınında `"announcement:<duyuru kimliği>"`).
+  Okunmuş bildirimler saklama süresi dolunca her gece silinir.
 
 ### 4.5 Olaylar / outbox (`app/events`)
 
@@ -799,11 +914,11 @@ erDiagram
 | Tablo | Modül | Amaç |
 | --- | --- | --- |
 | `users` | auth | Hesap: e-posta, Argon2id parola özeti, rol, durum, `token_version`. Silinen hesap tombstone olarak kalır |
-| `user_profiles` | auth | Herkese açık profil (1:1): kullanıcı adı, biyografi, avatar ve sayaçlar |
+| `user_profiles` | auth | Herkese açık profil (1:1): kullanıcı adı, biyografi, avatar (medya kaydı ve türev anahtarı) ve sayaçlar |
 | `refresh_tokens` | auth | Opak refresh token'ların HMAC özetleri; rotasyon ailesi ve iptal nedeni |
 | `expert_specialties` | auth | Uzmanın doğrulayabileceği kategoriler; inceleme kapsamını belirler |
 | `user_settings` | settings | Gizlilik ve tercihler (1:1): profil görünürlüğü, varsayılan konum hassasiyeti, mesaj izni, bildirim tercihleri, dil, tema |
-| `support_tickets` | settings | Yardım talepleri; moderatörler tarafından ele alınır |
+| `support_tickets` | settings | Destek talepleri ve moderatör yanıtı; moderatörler tarafından ele alınır |
 | `taxon_categories` | species | Yüklemede seçilen fotoğraf kategorileri (lookup tablosu, migration ile tohumlanır) |
 | `species_encyclopedia` | species | Tür ansiklopedisi (tür, kayaç, yer şekli): taksonomi, endemik/koruma/IUCN durumu, yayılış alanı, aktif aylar, nadirlik |
 | `species_media` | species | Ansiklopedi kaydının lisans bilgili referans görselleri; isteğe bağlı medya kaydı bağlantısı (kopya tespiti) |
@@ -816,16 +931,18 @@ erDiagram
 | `heatmap_contributions` | map | Isı haritası katkı defteri: katkı veren gözlem başına çözünürlük 4, 5 ve 6 hücreleri, ay ve hassasiyet |
 | `notifications` | notifications | Uygulama içi bildirimler; olay tüketicileri tarafından üretilir |
 | `follows` | social | Takip ilişkisi; gizli profillerde onay bekleyen istek (`pending`) |
-| `posts` | social | Akış öğesi: paylaşılan gözlem, fotoğraf veya not; beğeni/yorum/kaydetme sayaçları |
-| `post_media` | social | Gönderinin sıralı fotoğrafları |
+| `posts` | social | Akış öğesi: paylaşılan gözlem, fotoğraf veya not; moderasyon durumu, akış revizyonu, beğeni/yorum/kaydetme sayaçları |
+| `post_media` | social | Fotoğraf gönderisinin sıralı fotoğrafları (medya kaydı tek gönderiye aittir) |
 | `likes` | social | Gönderi beğenileri (bileşik PK beğenmeyi idempotent yapar) |
-| `comments` | social | Yorumlar; `parent_id` dolu ise yanıt |
+| `comments` | social | İki seviyeli yorumlar (`parent_id` dolu ise yanıt) ve moderasyon durumu |
 | `bookmarks` | social | Kaydedilenler: gönderi veya ansiklopedi türü |
 | `user_blocks` | social | Kullanıcı engellemeleri |
-| `moderation_reports` | social | Hesap veya içerik şikâyetleri ve moderatör kararı |
+| `moderation_reports` | social | Kullanıcı ve sistem şikâyetleri: öncelik, hedef sahibi, moderatör kararı ve eylemi |
 | `dm_conversations` | messages | Bire bir sohbet (sıralı kullanıcı çifti) |
-| `dm_participants` | messages | Katılımcının sohbet durumu: okundu işareti, okunmamış sayısı, sessize alma, arşiv |
-| `direct_messages` | messages | Mesajlar: metin, görsel veya gözlem kartı |
+| `dm_participants` | messages | Katılımcının sohbet durumu: sıra numaralı okundu işareti ve temizleme noktası, okunmamış sayısı, kabul, gelen kutusu sırası, sessize alma, arşiv |
+| `direct_messages` | messages | Mesajlar: metin, görsel veya gözlem kartı; sohbet içi sıra numarası ve istemci mesaj kimliği |
+| `dm_sync_states` | messages | Kullanıcı başına senkronizasyon günlüğünün son numarası ve silinen öneki |
+| `dm_sync_events` | messages | Kullanıcı başına boşluksuz senkronizasyon günlüğü (WebSocket ve yoklama) |
 | `contests` | contests | Süreli gözlem yarışmaları: puanlama kuralı, bölge ve endemik kısıtları, ödül rozeti |
 | `contest_categories` | contests | Yarışmanın sınırlı olduğu fotoğraf kategorileri (satır yoksa bütün kategoriler) |
 | `contest_participants` | contests | Yarışma katılımı, sıralama puanı, eşitlik bozucu zaman ve son sıra |
@@ -843,30 +960,32 @@ erDiagram
 Politika, kullanıcının verdiği **KVKK anonimleştirme** kararına dayanır
 ([ADR-04](architecture.md#adr-04-hesap-silme-kvkk-anonimleştirmesi)): hesap
 silindiğinde `users` satırı fiziksel olarak silinmez, kişisel verileri
-temizlenmiş bir tombstone'a (`status = 'deleted'`) dönüşür. Hesap servisi aynı
-veritabanı işleminde kullanıcının profilini (`user_profiles`: kullanıcı adı,
-görünen ad, biyografi, avatar, konum etiketi), ayarlarını, oturumlarını,
-uzmanlık kayıtlarını, destek taleplerini, bildirimlerini, takip ve
-engellemelerini, gönderilerini, beğenilerini, kaydettiklerini, ajandasını,
-yarışma katılımlarını ve rozetlerini siler. Yorumlarının ve gönderdiği
-mesajların içeriğini de siler; başkalarının yanıtları ve sohbet geçmişi
-kaybolmasın diye bunların bir kısmı içeriksiz, yumuşak silinmiş satır olarak
+temizlenmiş bir tombstone'a (`status = 'deleted'`) dönüşür. Silme iki
+aşamalıdır. İstek işlemi hesabı hemen tombstone'a çevirir (e-posta ve parola
+özeti NULL, profil satırı silinir, kullanıcı adı yeniden kullanılabilir,
+bütün token'lar geçersiz) ve `user.deleted` olayını yazar. `account`
+tüketicisi bir bekleme süresinden sonra veriyi modül modül, kısa işlemlerde ve
+yeniden başlatılabilir biçimde temizler (akış önbelleği, mesajlar, sosyal
+veri, bildirimler, ajanda, rozetler, yarışma katılımları, gözlemler, medya,
+destek talepleri, oturumlar) ve sonunda `users.erased_at` yazar.
+Başkalarının yanıtları ve sohbet geçmişi kaybolmasın diye yorumların ve
+gönderilen mesajların bir kısmı içeriksiz, yumuşak silinmiş satır olarak
 kalır. Doğrulanmamış (`pending`, `processing`, `expert_review`, `rejected`)
-gözlemleri medyalarıyla birlikte silinir. Doğrulanmış gözlemler
-tombstone'a bağlı, anonim olarak envanterde kalır; bunların orijinal
-fotoğrafları ve EXIF'i silinir, yalnızca EXIF'siz türevleri korunur. Tablo
-tablo eylemler ADR-04'teki tablodadır. `users` satırı silinmediği için
+gözlemler medyalarıyla birlikte silinir. Doğrulanmış gözlemler tombstone'a
+bağlı, anonim olarak envanterde kalır; bunların orijinal fotoğrafları ve
+EXIF'i silinir, yalnızca sahip kimliği taşımayan EXIF'siz türevleri korunur.
+Adım adım eylemler ADR-04'teki tablodadır. `users` satırı silinmediği için
 aşağıdaki `CASCADE` kuralları bu yolda devreye girmez; yalnızca yönetimsel bir
 kalıcı silmede güvenlik ağıdır.
 
 | Politika | Hedef | FK sütunları | Gerekçe |
 | --- | --- | --- | --- |
 | `RESTRICT` | `users` | `observations.user_id` | Bilimsel veri hesaptan uzun yaşar. Gözlemi olan bir kullanıcı fiziksel olarak silinemez; bu yüzden KVKK yolu anonimleştirmedir |
-| `SET NULL` | `users` (aktör / denetim) | `observations.verified_by_id`, `verification_logs.actor_id`, `species_encyclopedia.created_by_id`, `expert_specialties.granted_by_id`, `support_tickets.handled_by_id`, `moderation_reports.reporter_id`, `moderation_reports.handled_by_id`, `notifications.actor_id`, `contests.created_by_id`, `announcements.created_by_id`, `events.created_by_id`, `user_badges.revoked_by_id` | Kayıt (doğrulama kararı, ansiklopedi girdisi, yarışma, şikâyet, rozet geri alması) kişiden bağımsız anlam taşır; yalnızca "kim" bilgisi kaybolur |
-| `CASCADE` | `users` (kişisel / sosyal veri) | `user_profiles.user_id`, `user_settings.user_id`, `refresh_tokens.user_id`, `expert_specialties.user_id`, `support_tickets.user_id`, `media_assets.owner_id`, `journal_entries.user_id`, `notifications.user_id`, `follows.follower_id`, `follows.followee_id`, `posts.author_id`, `likes.user_id`, `comments.author_id`, `bookmarks.user_id`, `user_blocks.blocker_id`, `user_blocks.blocked_id`, `dm_conversations.user_low_id`, `dm_conversations.user_high_id`, `dm_participants.user_id`, `direct_messages.sender_id`, `contest_participants.user_id`, `user_badges.user_id` | Satır yalnızca o kullanıcı için anlamlıdır. Fiziksel silmede onunla birlikte gider; anonimleştirmede hesap servisi bu veriyi ADR-04'teki tabloya göre kendisi siler veya temizler |
+| `SET NULL` | `users` (aktör / denetim) | `observations.verified_by_id`, `verification_logs.actor_id`, `species_encyclopedia.created_by_id`, `expert_specialties.granted_by_id`, `support_tickets.handled_by_id`, `moderation_reports.reporter_id`, `moderation_reports.handled_by_id`, `moderation_reports.target_owner_id`, `notifications.actor_id`, `contests.created_by_id`, `announcements.created_by_id`, `events.created_by_id`, `user_badges.revoked_by_id` | Kayıt (doğrulama kararı, ansiklopedi girdisi, yarışma, şikâyet, rozet geri alması) kişiden bağımsız anlam taşır; yalnızca "kim" bilgisi kaybolur |
+| `CASCADE` | `users` (kişisel / sosyal veri) | `user_profiles.user_id`, `user_settings.user_id`, `refresh_tokens.user_id`, `expert_specialties.user_id`, `support_tickets.user_id`, `media_assets.owner_id`, `journal_entries.user_id`, `notifications.user_id`, `follows.follower_id`, `follows.followee_id`, `posts.author_id`, `likes.user_id`, `comments.author_id`, `bookmarks.user_id`, `user_blocks.blocker_id`, `user_blocks.blocked_id`, `dm_conversations.user_low_id`, `dm_conversations.user_high_id`, `dm_participants.user_id`, `direct_messages.sender_id`, `dm_sync_states.user_id`, `dm_sync_events.user_id`, `contest_participants.user_id`, `user_badges.user_id` | Satır yalnızca o kullanıcı için anlamlıdır. Fiziksel silmede onunla birlikte gider; anonimleştirmede hesap servisi bu veriyi ADR-04'teki tabloya göre kendisi siler veya temizler |
 | `RESTRICT` + `ON UPDATE CASCADE` | `taxon_categories` | `species_encyclopedia.category_code`, `observations.category_code`, `journal_entries.category_code`, `heatmap_cells.category_code`, `heatmap_contributions.category_code`, `expert_specialties.category_code`, `contest_categories.category_code` | Kullanımdaki referans verisi silinemez (pasifleştirme için `is_active` vardır); kod yeniden adlandırılırsa değişiklik yayılır (sütunlar indekslidir) |
 | `RESTRICT` | Tür, fotoğraf, rozet tanımı | `observations.species_id`, `journal_entries.species_id`, `contest_entries.species_id`, `observations.media_id`, `user_badges.badge_id` | Doğrulanmış bilimsel kaydın türü ve fotoğrafı, verilmiş bir rozetin tanımı silinemez. Tür ve rozet tanımı `is_active` ile pasifleştirilir |
-| `SET NULL` | İsteğe bağlı bağlantılar | `observations.predicted_species_id`, `observations.user_suggested_species_id`, `observations.duplicate_of_id`, `species_media.media_id`, `direct_messages.media_id`, `direct_messages.observation_id`, `dm_participants.last_read_message_id`, `refresh_tokens.replaced_by_id`, `contests.prize_badge_id`, `contests.cover_media_id`, `events.contest_id`, `events.cover_media_id`, `announcements.contest_id`, `announcements.event_id`, `user_badges.contest_id` | Hedef silinse de satır anlamlı kalır (ör. fotoğrafı silinen mesaj "içerik artık yok" olarak görünür; medya kaydı silinen referans görsel nesne anahtarıyla kalır, yalnızca kopya tespitine katılmaz) |
+| `SET NULL` | İsteğe bağlı bağlantılar | `observations.predicted_species_id`, `observations.user_suggested_species_id`, `observations.duplicate_of_id`, `species_media.media_id`, `direct_messages.media_id`, `direct_messages.observation_id`, `user_profiles.avatar_media_id`, `refresh_tokens.replaced_by_id`, `contests.prize_badge_id`, `contests.cover_media_id`, `events.contest_id`, `events.cover_media_id`, `announcements.contest_id`, `announcements.event_id`, `user_badges.contest_id` | Hedef silinse de satır anlamlı kalır (ör. fotoğrafı silinen mesaj "içerik artık yok" olarak görünür; medya kaydı silinen referans görsel nesne anahtarıyla kalır, yalnızca kopya tespitine katılmaz) |
 | `CASCADE` | Sahip kayıt (bileşim) | `species_media.species_id`, `media_embeddings.media_id`, `verification_logs.observation_id`, `journal_entries.observation_id`, `heatmap_cells.species_id`, `heatmap_contributions.observation_id`, `heatmap_contributions.species_id`, `posts.observation_id`, `post_media.post_id`, `post_media.media_id`, `likes.post_id`, `comments.post_id`, `comments.parent_id`, `bookmarks.post_id`, `bookmarks.species_id`, `dm_participants.conversation_id`, `direct_messages.conversation_id`, `contest_categories.contest_id`, `contest_participants.contest_id`, `contest_entries (contest_id, user_id)`, `contest_entries.observation_id`, `event_media.event_id`, `event_media.media_id` | Çocuk satır sahibi olmadan anlamsızdır |
 
 Kuralların birlikte etkisi: `media_assets.owner_id` `CASCADE` olsa da
@@ -911,15 +1030,37 @@ silmede satırı `map` tüketicisi kaldırır ve sayıları yeniden hesaplar).
 | `ck_contests_ends_after_starts`, `ck_events_ends_not_before_starts`, `ck_announcements_expires_after_published` | Zaman aralıkları tutarlı |
 | `ck_heatmap_cells_month_range`, `ck_heatmap_cells_resolution_range` | Ay 1-12, çözünürlük 0-15 |
 | `ck_user_profiles_username_format` | Kullanıcı adı `^[A-Za-z0-9_.]{3,30}$` |
+| `ck_users_erased_only_when_deleted` | `erased_at` yalnızca `status = 'deleted'` iken dolu olabilir |
+| `ck_posts_status`, `ck_comments_status` | Moderasyon durumu `published`, `held` veya `removed` |
+| `ck_posts_feed_eligible_status` | `is_feed_eligible = (status = 'published')`: akışa yalnızca yayımlanmış gönderi girer |
+| `ck_posts_moderation_reason_state`, `ck_comments_moderation_reason_state` | `moderation_reason` yayımlanmış içerikte NULL |
+| `ck_comments_not_own_parent` | Yorum kendi üstü olamaz |
+| `ck_follows_accepted_at_status` | `accepted_at` tam olarak kabul edilmiş takipte dolu |
+| `ck_moderation_reports_source`, `ck_moderation_reports_action` | Şikâyet kaynağı (`user`, `system`) ve çözüm eylemi (`dismiss`, `remove_content`, `ban_user`) |
+| `ck_moderation_reports_priority_range` | Öncelik 0-3 |
+| `ck_moderation_reports_rule_name_source` | `rule_name` tam olarak sistem şikâyetinde dolu |
+| `ck_moderation_reports_system_reporter` | Sistem şikâyetinin şikâyetçisi yoktur |
+| `ck_moderation_reports_resolution` | Çözülmüş (`actioned`, `dismissed`) şikâyette ve yalnızca orada `action` ve `handled_at` dolu |
+| `ck_dm_participants_read_covers_cleared` | `last_read_seq >= cleared_through_seq` |
+| `ck_dm_sync_states_purge_bounds` | `0 <= purged_through_seq <= last_seq` |
+| `ck_dm_sync_events_kind`, `ck_dm_sync_events_message_has_id` | Günlük girdisi `message`, `read` veya `conversation`; `message` girdisinin mesaj kimliği var |
+| `ck_media_assets_objects_purged_when_deleted` | `objects_purged_at` yalnızca atılmış (`deleted`) kayıtta dolu olabilir |
+| `ck_support_tickets_response_consistent` | `response` ve `responded_at` birlikte dolu ya da birlikte NULL |
 
 Hassas kayıtlar için çözünürlük sınırı (6) tek bir sabitten gelir:
 `MAX_SENSITIVE_H3_RESOLUTION` (`backend/app/core/geo.py`). Aynı sabit
 `CIRCUIF_GEO__SENSITIVE_H3_RESOLUTION` ayarının üst sınırıdır; yapılandırma
 değişikliği hassas türler için daha ince hücre yayımlatamaz.
 
-Sayaç ve aralık kısıtları (`*_non_negative`, `*_range`, `*_positive`)
-denormalize sayaçların, puanların ve sıra numaralarının geçersiz değere
-düşmesini engeller.
+Sayaç ve aralık kısıtları (`*_non_negative`, `*_range`, `*_positive`; ör.
+`ck_posts_revision_non_negative`, `ck_direct_messages_seq_positive`,
+`ck_dm_conversations_last_seq_non_negative`,
+`ck_dm_participants_seqs_non_negative`) denormalize sayaçların, puanların ve
+sıra numaralarının geçersiz değere düşmesini engeller.
+
+Migration 0005 mevcut tablolara eklediği CHECK'leri önce `NOT VALID` ekler,
+geri doldurmadan hemen sonra `VALIDATE CONSTRAINT` ile doğrular; doğrulama
+taraması tabloyu yalnızca `SHARE UPDATE EXCLUSIVE` kilidiyle tutar.
 
 ### 7.2 Benzersizlik ve idempotency
 
@@ -940,6 +1081,11 @@ düşmesini engeller.
 | `uq_users_email`, `uq_user_profiles_username` | `citext` ile büyük/küçük harf duyarsız benzersizlik |
 | `uq_refresh_tokens_token_hash` | Token özeti ile doğrudan arama |
 | `uq_post_media_post_id_position` | Gönderi fotoğraflarının sırası tekil |
+| `uq_post_media_media_id` | Bir medya kaydı en fazla bir gönderiye aittir; fotoğraf gönderisinin idempotency hakemi ve `post_media.media_id` FK indeksi (migration 0005) |
+| `uq_direct_messages_conversation_id_seq` | Sohbet içinde boşluksuz, tekil mesaj sırası (geçmişin keyset sayfalaması da bu indeksle okunur) |
+| `uq_direct_messages_sender_id_client_message_id` | Mesaj gönderimi istemci mesaj kimliğiyle idempotenttir |
+| `uq_direct_messages_media_id` | Bir fotoğraf tek bir mesaja aittir (NULL'lar sınırlanmaz); medya FK'sının indeksi |
+| `pk_dm_sync_events` (`user_id`, `seq`) | Kullanıcı başına boşluksuz senkronizasyon günlüğü |
 | `uq_species_encyclopedia_scientific_name`, `uq_badges_code`, `uq_contests_slug`, `uq_events_slug` | Doğal anahtarlar |
 
 Kısmi benzersiz indeksler:
@@ -950,6 +1096,8 @@ Kısmi benzersiz indeksler:
 | `uq_journal_entries_first_species` | `is_first_of_species` | Kullanıcı ve tür başına tek "ilk gözlem" işareti |
 | `uq_posts_observation_share` | `kind = 'observation' AND deleted_at IS NULL` | Bir gözlem (silinmemiş) tek bir gönderide paylaşılır |
 | `uq_bookmarks_user_post`, `uq_bookmarks_user_species` | `post_id IS NOT NULL` / `species_id IS NOT NULL` | Aynı öğe iki kez kaydedilemez |
+| `uq_moderation_reports_open_user` (`reporter_id, target_type, target_id`) | `source = 'user' AND status IN ('open', 'reviewing')` | Bir kullanıcının bir hedef için tek açık şikâyeti; tekrar eden şikâyet mevcut açık şikâyeti döndürür |
+| `uq_moderation_reports_open_system` (`target_type, target_id`) | `source = 'system' AND status IN ('open', 'reviewing')` | Bir hedefin tek açık sistem şikâyeti (`hold_for_review` tekrarları) |
 
 ### 7.3 Kısmi indeksler
 
@@ -964,6 +1112,15 @@ Kısmi benzersiz indeksler:
 | `ix_refresh_tokens_active_expires_at` | `revoked_at IS NULL` | Etkin (iptal edilmemiş) token'ların bitiş zamanına göre sorgulanması |
 | `ix_announcements_published` | `published_at IS NOT NULL` | Yayımlanmış duyurular |
 | `ix_media_embeddings_v1_hnsw` | `model_version = 'v1'` | `v1` modelinin gömmelerinde benzerlik araması ([bölüm 7.4](#74-uzamsal-metin-ve-vektör-indeksleri)) |
+| `ix_comments_post_top_level` (`post_id, created_at, id`) | `parent_id IS NULL AND deleted_at IS NULL` | Bir gönderinin üst düzey yorumları (eskiden yeniye) |
+| `ix_follows_followers_page`, `ix_follows_following_page` | `status = 'accepted'` | Takipçi ve takip edilen listeleri, `accepted_at` azalan |
+| `ix_follows_requests_page` | `status = 'pending'` | Bekleyen takip istekleri, `created_at` azalan |
+| `ix_moderation_reports_handled` (`status, handled_at DESC, id DESC`) | `handled_at IS NOT NULL` | Çözülmüş şikâyetlerin geçmişi |
+| `ix_dm_participants_inbox` (`user_id, is_archived, last_message_at DESC, conversation_id DESC`) | `last_message_at IS NOT NULL` | Gelen kutusu ve arşiv; temizlenmiş ve boş sohbetler indekste yoktur |
+| `ix_users_pending_erasure` (`deleted_at`) | `status = 'deleted' AND erased_at IS NULL` | Temizliği tamamlanmamış silinmiş hesaplar (saatlik süpürme) |
+| `ix_media_assets_unattached` (`created_at`) | `attached_at IS NULL AND status <> 'deleted' AND purpose IN ('post', 'message', 'avatar')` | Medya GC: bağlanmamış yüklemeleri atma |
+| `ix_media_assets_original_pending` (`attached_at`) | `attached_at IS NOT NULL AND original_purged_at IS NULL AND purpose IN ('post', 'message', 'avatar')` | Medya GC: bağlanmış medyanın orijinalini silme |
+| `ix_media_assets_discarded` (`deleted_at`) | `status = 'deleted' AND objects_purged_at IS NULL` | Medya GC: atılmış kayıtların nesnelerini silme |
 
 Kısmi indeksler yalnızca koşulu sağlayan satırları içerdiği için küçük kalır;
 örneğin yayınlanan outbox satırları `ix_outbox_events_pending` indeksinden çıkar.
@@ -1013,9 +1170,15 @@ indeks, azınlıktaki bir sürüm için `k`'dan çok daha az sonuç döndürür.
 | `ix_heatmap_contributions_species_id_month_cell_r4`, `ix_heatmap_contributions_species_id_month_cell_r5`, `ix_heatmap_contributions_species_id_month_cell_r6` | `species_id, month, cell_rN` | Bir grubun ve hücrenin katkılarını yeniden hesaplama (migration 0004) |
 | `ix_heatmap_contributions_category_code`, `ix_user_badges_revoked_by_id` | | Yeni FK sütunlarının indeksleri (migration 0004) |
 | `ix_contest_categories_category_code` | `category_code` | Bir kategoriyle sınırlı yarışmalar; kategori kodu değişirken FK kontrolü |
-| `ix_direct_messages_conversation_id_created_at` | `conversation_id, created_at, id` | Sohbet geçmişinin keyset sayfalaması (`id` eşitlik bozucu) |
 | `ix_contest_participants_leaderboard` | `contest_id, score DESC, last_scored_at, user_id` | Liderlik tablosu ve sonuçlandırma: puan azalan, eşitlikte puana önce ulaşan, sonra kullanıcı kimliği (migration 0004) |
-| `ix_posts_author_id_created_at`, `ix_comments_post_id_created_at`, `ix_notifications_user_id_created_at`, `ix_bookmarks_user_id_created_at` | | Zaman sıralı listeler |
+| `ix_posts_author_id_created_at`, `ix_comments_post_id_created_at`, `ix_notifications_user_id_created_at` | | Zaman sıralı listeler |
+| `ix_comments_parent_id_created_at` | `parent_id, created_at, id` | Bir yorumun yanıtları, eskiden yeniye (migration 0005) |
+| `ix_follows_followee_status_follower` | `followee_id, status, follower_id` | Fan-out'un takipçi keyset taraması, sınırlı sayımlar ve toplu istek kabulü; `follows.followee_id` FK'sını kapsar (migration 0005) |
+| `ix_user_blocks_blocker_page` | `blocker_id, created_at DESC, blocked_id DESC` | Engellenenler listesi |
+| `ix_bookmarks_user_saved_page` | `user_id, created_at DESC, id DESC` | Kaydedilenler listesi |
+| `ix_support_tickets_user_page` | `user_id, created_at DESC, id DESC` | Kullanıcının destek talepleri |
+| `ix_moderation_reports_queue` | `status, priority, created_at, id` | Moderasyon kuyruğu: açık şikâyetler önceliğe, sonra yaşa göre |
+| `ix_user_profiles_avatar_media_id`, `ix_moderation_reports_target_owner_id` | | Yeni FK sütunlarının indeksleri (migration 0005) |
 | `ix_contests_ends_at` | `ends_at` | Süresi dolan yarışmaları kapatan zamanlayıcı |
 | `ix_outbox_events_aggregate` | `aggregate_type, aggregate_id` | Bir kaydın olay geçmişi |
 | `ix_processed_events_processed_at` | `processed_at` | Eski idempotency işaretlerinin temizliği |
@@ -1040,9 +1203,10 @@ taşır (`observations.is_location_sensitive`,
 `heatmap_contributions.is_sensitive`, `heatmap_cells.is_sensitive`); gözlem ve
 hücre CHECK ile sınırlanır ([bölüm 7.1](#71-check-kısıtları)). Bir türün
 hassasiyeti değişirse etkilenen satırların bir alan olayı ve yeniden
-genelleştirme işçisiyle güncellenmesi tasarlanmıştır (Faz 4; ansiklopediye
-yazan bir uç nokta henüz yoktur); modüller arası bir veritabanı tetikleyicisi
-kullanılmaz. Harita uç noktaları bu arada türün güncel hassasiyetini de
+genelleştirme işçisiyle güncellenmesi tasarlanmıştır (Faz 5, uzman ve
+moderatör paneliyle; ansiklopediye yazan bir uç nokta henüz yoktur; yeniden
+genelleştirme Faz 4'ün `observation.visibility_changed` olayını kullanacaktır);
+modüller arası bir veritabanı tetikleyicisi kullanılmaz. Harita uç noktaları bu arada türün güncel hassasiyetini de
 denetler.
 
 ### 7.7 İyimser kilit: `observations.version_id`
@@ -1087,20 +1251,24 @@ dosyalarındadır.
 | --- | --- | --- |
 | `announcements.kind` | `AnnouncementKind` | `system`, `contest`, `event`, `maintenance` |
 | `badges.tier` | `BadgeTier` | `bronze`, `silver`, `gold`, `platinum`, `special` |
+| `comments.status` | `ContentStatus` | `published`, `held`, `removed` |
 | `contest_entries.status` | `EntryStatus` | `counted`, `pending`, `disqualified` |
 | `contests.scoring_rule` | `ContestScoring` | `unique_species`, `verified_count`, `rarity_weighted`, `endemic_count` |
 | `contests.status` | `ContestStatus` | `draft`, `scheduled`, `active`, `finished`, `archived` |
 | `direct_messages.kind` | `MessageKind` | `text`, `image`, `observation_card` |
+| `dm_sync_events.kind` | `SyncEventKind` | `message`, `read`, `conversation` |
 | `events.kind` | `EventKind` | `field_trip`, `workshop`, `bioblitz`, `ceremony`, `online`, `other` |
 | `events.status` | `EventStatus` | `draft`, `published`, `cancelled`, `completed` |
 | `follows.status` | `FollowStatus` | `accepted`, `pending` |
 | `journal_entries.visibility` | `ContentVisibility` | `public`, `followers`, `private` |
 | `media_assets.purpose` | `MediaPurpose` | `observation`, `post`, `message`, `avatar`, `species_reference`, `badge_icon`, `contest_cover`, `event_gallery` |
 | `media_assets.status` | `MediaStatus` | `pending_upload`, `uploaded`, `processed`, `failed`, `quarantined`, `deleted` |
+| `moderation_reports.action` | `ModerationAction` | `dismiss`, `remove_content`, `ban_user` |
 | `moderation_reports.reason` | `ReportReason` | `spam`, `harassment`, `inappropriate`, `misinformation`, `sensitive_location`, `copyright`, `other` |
+| `moderation_reports.source` | `ReportSource` | `user`, `system` |
 | `moderation_reports.status` | `ReportStatus` | `open`, `reviewing`, `actioned`, `dismissed` |
 | `moderation_reports.target_type` | `ReportTargetType` | `user`, `post`, `comment`, `observation`, `message` |
-| `notifications.kind` | `NotificationKind` | `observation_verified`, `observation_rejected`, `observation_in_review`, `new_follower`, `follow_request`, `post_liked`, `post_commented`, `badge_awarded`, `contest_result`, `message_received`, `announcement` |
+| `notifications.kind` | `NotificationKind` | `observation_verified`, `observation_rejected`, `observation_in_review`, `new_follower`, `follow_request`, `follow_accepted`, `post_liked`, `post_commented`, `comment_replied`, `badge_awarded`, `contest_result`, `message_received`, `announcement`, `support_ticket_answered` |
 | `observations.location_source` | `LocationSource` | `exif`, `device_gps`, `manual` |
 | `observations.location_visibility` | `LocationVisibility` | `exact`, `generalized`, `hidden` |
 | `observations.rejection_reason` | `RejectionReason` | `duplicate`, `not_nature`, `low_quality`, `misidentified`, `out_of_range`, `inappropriate`, `other` |
@@ -1110,6 +1278,7 @@ dosyalarındadır.
 | `observations.visibility` | `ContentVisibility` | `public`, `followers`, `private` |
 | `outbox_events.status` | `OutboxStatus` | `pending`, `published`, `dead` |
 | `posts.kind` | `PostKind` | `observation`, `photo`, `note` |
+| `posts.status` | `ContentStatus` | `published`, `held`, `removed` |
 | `posts.visibility` | `ContentVisibility` | `public`, `followers`, `private` |
 | `refresh_tokens.revoked_reason` | `RefreshTokenRevokeReason` | `rotated`, `logout`, `reuse_detected`, `password_changed`, `account_frozen`, `account_deleted`, `admin` |
 | `species_encyclopedia.iucn_status` | `IucnStatus` | `NE`, `DD`, `LC`, `NT`, `VU`, `EN`, `CR`, `EW`, `EX` |
@@ -1169,8 +1338,9 @@ korunur. Test veritabanı her oturumda gerçek migration'larla
   bulmaz, migration sonrası şema modellerin DDL'iyle aynıdır; sütunlar silinmiş
   sütun yuvalarını atlayan canlı konumlarıyla karşılaştırıldığı için sonuç
   migration testlerinin sırasına bağlı değildir) ve tablo kümesi tam olarak
-  beklenen 39 tablodur;
-- revizyon zinciri 0001 → 0002 → 0003 → 0004'tür ve 0004 son revizyondur;
+  beklenen 41 tablodur;
+- revizyon zinciri 0001 → 0002 → 0003 → 0004 → 0005'tir ve 0005 son
+  revizyondur;
   0002'nin sütunu, kısıtları ve indeks kümesi tam olarak beklenendir; dolu bir
   0001 şeması yükseltilebilir; bağlı bir referans görselle aşağı ve yukarı
   migration'da satır korunur, bağlantı sütunla birlikte kalkar; 0003'ün indeksi
@@ -1182,6 +1352,17 @@ korunur. Test veritabanı her oturumda gerçek migration'larla
   yukarı migration'da veri korunur ve `journal_entries.visibility` gözlemden
   doldurulur; aşağı ve yukarı migration'dan sonra şema yine modellerin DDL'iyle
   aynıdır;
+- 0005 sütunlarını, indekslerini ve iki senkronizasyon tablosunu tam olarak
+  beklenen biçimde ekler; Faz 3 verisini geri doldurur (gönderi durumları,
+  `accepted_at`, profil sayaçları, mesaj sıra numaraları ve okundu
+  işaretleri, `attached_at`); aşağı migration yeni bildirim türlerini siler
+  ve mesaj kimliğine dayalı okundu işaretlerini geri kurar; aşağı ve yukarı
+  migration'dan sonra şema modellerin DDL'iyle aynıdır; yeni kısıtlar
+  tutarsız satırları reddeder, tutarlı satırları kabul eder;
+- mesajlar sohbet başına numaralanır, bir istemci mesaj kimliği gönderen
+  başına bir kez, bir fotoğraf tek bir mesajda kullanılabilir;
+  senkronizasyon günlüğü kullanıcı başına numaralanır ve mesajlardan uzun
+  yaşar;
 - migration'lar 5 sn kilit zaman aşımıyla ve deyim zaman aşımı olmadan çalışır;
   `-x lock_timeout_ms` geçersiz değeri reddeder;
 - her kısıt ve indeks adı açıkça tanımlıdır ve 63 bayt sınırına sığar;
