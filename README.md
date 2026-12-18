@@ -21,8 +21,10 @@ gönderilmez.
 > beğeni ve kaydetme, takip ve engelleme, içerik moderasyonu ve şikâyet
 > kuyruğu, WebSocket ve yoklamayla doğrudan mesajlaşma, gizlilik ayarları,
 > hesap yönetimi ve KVKK hesap silme, yardım ve destek talepleri sunar. Tohum
-> verisi `make seed` ile yüklenir. Faz 5 mobil istemci ve üretim
-> dağıtımıdır (bkz. [Faz durumu](#faz-durumu)).
+> verisi `make seed` ile yüklenir. Faz 5'in ilk bölümü olan Flutter mobil
+> uygulaması `mobile/` klasöründedir (bkz. [Mobil uygulama](#mobil-uygulama));
+> üretim dağıtımı ve kalite doğrulaması Faz 5'in kalan işleridir (bkz.
+> [Faz durumu](#faz-durumu)).
 
 ## İçindekiler
 
@@ -30,6 +32,7 @@ gönderilmez.
 - [Mimari özet](#mimari-özet)
 - [Teknoloji yığını](#teknoloji-yığını)
 - [Hızlı başlangıç](#hızlı-başlangıç)
+- [Mobil uygulama](#mobil-uygulama)
 - [Faz 2 akışını yerel olarak deneme](#faz-2-akışını-yerel-olarak-deneme)
 - [Faz 3 özelliklerini yerel olarak deneme](#faz-3-özelliklerini-yerel-olarak-deneme)
 - [Faz 4 özelliklerini yerel olarak deneme](#faz-4-özelliklerini-yerel-olarak-deneme)
@@ -139,7 +142,7 @@ Ayrıntılar: [docs/architecture.md](docs/architecture.md),
 | Dış servisler | httpx (GBIF dış referans adaptörü, isteğe bağlı) |
 | Gözlemlenebilirlik | structlog (JSON veya konsol logları, hassas değer maskeleme), istek kimliği |
 | Geliştirme araçları | uv, pytest (pytest-asyncio, moto), ruff, mypy (strict), Docker Compose, GNU make |
-| Mobil istemci (Faz 5) | Flutter (Android ve iOS), Prism & Caustics tasarım teması |
+| Mobil istemci (Faz 5) | Flutter (Android; testler Linux masaüstünde de çalışır), Riverpod, go_router, dio, flutter_map, h3_flutter, Prism & Caustics tasarım teması (FragmentProgram gölgelendiricisi) |
 
 ## Hızlı başlangıç
 
@@ -278,6 +281,21 @@ değerden türetilir. `CLIENT_BIND_ADDRESS` yalnızca API ve S3 API portlarını
 LAN'a açar; geliştirme parolalarıyla çalıştıkları için yalnızca güvendiğiniz
 ağlarda kullanın. Veritabanı, Redis, RabbitMQ ve RustFS konsolu her durumda
 `127.0.0.1`'de kalır.
+
+## Mobil uygulama
+
+Flutter ile yazılmış Android uygulaması `mobile/` klasöründedir. Ayrıntılar
+[mobile/README.md](mobile/README.md) dosyasındadır; kısaca:
+
+- **Sahte sunucu modu:** `--dart-define-from-file=config/fake.json` ile
+  derlenen uygulama ağ gerektirmez; demo verisiyle bütün ekranlar gezilebilir.
+- **Gerçek sunucu modu:** uygulama `CIRCUIF_API_BASE_URL` adresine bağlanır
+  (varsayılan `http://10.0.2.2:8000`, Android emülatöründen bu bilgisayar).
+  Görsellerin açılması için sunucunun imzalı depolama adresi de emülatörün
+  ulaşabildiği adres olmalıdır (bkz.
+  [Mobil istemciden ve emülatörden erişim](#mobil-istemciden-ve-emülatörden-erişim)).
+- **Testler:** `cd mobile && flutter analyze && flutter test`; uçtan uca
+  testler `integration_test/` altındadır.
 
 ## Faz 2 akışını yerel olarak deneme
 
@@ -726,6 +744,8 @@ değişiklikler [docs/api.md](docs/api.md) dokümanındadır; OpenAPI belgesi
 │   ├── alembic.ini
 │   ├── pyproject.toml
 │   └── uv.lock
+├── mobile/                   # Flutter mobil uygulaması (Android): lib/, test/,
+│                             #   integration_test/, README.md, ILERLEME.md
 ├── docs/                     # Mimari, API ve veri modeli dokümanları, OpenAPI belgesi
 ├── infra/postgres/           # PostgreSQL 16 + PostGIS + pgvector imajı ve initdb betiği
 ├── docker-compose.yml        # Yerel geliştirme yığını
@@ -907,7 +927,8 @@ Cloudflare R2) `CIRCUIF_STORAGE__*` ayarlarıyla kullanılabilir.
 | Faz 2 | Kimlik uç noktaları ve oturum yönetimi (katı refresh rotasyonu, yeniden kullanım tespiti, hız sınırları, rol ve uzmanlık komutları), şema düzeyinde hassas alan koruması, tür ansiklopedisi uç noktaları, medya yükleme ve işleme, gözlem oluşturma ve konum genelleştirme, olay kataloğu ve outbox relay, eklenti mimarili hibrit doğrulama hattı, uzman inceleme, reconcile görevi, uçtan uca testler | **Tamamlandı** |
 | Faz 3 | 13. modül `feed` ve altı olay tüketicisi; keşif ajandası ve envanter özeti; `FeedScorer` ile sıralı ana ve keşfet akışı (Redis zaman çizelgeleri, hibrit fan-out, sıralama anlık görüntüsü); katkı defterli ısı haritası (km ızgarası, endemik gizlilik koruyucusu), harita noktaları, "burada keşfedilebilir" ve yakındaki son gözlemler; uygulama içi bildirimler; rozet kural motoru ve varsayılan katalog; yarışmalar, canlı liderlik tablosu, duyurular ve topluluk etkinlikleri ile moderatör uç noktaları; uzman onayında kopyaların sonuçlandırılması; aşırı yük koruması; migration 0004; uçtan uca, gecikme ve 500 kullanıcılı yük testleri | **Tamamlandı** |
 | Faz 4 | Fotoğraf ve not gönderileri, iki seviyeli yorumlar, beğeni, kaydetme ve kaydedilenler, takip ve istekler, profil başlığı, engelleme; çekirdekte eklentili içerik moderasyon hattı ve şikâyet kuyruğu, moderasyon rolleri; senkronizasyon günlüğü, WebSocket ve yoklamayla doğrudan mesajlaşma; gizlilik ve konum hassasiyeti ayarları, gözlem görünürlüğü, bildirim tercihleri, profil ve avatar, parola, dondurma, yasak, yeniden etkinleştirme ve iki aşamalı KVKK hesap silme; yardım ve destek talepleri; akışın revizyon korumalı yazımı; medya yaşam döngüsü ve GC; istemci API eklemeleri ve üretilen OpenAPI belgesi; EXIF-konum tutarlılığı kuralı; migration 0005; tohum verisi; kapsama kapısı; uçtan uca, sosyal gecikme ve WebSocket teslim testleri | **Tamamlandı** |
-| Faz 5 | Flutter mobil istemci (Prism & Caustics tasarım teması), uzman ve moderatör paneli, ansiklopedi yönetimi, yük ve dayanıklılık testleri, üretim dağıtımı | Planlandı |
+| Faz 5 (mobil) | Flutter Android uygulaması (`mobile/`): akış, gönderi ve yorumlar, gözlem ekleme (kamera, galeri, EXIF, konum hassasiyeti), H3 altıgenli keşif haritası ve "Yakınımda", canlı mesajlaşma (WebSocket, yoklamaya düşer), bildirimler, profil ve sosyal ilişkiler, ayarlar ve hesap işlemleri, yardım ve destek, yarışmalar ve duyurular, uygulama içi uzman paneli; Prism & Caustics teması; ağsız sahte sunucu modu; birim, widget ve entegrasyon testleri (gerçek sunucuya karşı arayüz testi dahil) | **Tamamlandı** |
+| Faz 5 (kalan) | iOS hedefi, ansiklopedi yönetimi, moderatör paneli arayüzü, yük ve dayanıklılık testleri, TLS ve üretim dağıtımı | Planlandı |
 
 Ayrıntılı yol haritası: [docs/architecture.md](docs/architecture.md#11-faz-yol-haritası).
 
@@ -925,6 +946,8 @@ Ayrıntılı yol haritası: [docs/architecture.md](docs/architecture.md#11-faz-y
   Faz 3 -> Faz 4 istemci değişiklikleri
 - [OpenAPI belgesi](docs/openapi.json): koddan üretilen API sözleşmesi
   (`make openapi`)
+- [Mobil uygulama](mobile/README.md): APK kurulumu, sahte ve gerçek sunucu
+  modu, testler, proje yapısı; ilerleme kaydı [mobile/ILERLEME.md](mobile/ILERLEME.md)
 - [Veri modeli ve ER diyagramları](docs/er-diagram.md): alan diyagramları, tablo
   kataloğu, FK silme politikası, kısıtlar ve indeksler, başlangıç verisi
   (kategoriler ve varsayılan rozet kataloğu)
