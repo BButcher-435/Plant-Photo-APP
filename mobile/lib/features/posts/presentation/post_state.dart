@@ -2,8 +2,10 @@
 /// posts, the like/bookmark actions and the comment lists of a post.
 library;
 
+import 'package:circuif/core/api/api_exception.dart';
 import 'package:circuif/core/api/cursor_page.dart';
 import 'package:circuif/core/auth/session_controller.dart';
+import 'package:circuif/core/logging/app_logger.dart';
 import 'package:circuif/design_system/components/cursor_pager.dart';
 import 'package:circuif/features/feed/domain/feed_repository.dart';
 import 'package:circuif/features/feed/feed_providers.dart';
@@ -16,13 +18,38 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 @immutable
 final class PostCacheState {
   /// Creates the state.
-  const PostCacheState({this.posts = const {}, this.deleted = const {}});
+  const PostCacheState({
+    this.posts = const {},
+    this.deleted = const {},
+    this.cards = const {},
+    this.imageRefetches = const {},
+  });
 
   /// Latest `PostOut` per post id (like, bookmark, edit, detail answers).
   final Map<String, PostOut> posts;
 
   /// Ids of posts deleted or found gone (404) in this session.
   final Set<String> deleted;
+
+  /// Cards fetched again after an image of the post failed to load (an
+  /// expired presigned URL): their media URLs replace the list's.
+  final Map<String, PostCardOut> cards;
+
+  /// Ids of posts fetched again for their images since the lists last
+  /// loaded them; another image error of such a post does not ask again.
+  final Set<String> imageRefetches;
+
+  PostCacheState _copy({
+    Map<String, PostOut>? posts,
+    Set<String>? deleted,
+    Map<String, PostCardOut>? cards,
+    Set<String>? imageRefetches,
+  }) => PostCacheState(
+    posts: posts ?? this.posts,
+    deleted: deleted ?? this.deleted,
+    cards: cards ?? this.cards,
+    imageRefetches: imageRefetches ?? this.imageRefetches,
+  );
 }
 
 /// Keeps [PostCacheState]; cleared at every sign-in and sign-out.
@@ -35,9 +62,39 @@ class PostCache extends Notifier<PostCacheState> {
 
   /// Stores the newest state of [post].
   void remember(PostOut post) {
-    state = PostCacheState(
-      posts: {...state.posts, post.id: post},
-      deleted: state.deleted,
+    state = state._copy(posts: {...state.posts, post.id: post});
+  }
+
+  /// Claims the one image refetch of [postId]; `false` when the post was
+  /// fetched again for its images since the lists last loaded it.
+  bool claimImageRefetch(String postId) {
+    if (state.imageRefetches.contains(postId)) {
+      return false;
+    }
+    state = state._copy(imageRefetches: {...state.imageRefetches, postId});
+    return true;
+  }
+
+  /// Stores a card the server has just answered (post detail, edit): the
+  /// newest post and image URLs. It replaces a card fetched again for its
+  /// images, which would otherwise shadow these fresher URLs, and releases
+  /// the image refetch of the post.
+  void rememberFresh(PostCardOut card) {
+    final id = card.id;
+    state = state._copy(
+      posts: {...state.posts, id: card.post},
+      cards: state.cards.containsKey(id) ? {...state.cards, id: card} : null,
+      imageRefetches: state.imageRefetches.contains(id)
+          ? ({...state.imageRefetches}..remove(id))
+          : null,
+    );
+  }
+
+  /// Stores a card fetched again for fresh image URLs (and its post).
+  void rememberCard(PostCardOut card) {
+    state = state._copy(
+      posts: {...state.posts, card.id: card.post},
+      cards: {...state.cards, card.id: card},
     );
   }
 
@@ -46,28 +103,36 @@ class PostCache extends Notifier<PostCacheState> {
   /// earlier like, bookmark, comment count, edit or detail answer) never
   /// shadows newer data. Posts for which [busy] is true (a like or bookmark
   /// request still running) keep their optimistic state.
+  ///
+  /// The lists' fresh image URLs also replace a card fetched again for its
+  /// images, and such a post may be fetched again once more.
   void rememberLoaded(
     Iterable<PostOut> posts, {
     bool Function(String postId)? busy,
   }) {
     Map<String, PostOut>? next;
+    Map<String, PostCardOut>? cards;
+    Set<String>? refetches;
     for (final post in posts) {
+      if (state.cards.containsKey(post.id)) {
+        (cards ??= {...state.cards}).remove(post.id);
+      }
+      if (state.imageRefetches.contains(post.id)) {
+        (refetches ??= {...state.imageRefetches}).remove(post.id);
+      }
       if (!state.posts.containsKey(post.id) || (busy?.call(post.id) ?? false)) {
         continue;
       }
       (next ??= {...state.posts})[post.id] = post;
     }
-    if (next != null) {
-      state = PostCacheState(posts: next, deleted: state.deleted);
+    if (next != null || cards != null || refetches != null) {
+      state = state._copy(posts: next, cards: cards, imageRefetches: refetches);
     }
   }
 
   /// Marks [postId] as gone.
   void markDeleted(String postId) {
-    state = PostCacheState(
-      posts: state.posts,
-      deleted: {...state.deleted, postId},
-    );
+    state = state._copy(deleted: {...state.deleted, postId});
   }
 }
 
@@ -187,6 +252,28 @@ class PostActions {
     forget(postId);
   }
 
+  /// Fetches [postId] again after one of its images failed to load (an
+  /// expired presigned URL), at most once until a list loads the post
+  /// again: the card then shows the fresh URLs. A 404 drops the post; other
+  /// failures keep the placeholder.
+  Future<void> refetchAfterImageError(String postId) async {
+    if (!_cache.claimImageRefetch(postId)) {
+      return;
+    }
+    try {
+      final card = await _ref.read(postRepositoryProvider).get(postId);
+      _cache.rememberCard(card);
+    } on ProblemException catch (e) {
+      if (e.status == 404) {
+        forget(postId);
+      } else {
+        AppLogger.warn('post refetch after an image error failed', e);
+      }
+    } on ApiException catch (e) {
+      AppLogger.warn('post refetch after an image error failed', e);
+    }
+  }
+
   /// Drops [postId] from the lists (deleted or answered 404).
   void forget(String postId) {
     _cache.markDeleted(postId);
@@ -209,7 +296,7 @@ class PostActions {
 
   /// Replaces an edited post in the lists.
   void updated(PostCardOut card) {
-    _cache.remember(card.post);
+    _cache.rememberFresh(card);
     for (final tab in FeedTab.values) {
       final provider = feedPagerProvider(tab);
       if (_ref.read(provider.exists)) {
@@ -251,7 +338,7 @@ final postDetailProvider = FutureProvider.autoDispose
     .family<PostCardOut, String>((ref, postId) async {
       final card = await ref.watch(postRepositoryProvider).get(postId);
       if (ref.mounted) {
-        ref.read(postCacheProvider.notifier).remember(card.post);
+        ref.read(postCacheProvider.notifier).rememberFresh(card);
       }
       return card;
     }, retry: noRetry);

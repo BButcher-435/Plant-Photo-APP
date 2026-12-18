@@ -66,6 +66,11 @@ class PostCard extends ConsumerWidget {
     }
     final post =
         ref.watch(postCacheProvider.select((s) => s.posts[id])) ?? card.post;
+    // A card fetched again after an image error carries fresh image URLs.
+    final source =
+        ref.watch(postCacheProvider.select((s) => s.cards[id])) ?? card;
+    void imageFailed() =>
+        unawaited(ref.read(postActionsProvider).refetchAfterImageError(id));
     final me = ref.watch(currentUserProvider);
     final isOwn = me != null && card.author?.id == me.id;
     final now = ref.watch(clockProvider).now();
@@ -76,7 +81,7 @@ class PostCard extends ConsumerWidget {
       if (post.visibility == ContentVisibility.followers)
         l10n.coreVisibilityFollowers,
     ].join(' · ');
-    final current = card.withPost(post);
+    final current = source.withPost(post);
 
     void openDetail() => context.push(AppRoutes.postDetail(id), extra: current);
 
@@ -123,17 +128,22 @@ class PostCard extends ConsumerWidget {
             expanded: fullBody,
           ),
         ),
-      if (card.observation != null)
+      if (source.observation != null)
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: CircuifSpacing.md),
           child: ObservationCard(
-            data: ObservationCardData.fromPost(card.observation!),
+            data: ObservationCardData.fromPost(source.observation!),
             keyPrefix: keyPrefix,
             embedded: true,
+            onImageError: imageFailed,
           ),
         ),
-      if (card.media.isNotEmpty)
-        PostPhotos(media: card.media, keyPrefix: '$keyPrefix.$id'),
+      if (source.media.isNotEmpty)
+        PostPhotos(
+          media: source.media,
+          keyPrefix: '$keyPrefix.$id',
+          onImageError: imageFailed,
+        ),
       _ActionsRow(post: post, keyPrefix: keyPrefix, onComments: openDetail),
     ];
 
@@ -382,13 +392,21 @@ class _ActionsRow extends ConsumerWidget {
 /// label; a tap opens the full-screen viewer.
 class PostPhotos extends StatefulWidget {
   /// Creates the pager.
-  const PostPhotos({super.key, required this.media, required this.keyPrefix});
+  const PostPhotos({
+    super.key,
+    required this.media,
+    required this.keyPrefix,
+    this.onImageError,
+  });
 
   /// Photos in display order.
   final List<PostMediaOut> media;
 
   /// Key prefix (`'<screen>.<postId>'`).
   final String keyPrefix;
+
+  /// Called after a photo failed to load (see `RemoteImage.onError`).
+  final VoidCallback? onImageError;
 
   @override
   State<PostPhotos> createState() => _PostPhotosState();
@@ -417,7 +435,7 @@ class _PostPhotosState extends State<PostPhotos> {
                 AppRoutes.photo,
                 extra: PhotoViewerArgs(urls: urls, initialIndex: i),
               ),
-              child: RemoteImage(url: urls[i]),
+              child: RemoteImage(url: urls[i], onError: widget.onImageError),
             ),
           ),
           if (media.length > 1)

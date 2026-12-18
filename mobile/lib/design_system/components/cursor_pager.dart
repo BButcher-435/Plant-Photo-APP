@@ -105,7 +105,11 @@ final class PagedState<T> {
 ///   is within 3 items of the end), skipping items whose id is already
 ///   present,
 /// - [retry] repeats the failed request (first page or next page),
-/// - [refresh] reloads page 1 and keeps the old items if it fails.
+/// - [refresh] reloads page 1 and keeps the old items if it fails,
+/// - an error for which [isUnavailable] answers `true` (the API no longer
+///   shows this list to the viewer, e.g. 404 after a block) drops the
+///   loaded items, whether it came from a refresh or a next page, and puts
+///   the pager back into the first-load error state.
 ///
 /// Declare one provider per list. The fetcher factory runs inside `build`,
 /// so `ref.watch` calls in it (repository, session generation) rebuild the
@@ -128,12 +132,17 @@ class CursorPager<T> extends Notifier<PagedState<T>> {
   CursorPager({
     required PageFetcher<T> Function(Ref ref) fetcher,
     required this.idOf,
+    this.isUnavailable,
   }) : _fetcherFactory = fetcher;
 
   final PageFetcher<T> Function(Ref ref) _fetcherFactory;
 
   /// Identity of an item, used for deduplication and [updateItem].
   final Object Function(T item) idOf;
+
+  /// Whether a failed refresh or next page means the list is no longer
+  /// viewable; the loaded items are then dropped instead of kept.
+  final bool Function(Object error)? isUnavailable;
   late PageFetcher<T> _fetch;
   int _generation = 0;
 
@@ -195,7 +204,9 @@ class CursorPager<T> extends Notifier<PagedState<T>> {
       if (!ref.mounted || generation != _generation) {
         return;
       }
-      state = state.copyWith(isLoadingMore: false, moreError: error);
+      state =
+          _dropIfUnavailable(error) ??
+          state.copyWith(isLoadingMore: false, moreError: error);
     }
   }
 
@@ -238,8 +249,23 @@ class CursorPager<T> extends Notifier<PagedState<T>> {
       if (!ref.mounted || generation != _generation) {
         return;
       }
-      state = state.copyWith(isRefreshing: false, refreshError: error);
+      state =
+          _dropIfUnavailable(error) ??
+          state.copyWith(isRefreshing: false, refreshError: error);
     }
+  }
+
+  PagedState<T>? _dropIfUnavailable(Object error) {
+    final check = isUnavailable;
+    if (check == null || !check(error)) {
+      return null;
+    }
+    return PagedState<T>(
+      items: const [],
+      nextCursor: null,
+      hasLoaded: false,
+      firstError: error,
+    );
   }
 
   /// Replaces the item with the same id as [item] (optimistic updates).

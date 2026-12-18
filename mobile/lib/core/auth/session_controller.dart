@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:circuif/core/api/access_token_gate.dart';
 import 'package:circuif/core/api/api_exception.dart';
 import 'package:circuif/core/auth/session_state.dart';
+import 'package:circuif/core/auth/token_store.dart';
 import 'package:circuif/core/core_providers.dart';
 import 'package:circuif/core/logging/app_logger.dart';
 import 'package:circuif/core/models/user.dart';
@@ -49,7 +50,10 @@ class SessionGeneration extends Notifier<int> {
 ///   used; the access token and the user live in memory only.
 /// - Expiry uses the monotonic clock: `arrival + expires_in`.
 /// - One refresh at a time (single flight); a refresh is never retried
-///   automatically.
+///   automatically. Calls that fail with 401 while another call already
+///   refreshed resend with that newer token instead of refreshing again.
+/// - A refresh answer that arrives after the session ended (sign-out,
+///   closed account) is dropped: its tokens are neither stored nor used.
 /// - A failed refresh with 401 signs the user out with
 ///   [SignOutReason.sessionEnded] or, for `refresh_token_reused`,
 ///   [SignOutReason.sessionEndedSecurity].
@@ -66,6 +70,16 @@ class SessionController extends Notifier<SessionState>
   String? _refreshToken;
   Future<String>? _refreshing;
   Duration? _refreshBlockedUntil;
+
+  /// Incremented whenever the session ends locally; a refresh started in an
+  /// earlier epoch must not bring its tokens back.
+  int _epoch = 0;
+
+  /// The last write or clear of the token store. Store operations run one
+  /// after another in call order, so a clear called while a write is still
+  /// running always lands after it (a platform store need not keep the
+  /// order of concurrent calls).
+  Future<void> _storeQueue = Future<void>.value();
 
   AuthRepository get _repo => ref.read(authRepositoryProvider);
 
@@ -215,8 +229,9 @@ class SessionController extends Notifier<SessionState>
 
   /// Adopts a token pair issued outside the auth endpoints (for example
   /// `POST /account/password`): persists the refresh token, then uses the
-  /// new access token.
-  Future<void> adoptTokens(TokenPair tokens) => _adopt(tokens);
+  /// new access token. A session that ends while the token is being stored
+  /// keeps neither ([SessionExpiredException]).
+  Future<void> adoptTokens(TokenPair tokens) => _adopt(tokens, epoch: _epoch);
 
   @override
   Future<T> authorized<T>(Future<T> Function(String accessToken) call) async {
@@ -227,22 +242,22 @@ class SessionController extends Notifier<SessionState>
       if (!first.isAuthFailure) {
         rethrow;
       }
-      final current = _accessToken;
-      final String retryToken;
-      if (first.code == 'invalid_token' &&
-          current != null &&
-          current != token &&
-          _refreshing == null) {
-        retryToken = current;
-      } else {
-        retryToken = await _refreshAccessToken();
-      }
-      try {
-        final result = await call(retryToken);
-        if (first.code == 'token_revoked' && state is SessionSignedIn) {
-          unawaited(_refreshUserQuietly());
+      // Another call refreshed while this one was in flight (parallel
+      // 401s): resend with its token rather than refreshing a second time.
+      // Should that token be refused too, the refresh below still runs.
+      final newer = _accessToken;
+      if (newer != null && newer != token && _refreshing == null) {
+        try {
+          return await _afterRetry(first, await call(newer));
+        } on ProblemException catch (again) {
+          if (!again.isAuthFailure) {
+            rethrow;
+          }
         }
-        return result;
+      }
+      final retryToken = await _refreshAccessToken();
+      try {
+        return await _afterRetry(first, await call(retryToken));
       } on ProblemException catch (second) {
         if (second.status == 401) {
           await _forceSignOut(SignOutReason.sessionEnded);
@@ -251,6 +266,15 @@ class SessionController extends Notifier<SessionState>
         rethrow;
       }
     }
+  }
+
+  /// After a successful resend: a `token_revoked` first answer may mean a
+  /// role change, so the user is read again in the background.
+  Future<T> _afterRetry<T>(ProblemException first, T result) async {
+    if (first.code == 'token_revoked' && state is SessionSignedIn) {
+      unawaited(_refreshUserQuietly());
+    }
+    return result;
   }
 
   Future<void> _refreshUserQuietly() async {
@@ -313,11 +337,20 @@ class SessionController extends Notifier<SessionState>
       await _forceSignOut(SignOutReason.sessionEnded);
       throw const SessionExpiredException();
     }
+    final epoch = _epoch;
     try {
       final pair = await _repo.refresh(refresh);
-      await _adopt(pair);
+      if (epoch != _epoch) {
+        // The session ended while the refresh ran: storing the new refresh
+        // token now would sign the user in again at the next start.
+        throw const SessionExpiredException();
+      }
+      await _adopt(pair, epoch: epoch);
       return pair.accessToken;
     } on ProblemException catch (e) {
+      if (epoch != _epoch) {
+        throw const SessionExpiredException();
+      }
       if (e.code == 'refresh_token_reused') {
         await _forceSignOut(SignOutReason.sessionEndedSecurity);
         throw const SessionExpiredException(security: true);
@@ -334,12 +367,28 @@ class SessionController extends Notifier<SessionState>
     }
   }
 
-  Future<void> _adopt(TokenPair pair) async {
+  /// Stores [pair] and uses it. With [epoch] (a refresh or a token change
+  /// of the running session), a session that ended while the refresh token
+  /// was being written keeps it neither in memory nor in storage (the
+  /// sign-out's clear runs after this write) and the caller gets
+  /// [SessionExpiredException].
+  Future<void> _adopt(TokenPair pair, {int? epoch}) async {
     final arrivedAt = ref.read(clockProvider).monotonic();
-    await ref.read(tokenStoreProvider).writeRefreshToken(pair.refreshToken);
+    await _store((store) => store.writeRefreshToken(pair.refreshToken));
+    if (epoch != null && epoch != _epoch) {
+      throw const SessionExpiredException();
+    }
     _refreshToken = pair.refreshToken;
     _accessToken = pair.accessToken;
     _accessExpiresAt = arrivedAt + Duration(seconds: pair.expiresIn);
+  }
+
+  /// Runs [operation] on the token store after the earlier ones finished.
+  Future<void> _store(Future<void> Function(TokenStore store) operation) {
+    final store = ref.read(tokenStoreProvider);
+    final done = _storeQueue.then((_) => operation(store));
+    _storeQueue = done.then<void>((_) {}, onError: (Object _) {});
+    return done;
   }
 
   Future<void> _startSession(AuthResponse response) async {
@@ -356,11 +405,14 @@ class SessionController extends Notifier<SessionState>
   }
 
   Future<void> _forceSignOut(SignOutReason reason) async {
+    _epoch++;
+    // Calls after this point must not join a refresh of the ended session.
+    _refreshing = null;
     _accessToken = null;
     _accessExpiresAt = null;
     _refreshToken = null;
     _refreshBlockedUntil = null;
-    await ref.read(tokenStoreProvider).clear();
+    await _store((store) => store.clear());
     if (!ref.mounted) {
       return;
     }

@@ -778,5 +778,9 @@
   "socialJournalUnavailable": "Bu kullanıcının ajandası görüntülenemiyor.",
   "@socialJournalUnavailable": {
     "description": "404 user_not_found on another user's journal; the reason is not guessed"
+  },
+  "socialPostsUnavailable": "Bu kullanıcının gönderileri görüntülenemiyor.",
+  "@socialPostsUnavailable": {
+    "description": "404 user_not_found on another user's posts; the reason is not guessed"
   }
 }

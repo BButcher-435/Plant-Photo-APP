@@ -107,6 +107,7 @@ class ObservationCard extends ConsumerWidget {
     this.onTap,
     this.embedded = false,
     this.showObserver = false,
+    this.onImageError,
   });
 
   /// The observation.
@@ -123,6 +124,10 @@ class ObservationCard extends ConsumerWidget {
 
   /// Shows the observer above the photo.
   final bool showObserver;
+
+  /// Called after the photo failed to load (see `RemoteImage.onError`), so
+  /// the owner can fetch fresh image URLs.
+  final VoidCallback? onImageError;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -165,6 +170,7 @@ class ObservationCard extends ConsumerWidget {
                 url: data.media.displayUrl ?? data.media.thumbUrl,
                 categoryCode: data.categoryCode,
                 borderRadius: embedded ? CircuifRadii.mdAll : null,
+                onError: onImageError,
               ),
             ),
           ),

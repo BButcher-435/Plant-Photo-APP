@@ -313,9 +313,9 @@ void main() {
       findsOneWidget,
     );
     final reports = FakeGraphWorld.of(backend).reports;
-    expect(reports.last.body.targetId, elif);
-    expect(reports.last.body.reason, ReportReason.harassment);
-    expect(reports.last.body.details, 'Yorumlarda hakaret ediyor.');
+    expect(reports.last.targetId, elif);
+    expect(reports.last.reason, ReportReason.harassment);
+    expect(reports.last.details, 'Yorumlarda hakaret ediyor.');
 
     await tester.pumpWidget(
       socialTestApp(container, initial: AppRoutes.myReports),
@@ -325,7 +325,12 @@ void main() {
       find.byKey(ValueKey('reports.item.${reports.last.id}')),
       findsOneWidget,
     );
-    expect(find.text('Açık'), findsOneWidget);
+    final demoId = backend.userIdsByKey['demo'];
+    final mine = reports.where((r) => r.reporterId == demoId).toList();
+    expect(
+      find.text('Açık'),
+      findsNWidgets(mine.where((r) => r.status == ReportStatus.open).length),
+    );
     expect(find.text('İnceleniyor'), findsOneWidget);
   });
 

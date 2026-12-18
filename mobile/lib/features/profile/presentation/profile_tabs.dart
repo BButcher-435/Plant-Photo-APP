@@ -10,6 +10,7 @@ import 'package:circuif/features/posts/presentation/widgets/post_card.dart';
 import 'package:circuif/features/profile/domain/profile_models.dart';
 import 'package:circuif/features/profile/presentation/badge_widgets.dart';
 import 'package:circuif/features/profile/presentation/profile_state.dart';
+import 'package:circuif/features/social_graph/presentation/social_state.dart';
 import 'package:circuif/features/species/species_providers.dart';
 import 'package:circuif/l10n/generated/app_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -29,11 +30,19 @@ class ProfilePostsTab extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final provider = userPostsPagerProvider(userId);
+    _reloadProfileWhenHidden(ref, provider, userId);
     return PagedListView<PostCardOut>(
       provider: provider,
       keyPrefix: 'profilePosts',
       padding: const EdgeInsets.all(CircuifSpacing.md),
       errorMessage: (context, error) => problemMessage(l10n, error),
+      unavailable: (context, error) => isHiddenJournal(userId, error)
+          ? EmptyView(
+              key: const ValueKey('profilePosts.unavailable'),
+              icon: Icons.lock_outline_rounded,
+              message: l10n.socialPostsUnavailable,
+            )
+          : null,
       empty: EmptyView(
         key: const ValueKey('profilePosts.empty'),
         icon: Icons.article_outlined,
@@ -67,6 +76,7 @@ class JournalTab extends ConsumerWidget {
     final theme = Theme.of(context);
     final provider = journalPagerProvider(userId);
     final items = ref.watch(provider).items;
+    _reloadProfileWhenHidden(ref, provider, userId);
     return PagedListView<JournalEntryOut>(
       provider: provider,
       keyPrefix: 'journal',
@@ -75,6 +85,13 @@ class JournalTab extends ConsumerWidget {
       errorMessage: (context, error) => isHiddenJournal(userId, error)
           ? l10n.socialJournalUnavailable
           : problemMessage(l10n, error),
+      unavailable: (context, error) => isHiddenJournal(userId, error)
+          ? EmptyView(
+              key: const ValueKey('journal.unavailable'),
+              icon: Icons.lock_outline_rounded,
+              message: l10n.socialJournalUnavailable,
+            )
+          : null,
       empty: EmptyView(
         key: const ValueKey('journal.empty'),
         icon: Icons.menu_book_outlined,
@@ -119,6 +136,28 @@ class JournalTab extends ConsumerWidget {
       },
     );
   }
+}
+
+/// When a list of another user that was loaded turns into the API's 404
+/// (the pager drops the items, see `CursorPager.isUnavailable`), the
+/// profile is asked again: its visibility may have changed too (blocked,
+/// made private), and S13 then shows what the API allows.
+void _reloadProfileWhenHidden<T>(
+  WidgetRef ref,
+  NotifierProvider<CursorPager<T>, PagedState<T>> provider,
+  String? userId,
+) {
+  if (userId == null) {
+    return;
+  }
+  ref.listen<PagedState<T>>(provider, (previous, next) {
+    if (previous != null &&
+        previous.hasLoaded &&
+        !next.hasLoaded &&
+        isHiddenJournal(userId, next.firstError)) {
+      ref.invalidate(userProfileProvider(userId));
+    }
+  });
 }
 
 class _JournalRow extends StatelessWidget {

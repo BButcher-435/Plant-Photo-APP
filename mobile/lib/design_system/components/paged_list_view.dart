@@ -32,6 +32,10 @@ typedef ErrorMessageBuilder = String Function(
 /// - when the device comes back online, a visible list reloads page 1.
 ///
 /// [header] is shown above the items (also in the empty state).
+/// [unavailable] may replace the first-load [ErrorView] for an error that
+/// means the list is not viewable (a neutral state without a retry button,
+/// pull to refresh asks again); with [CursorPager.isUnavailable] it also
+/// replaces items loaded before.
 /// [retryLocked] disables the retry buttons while a 429 wait runs;
 /// [refreshErrorBanner] may replace [OfflineBanner] for a failed refresh.
 class PagedListView<T> extends ConsumerWidget {
@@ -49,6 +53,7 @@ class PagedListView<T> extends ConsumerWidget {
     this.reverse = false,
     this.retryLocked = false,
     this.refreshErrorBanner,
+    this.unavailable,
   });
 
   /// The pager provider of this list.
@@ -87,6 +92,10 @@ class PagedListView<T> extends ConsumerWidget {
   final Widget? Function(BuildContext context, Object error)?
   refreshErrorBanner;
 
+  /// The neutral state shown instead of the first-load [ErrorView] when it
+  /// returns a widget for the error; `null` keeps the [ErrorView].
+  final Widget? Function(BuildContext context, Object error)? unavailable;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(provider);
@@ -111,6 +120,18 @@ class PagedListView<T> extends ConsumerWidget {
       return LoadingView(key: ValueKey('$keyPrefix.loading'));
     }
     if (!state.hasLoaded) {
+      final neutral = unavailable?.call(context, state.firstError!);
+      if (neutral != null) {
+        return RefreshIndicator(
+          onRefresh: pager.retry,
+          child: ListView(
+            key: ValueKey('$keyPrefix.unavailable.list'),
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: padding,
+            children: [neutral],
+          ),
+        );
+      }
       return ErrorView(
         key: ValueKey('$keyPrefix.error'),
         retryKey: ValueKey('$keyPrefix.error.retry'),

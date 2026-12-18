@@ -61,22 +61,30 @@ class UserProfileScreen extends ConsumerWidget {
     }
     final profile = ref.watch(userProfileProvider(userId));
     return switch (profile) {
+      // Checked before the data: a reload answered with the 404 (blocked,
+      // deactivated, no longer visible) replaces the profile loaded before,
+      // which Riverpod keeps as the previous value of the error.
+      AsyncError(:final error)
+          when error is ProblemException && error.status == 404 =>
+        Scaffold(
+          key: const ValueKey('userProfile.screen'),
+          appBar: AppBar(),
+          body: EmptyView(
+            key: const ValueKey('userProfile.unavailable'),
+            icon: Icons.person_off_outlined,
+            message: l10n.socialProfileUnavailable,
+          ),
+        ),
       AsyncValue(:final value?) => _Loaded(profile: value),
       AsyncError(:final error) => Scaffold(
         key: const ValueKey('userProfile.screen'),
         appBar: AppBar(),
-        body: error is ProblemException && error.status == 404
-            ? EmptyView(
-                key: const ValueKey('userProfile.unavailable'),
-                icon: Icons.person_off_outlined,
-                message: l10n.socialProfileUnavailable,
-              )
-            : ErrorView(
-                key: const ValueKey('userProfile.error'),
-                retryKey: const ValueKey('userProfile.error.retry'),
-                message: problemMessage(l10n, error),
-                onRetry: () => ref.invalidate(userProfileProvider(userId)),
-              ),
+        body: ErrorView(
+          key: const ValueKey('userProfile.error'),
+          retryKey: const ValueKey('userProfile.error.retry'),
+          message: problemMessage(l10n, error),
+          onRetry: () => ref.invalidate(userProfileProvider(userId)),
+        ),
       ),
       _ => Scaffold(
         key: const ValueKey('userProfile.screen'),

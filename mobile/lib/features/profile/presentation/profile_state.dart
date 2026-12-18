@@ -27,6 +27,7 @@ final userPostsPagerProvider = NotifierProvider.autoDispose
           );
         },
         idOf: (card) => card.id,
+        isUnavailable: (error) => isHiddenJournal(userId, error),
       ),
     );
 
@@ -40,13 +41,14 @@ final journalPagerProvider = NotifierProvider.autoDispose
           return (cursor) => repo.journal(userId, cursor: cursor);
         },
         idOf: (entry) => entry.observationId,
+        isUnavailable: (error) => isHiddenJournal(userId, error),
       ),
     );
 
-/// Whether [error] is the API's answer that another user's journal or
-/// inventory is not viewable: 404 `user_not_found`, whatever the reason
-/// (API_NOTES.md 13 asks the UI not to tell them apart). The caller's own
-/// journal (`userId == null`) is never hidden.
+/// Whether [error] is the API's answer that another user's journal,
+/// inventory or posts are not viewable: 404 `user_not_found`, whatever the
+/// reason (API_NOTES.md 13 asks the UI not to tell them apart). The caller's
+/// own journal (`userId == null`) is never hidden.
 bool isHiddenJournal(String? userId, Object? error) =>
     userId != null && error is ProblemException && error.status == 404;
 
