@@ -294,6 +294,10 @@ Flutter ile yazılmış Android uygulaması `mobile/` klasöründedir. Ayrıntı
   Görsellerin açılması için sunucunun imzalı depolama adresi de emülatörün
   ulaşabildiği adres olmalıdır (bkz.
   [Mobil istemciden ve emülatörden erişim](#mobil-istemciden-ve-emülatörden-erişim)).
+- **Hazır APK'lar:** GitHub'daki
+  [Releases](https://github.com/BButcher-435/Plant-Photo-APP/releases)
+  sayfasında (sürüm `v5.0`); hangisinin emülatöre, hangisinin telefona
+  kurulacağı [mobile/README.md](mobile/README.md#apkyı-kurmak) dosyasında.
 - **Testler:** `cd mobile && flutter analyze && flutter test`; uçtan uca
   testler `integration_test/` altındadır.
 

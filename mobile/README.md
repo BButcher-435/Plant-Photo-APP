@@ -96,6 +96,12 @@ gizlenen özellikler `API_EKSIKLERI.md` dosyasındadır.
 
 ## APK'yı kurmak
 
+Hazır APK'lar depoda yer almaz; GitHub'daki
+[Releases](https://github.com/BButcher-435/Plant-Photo-APP/releases)
+sayfasından (sürüm `v5.0`) indirilir. Kendin derlemek için aşağıdaki
+"Sahte mod ve gerçek sunucu modu" bölümündeki `flutter build apk` komutları
+yeterlidir.
+
 Hazır APK'lar (dördü de aynı paket adı `org.circuif.circuif`, en düşük
 Android 8.0 / API 26):
 
