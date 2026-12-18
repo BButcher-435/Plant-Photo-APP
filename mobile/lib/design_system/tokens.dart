@@ -123,7 +123,6 @@ final class CircuifColors extends ThemeExtension<CircuifColors> {
     required this.badgeSilver,
     required this.badgeGold,
     required this.badgePlatinum,
-    required this.brandGradient,
   });
 
   final Color background;
@@ -186,9 +185,6 @@ final class CircuifColors extends ThemeExtension<CircuifColors> {
   final Color badgeGold;
   final Color badgePlatinum;
 
-  /// Static brand gradient (replaces the caustic shader).
-  final List<Color> brandGradient;
-
   /// Light theme tokens.
   static const CircuifColors light = CircuifColors(
     background: CircuifPalette.backgroundLight,
@@ -234,7 +230,6 @@ final class CircuifColors extends ThemeExtension<CircuifColors> {
     badgeSilver: Color(0xFF6F7E88),
     badgeGold: Color(0xFFA87A00),
     badgePlatinum: Color(0xFF3F7F7A),
-    brandGradient: [Color(0xFFF6F8F5), Color(0xFFDCEBE3), Color(0xFFD6F1FC)],
   );
 
   /// Dark theme tokens.
@@ -282,7 +277,6 @@ final class CircuifColors extends ThemeExtension<CircuifColors> {
     badgeSilver: Color(0xFFC5D0D8),
     badgeGold: Color(0xFFF2C14E),
     badgePlatinum: Color(0xFFA7E0DA),
-    brandGradient: [Color(0xFF0B1512), Color(0xFF13221C), Color(0xFF0E2A33)],
   );
 
   /// The tokens of the current theme (falls back to [light]).

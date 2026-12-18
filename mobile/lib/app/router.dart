@@ -14,6 +14,7 @@ import 'package:circuif/app/routes.dart';
 import 'package:circuif/app/splash_screen.dart';
 import 'package:circuif/core/auth/session_controller.dart';
 import 'package:circuif/core/auth/session_state.dart';
+import 'package:circuif/design_system/components/caustic_shader.dart';
 import 'package:circuif/features/account/presentation/change_password_screen.dart';
 import 'package:circuif/features/account/presentation/close_account_screen.dart';
 import 'package:circuif/features/account/presentation/edit_profile_screen.dart';
@@ -102,6 +103,7 @@ final routerProvider = Provider<GoRouter>((ref) {
     initialLocation: AppRoutes.splash,
     refreshListenable: session,
     redirect: (context, state) => sessionRedirect(session.value, state.uri),
+    observers: [ref.watch(routeObserverProvider)],
     routes: buildAppRoutes(),
   );
   ref.onDispose(() {

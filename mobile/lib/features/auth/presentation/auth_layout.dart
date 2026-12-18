@@ -8,7 +8,7 @@ import 'package:circuif/design_system/design_system.dart';
 import 'package:circuif/l10n/generated/app_localizations.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Brand background with a centred card holding the app name, a subtitle
+/// Caustic background with a centred card holding the app name, a subtitle
 /// and the form (S02, S03).
 class AuthLayout extends StatelessWidget {
   /// Creates the layout.
@@ -33,7 +33,7 @@ class AuthLayout extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     return Scaffold(
-      body: BrandBackground(
+      body: CausticBackground(
         child: SafeArea(
           child: Center(
             child: SingleChildScrollView(

@@ -29,7 +29,7 @@ class SplashScreen extends ConsumerWidget {
     final error = session is SessionUnknown ? session.restoreError : null;
     final text = Theme.of(context).textTheme;
     return Scaffold(
-      body: BrandBackground(
+      body: CausticBackground(
         child: SafeArea(
           child: Center(
             child: Padding(

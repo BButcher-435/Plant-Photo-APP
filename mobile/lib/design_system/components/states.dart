@@ -1,4 +1,5 @@
 import 'package:circuif/design_system/components/buttons.dart';
+import 'package:circuif/design_system/components/caustic_background.dart';
 import 'package:circuif/design_system/tokens.dart';
 import 'package:circuif/l10n/generated/app_localizations.dart';
 import 'package:material_ui/material_ui.dart';
@@ -20,8 +21,8 @@ class LoadingView extends StatelessWidget {
   }
 }
 
-/// Empty state with an icon, title, message and optional action
-/// (DESIGN_SYSTEM.md 7.12).
+/// Empty state with a `CausticOrb` around [icon], title, message and
+/// optional action (DESIGN_SYSTEM.md 7.12).
 class EmptyView extends StatelessWidget {
   /// Creates an empty state; texts default to the common ARB texts.
   const EmptyView({
@@ -43,8 +44,7 @@ class EmptyView extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     return _StateLayout(
-      icon: icon,
-      iconColor: CircuifColors.of(context).moss,
+      illustration: CausticOrb(icon: icon),
       title: title ?? l10n.commonEmptyTitle,
       message: message ?? l10n.commonEmptyMessage,
       action: actionLabel != null && onAction != null
@@ -77,8 +77,11 @@ class ErrorView extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     return _StateLayout(
-      icon: Icons.cloud_off_rounded,
-      iconColor: Theme.of(context).colorScheme.error,
+      illustration: Icon(
+        Icons.cloud_off_rounded,
+        size: 48,
+        color: Theme.of(context).colorScheme.error,
+      ),
       title: title ?? l10n.commonErrorTitle,
       message: message,
       action: onRetry == null
@@ -95,15 +98,13 @@ class ErrorView extends StatelessWidget {
 
 class _StateLayout extends StatelessWidget {
   const _StateLayout({
-    required this.icon,
-    required this.iconColor,
+    required this.illustration,
     required this.title,
     required this.message,
     required this.action,
   });
 
-  final IconData icon;
-  final Color iconColor;
+  final Widget illustration;
   final String title;
   final String message;
   final Widget? action;
@@ -120,7 +121,7 @@ class _StateLayout extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 48, color: iconColor),
+              illustration,
               const SizedBox(height: CircuifSpacing.lg),
               Text(title, style: text.titleMedium, textAlign: TextAlign.center),
               const SizedBox(height: CircuifSpacing.sm),

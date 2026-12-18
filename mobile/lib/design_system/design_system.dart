@@ -2,9 +2,11 @@
 library;
 
 export 'package:circuif/design_system/components/avatar.dart';
-export 'package:circuif/design_system/components/brand_background.dart';
 export 'package:circuif/design_system/components/buttons.dart';
 export 'package:circuif/design_system/components/card.dart';
+export 'package:circuif/design_system/components/caustic_background.dart';
+export 'package:circuif/design_system/components/caustic_painter.dart';
+export 'package:circuif/design_system/components/caustic_shader.dart';
 export 'package:circuif/design_system/components/chips.dart';
 export 'package:circuif/design_system/components/count_badge.dart';
 export 'package:circuif/design_system/components/cursor_pager.dart';
