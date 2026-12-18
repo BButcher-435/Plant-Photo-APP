@@ -33,7 +33,7 @@ from app.modules.observations.enums import (
     VerificationMethod,
     VerificationStep,
 )
-from app.modules.observations.review_service import COMMENT_MAX_LENGTH, ReviewAction
+from app.modules.observations.review_service import COMMENT_MAX_LENGTH, CopyAction, ReviewAction
 from app.modules.observations.schemas import (
     ObservationLocationOut,
     ObservationSpeciesOut,
@@ -255,8 +255,25 @@ class ReviewDetailOut(ReviewQueueItem):
     similar: list[ReviewSimilarOut]
 
 
+class ReviewDuplicateCopyOut(PublicSchema):
+    """A later copy the approval rejected as a duplicate of the approved original.
+
+    ``revoked``: it was verified (its verification is revoked); ``rejected``:
+    it was waiting in expert review. Either way it is now ``rejected`` with
+    ``rejection_reason = duplicate``.
+    """
+
+    observation_id: uuid.UUID
+    action: CopyAction
+
+
 class ReviewDecisionOut(PublicSchema):
-    """The observation after the decision (``version_id`` is the new version)."""
+    """The observation after the decision (``version_id`` is the new version).
+
+    ``duplicate_copies`` lists the later copies an approval settled (see
+    :func:`app.modules.observations.review_service.settle_duplicate_copies`);
+    empty for rejections and for observations without conflicting copies.
+    """
 
     observation_id: uuid.UUID
     status: ObservationStatus
@@ -266,3 +283,4 @@ class ReviewDecisionOut(PublicSchema):
     verified_at: AwareDatetime | None
     is_location_sensitive: bool
     version_id: int
+    duplicate_copies: list[ReviewDuplicateCopyOut]

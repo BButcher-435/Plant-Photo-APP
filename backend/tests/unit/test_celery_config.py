@@ -19,15 +19,22 @@ from celery.worker.request import Request
 
 from app.core.config import BrokerSettings, Settings
 from app.workers import celery_app as celery_app_module
+from app.workers.badge import award_badges
 from app.workers.base import CircuifTask, DeadLetterOnTimeoutRequest
 from app.workers.celery_app import (
+    BADGES_TASK_NAME,
     CLEANUP_TASK_NAME,
+    CONTEST_LIFECYCLE_TASK_NAME,
+    CONTESTS_TASK_NAME,
     DEAD_LETTER_QUEUE,
+    FEED_TASK_NAME,
     HEARTBEAT_QUEUE_NAME,
     HEARTBEAT_TASK_NAME,
+    MAP_TASK_NAME,
     OUTBOX_CLEANUP_SCHEDULE,
     OUTBOX_RELAY_QUEUE_NAME,
     RELAY_TASK_NAME,
+    TASK_MODULES,
     TASK_QUEUE_NAMES,
     WORKER_QUEUE_NAMES,
     ConsumeHeartbeatQueue,
@@ -40,7 +47,10 @@ from app.workers.celery_app import (
     outbox_relay_queue,
     warn_about_mock_adapters,
 )
+from app.workers.contests import contest_lifecycle, record_contest_entries
+from app.workers.fanout import fanout_feed
 from app.workers.heartbeat import heartbeat
+from app.workers.heatmap import update_heatmap
 from app.workers.outbox import cleanup_outbox, relay
 from tests.logs import capture_module_logs
 
@@ -289,6 +299,14 @@ def test_every_worker_consumes_the_heartbeat_queue(
         ("circuif.outbox.something_else", "outbox"),
         ("circuif.maintenance.purge_expired_uploads", "maintenance"),
         (HEARTBEAT_TASK_NAME, "heartbeat"),
+        ("circuif.default.agenda", "default"),
+        ("circuif.default.notifications", "default"),
+        ("circuif.maintenance.notifications_purge", "maintenance"),
+        ("circuif.default.map", "default"),
+        ("circuif.badges.award", "badges"),
+        ("circuif.fanout.feed", "fanout"),
+        ("circuif.default.contests", "default"),
+        ("circuif.maintenance.contest_lifecycle", "maintenance"),
         ("circuif.unknown.task", "default"),
         ("celery.chord_unlock", "default"),
     ],
@@ -308,6 +326,8 @@ def test_beat_schedules_heartbeat_relay_and_cleanup(app: Celery, settings: Setti
         "outbox-cleanup",
         "refresh-token-purge",
         "verification-reconcile",
+        "notifications-purge",
+        "contest-lifecycle",
     ]
     entry = schedule["worker-heartbeat"]
     assert entry["task"] == HEARTBEAT_TASK_NAME
@@ -345,6 +365,83 @@ def test_outbox_tasks_are_registered() -> None:
         assert isinstance(task, CircuifTask)
         assert task.ignore_result is True
         assert task.acks_late is True
+
+
+def test_heatmap_consumer_task_is_registered_on_the_default_queue(
+    app: Celery, settings: Settings
+) -> None:
+    assert "app.workers.heatmap" in TASK_MODULES
+    assert "app.workers.heatmap" in celery_app.conf.include
+    task = celery_app.tasks[MAP_TASK_NAME]
+    assert task.name == update_heatmap.name == "circuif.default.map"
+    assert isinstance(task, CircuifTask)
+    assert task.ignore_result is True
+    assert task.acks_late is True
+    assert task.max_retries == settings.outbox.max_attempts
+    assert app.amqp.router.route({}, MAP_TASK_NAME, (), {})["queue"].name == "default"
+
+
+def test_badge_consumer_task_is_registered_on_the_badges_queue(
+    app: Celery, settings: Settings
+) -> None:
+    assert "app.workers.badge" in TASK_MODULES
+    assert "app.workers.badge" in celery_app.conf.include
+    task = celery_app.tasks[BADGES_TASK_NAME]
+    assert task.name == award_badges.name == "circuif.badges.award"
+    assert isinstance(task, CircuifTask)
+    assert task.ignore_result is True
+    assert task.acks_late is True
+    assert task.max_retries == settings.outbox.max_attempts
+    assert app.amqp.router.route({}, BADGES_TASK_NAME, (), {})["queue"].name == "badges"
+
+
+def test_feed_consumer_task_is_registered_on_the_fanout_queue(
+    app: Celery, settings: Settings
+) -> None:
+    assert "app.workers.fanout" in TASK_MODULES
+    assert "app.workers.fanout" in celery_app.conf.include
+    task = celery_app.tasks[FEED_TASK_NAME]
+    assert task.name == fanout_feed.name == "circuif.fanout.feed"
+    assert isinstance(task, CircuifTask)
+    assert task.ignore_result is True
+    assert task.acks_late is True
+    assert task.max_retries == settings.outbox.max_attempts
+    assert app.amqp.router.route({}, FEED_TASK_NAME, (), {})["queue"].name == "fanout"
+
+
+def test_contest_consumer_task_is_registered_on_the_default_queue(
+    app: Celery, settings: Settings
+) -> None:
+    assert "app.workers.contests" in TASK_MODULES
+    assert "app.workers.contests" in celery_app.conf.include
+    task = celery_app.tasks[CONTESTS_TASK_NAME]
+    assert task.name == record_contest_entries.name == "circuif.default.contests"
+    assert isinstance(task, CircuifTask)
+    assert task.ignore_result is True
+    assert task.acks_late is True
+    assert task.max_retries == settings.outbox.max_attempts
+    assert app.amqp.router.route({}, CONTESTS_TASK_NAME, (), {})["queue"].name == "default"
+
+
+def test_contest_lifecycle_is_a_maintenance_beat_task(app: Celery, settings: Settings) -> None:
+    task = celery_app.tasks[CONTEST_LIFECYCLE_TASK_NAME]
+    assert task.name == contest_lifecycle.name == "circuif.maintenance.contest_lifecycle"
+    assert isinstance(task, CircuifTask)
+    assert task.ignore_result is True
+    # An exact route, like the other maintenance tasks.
+    assert app.conf.task_routes[CONTEST_LIFECYCLE_TASK_NAME] == {"queue": "maintenance"}
+    entry = app.conf.beat_schedule["contest-lifecycle"]
+    assert entry["task"] == CONTEST_LIFECYCLE_TASK_NAME
+    assert entry["schedule"] == settings.contests.lifecycle_interval_seconds
+
+
+def test_contest_lifecycle_interval_follows_the_settings(settings: Settings) -> None:
+    contests = settings.contests.model_copy(update={"lifecycle_interval_seconds": 12.5})
+    app = create_celery_app(settings.model_copy(update={"contests": contests}))
+    try:
+        assert app.conf.beat_schedule["contest-lifecycle"]["schedule"] == 12.5
+    finally:
+        celery_app.set_current()
 
 
 def test_heartbeat_task_is_registered_with_the_delivery_policy() -> None:

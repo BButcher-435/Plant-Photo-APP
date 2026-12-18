@@ -1,7 +1,7 @@
 # Circuif Veri Modeli ve ER Diyagramları
 
-Bu doküman Faz 1'de oluşturulan ve Faz 2'de genişletilen veritabanı şemasını
-anlatır. Diyagramlar ve tablolar doğrudan SQLAlchemy modellerinden
+Bu doküman Faz 1'de oluşturulan, Faz 2 ve Faz 3'te genişletilen veritabanı
+şemasını anlatır. Diyagramlar ve tablolar doğrudan SQLAlchemy modellerinden
 (`Base.metadata`) çıkarılmıştır; şemanın kendisi `backend/alembic/versions/`
 altındaki migration'larla kurulur:
 
@@ -10,6 +10,7 @@ altındaki migration'larla kurulur:
 | 0001 | `20261215_0001_initial_schema.py` | Eklentiler, 38 tablo ve kategori tohumu (Faz 1) |
 | 0002 | `20261216_0002_species_media_asset.py` | `species_media.media_id`: referans görselin medya kaydı, `ON DELETE SET NULL` FK ve `uq_species_media_media_id` (Faz 2) |
 | 0003 | `20261216_0003_observations_updated_at_index.py` | `ix_observations_updated_at_id`: reconcile görevinin değişiklik sırası sayfaları için, `CREATE INDEX CONCURRENTLY` ile (Faz 2) |
+| 0004 | `20261217_0004_phase3_projections.py` | Faz 3 projeksiyonları: `heatmap_contributions` ısı haritası katkı defteri; `journal_entries.visibility` (doğrulanma anındaki içerik görünürlüğü, mevcut kayıtlar gözlemden doldurulur) ve `ix_journal_entries_user_visibility_observed_at`; `contest_participants.last_scored_at` ve eski `(contest_id, score)` liderlik indeksinin yerine `ix_contest_participants_leaderboard`; `ix_observations_user_verified` (önce, `CREATE INDEX CONCURRENTLY` ile); `user_badges.revoked_at` ve `user_badges.revoked_by_id`; varsayılan rozet kataloğunun tohumu |
 
 > Bu dosya `docs/templates/er-diagram.md.in` şablonundan `make docs` ile
 > üretilir; elle düzenlemeyin. Model değiştiğinde şablondaki açıklamaları
@@ -37,8 +38,8 @@ Mimari bağlam (modül sınırları, olay akışı, konum gizliliği, KVKK) içi
 | --- | --- |
 | Veritabanı | PostgreSQL 16 + PostGIS + pgvector |
 | Eklentiler | `postgis` (geometri, GiST), `pg_trgm` (bulanık ad arama), `citext` (büyük/küçük harf duyarsız e-posta ve kullanıcı adı), `vector` (görsel gömmeleri) |
-| Tablo sayısı | 38 (12 iş modülü + olay altyapısı) |
-| Yabancı anahtar sayısı | 81, hepsinde `ON DELETE` davranışı açıkça belirtilmiş |
+| Tablo sayısı | 39 (12 iş modülünün tabloları + olay altyapısı; 13. modül `feed` tablosuzdur, durumu Redis'tedir) |
+| Yabancı anahtar sayısı | 85, hepsinde `ON DELETE` davranışı açıkça belirtilmiş |
 | Erişim | SQLAlchemy 2 (async) + asyncpg, migration'lar Alembic |
 
 Her tablo tek bir modülün sahipliğindedir (bkz. [Tablo kataloğu](#5-tablo-kataloğu)).
@@ -391,6 +392,7 @@ erDiagram
     varchar category_code FK
     timestamptz observed_at
     bool is_first_of_species
+    varchar visibility "enum ContentVisibility, doğrulandığı andaki içerik görünürlüğü"
   }
   heatmap_cells {
     smallint resolution PK
@@ -402,23 +404,53 @@ erDiagram
     int observation_count
     timestamptz last_observed_at
   }
+  heatmap_contributions {
+    uuid observation_id PK, FK "sayım defteri: katkı veren gözlem başına bir satır"
+    uuid species_id FK
+    varchar category_code FK
+    smallint month "observed_at değerinin UTC ayı, 1-12"
+    bigint cell_r4 "saklanan hücrenin çözünürlük 4 atası (int64)"
+    bigint cell_r5 "çözünürlük 5 atası, saklanan hücre daha kabaysa NULL"
+    bigint cell_r6 "çözünürlük 6 atası, saklanan hücre daha kabaysa NULL"
+    bool is_sensitive "sayıldığı andaki konum hassasiyeti"
+    timestamptz observed_at
+  }
   taxon_categories ||--o{ journal_entries : "category_code"
   observations ||--o| journal_entries : "observation_id"
   species_encyclopedia ||--o{ journal_entries : "species_id"
   users ||--o{ journal_entries : "user_id"
   taxon_categories ||--o{ heatmap_cells : "category_code"
   species_encyclopedia ||--o{ heatmap_cells : "species_id"
+  taxon_categories ||--o{ heatmap_contributions : "category_code"
+  observations ||--o| heatmap_contributions : "observation_id"
+  species_encyclopedia ||--o{ heatmap_contributions : "species_id"
 ```
 
-- `journal_entries` doğrulanmış gözlemlerin projeksiyonudur;
-  `observation_id` benzersiz olduğu için aynı olayın tekrar teslimi ikinci bir
-  kayıt oluşturamaz. Tür ve kategori, taksonomik gruplama için kopyalanmıştır.
-- `heatmap_cells` ham koordinat içermez; birincil anahtar
-  `(resolution, h3_index, species_id, month)` olduğundan güncelleme
-  `INSERT ... ON CONFLICT DO UPDATE` ile yapılır. Hassas türlerin satırları
-  (`is_sensitive`) yalnızca çözünürlük 6 veya daha kaba hücrelerde var
-  olabilir; toplama işi nasıl yapılandırılırsa yapılandırılsın CHECK kısıtı
-  daha ince hücreyi reddeder.
+- `journal_entries` doğrulanmış gözlemlerin projeksiyonudur (Faz 3, `agenda`
+  tüketicisi); `observation_id` benzersiz olduğu için aynı olayın tekrar
+  teslimi ikinci bir kayıt oluşturamaz. Tür ve kategori taksonomik gruplama
+  için, `visibility` (migration 0004) gözlemin doğrulandığı andaki içerik
+  görünürlüğü olarak kopyalanır; başka kullanıcıların ajanda görünümü buna göre
+  süzülür (`ix_journal_entries_user_visibility_observed_at`).
+  `is_first_of_species` kullanıcı ve tür başına en erken kaydı (`observed_at`,
+  eşitlikte `observation_id`) işaretler ve her ekleme ve silmede bir danışma
+  kilidi altında yeniden seçilir (`uq_journal_entries_first_species`).
+- `heatmap_contributions` (migration 0004) ısı haritasının katkı defteridir:
+  ısı haritasını besleyen her gözlem (doğrulanmış, silinmemiş, içerik
+  görünürlüğü `public`, konumu gizli olmayan, türü bilinen) için bir satır.
+  `cell_r4`, `cell_r5` ve `cell_r6` genelleştirilmiş hücrenin
+  (`observations.generalized_grid_id`) atalarıdır; saklanan hücre daha kabaysa
+  ince sütunlar NULL'dur ve `cell_r6` ancak `cell_r5` doluysa dolu olabilir.
+  Ham koordinat içermez.
+- `heatmap_cells` ham koordinat içermez ve artırılmaz: bir satır kendi
+  `(species_id, month, cell_r4)` grubunun katkılarından, gruba anahtarlı bir
+  danışma kilidi altında yeniden hesaplanır; birincil anahtar
+  `(resolution, h3_index, species_id, month)` olduğundan yazım
+  `INSERT ... ON CONFLICT DO UPDATE` ile yapılır, katkısı kalmayan satır
+  silinir. Hassas türlerin satırları (`is_sensitive`) yalnızca çözünürlük 6
+  veya daha kaba hücrelerde var olabilir; toplama işi nasıl yapılandırılırsa
+  yapılandırılsın CHECK kısıtı daha ince hücreyi reddeder (bkz.
+  [ısı haritası](architecture.md#510-harita-ve-ısı-haritası)).
 
 #### Rozet, yarışma, duyuru ve etkinlik (`badges`, `contests`)
 
@@ -447,6 +479,8 @@ erDiagram
     uuid contest_id FK
     uuid source_event_id "tetikleyen olay, FK yok"
     timestamptz awarded_at
+    timestamptz revoked_at "moderatör geri alması, satır korunur ve yeniden verilmez"
+    uuid revoked_by_id FK "geri alan moderatör"
   }
   contests {
     uuid id PK
@@ -479,6 +513,7 @@ erDiagram
     int entry_count
     int final_rank
     bool is_winner
+    timestamptz last_scored_at "puan getiren son katılımın zamanı, eşitlik bozucu"
   }
   contest_entries {
     uuid id PK
@@ -525,6 +560,7 @@ erDiagram
   }
   badges ||--o{ user_badges : "badge_id"
   contests |o--o{ user_badges : "contest_id"
+  users |o--o{ user_badges : "revoked_by_id"
   users ||--o{ user_badges : "user_id"
   media_assets |o--o{ contests : "cover_media_id"
   users |o--o{ contests : "created_by_id"
@@ -552,8 +588,22 @@ erDiagram
   kod reddedilir, yeniden adlandırılan kod `ON UPDATE CASCADE` ile yayılır.
 - `contest_entries` katılımı bileşik FK ile `contest_participants (contest_id, user_id)`
   satırına bağlar: yarışmaya katılmamış bir kullanıcının girdisi olamaz.
-- Sıralama puanı `contest_participants.score` üzerinde tutulur; liderlik
-  tablosu tek bir indeks taramasıdır.
+  Girdi durumu (`counted`, `disqualified`) ve puanı her değişiklikte
+  katılımcının bütün girdilerinden yeniden hesaplanır.
+- Sıralama puanı `contest_participants.score` üzerinde tutulur;
+  `contest_participants.last_scored_at` (migration 0004) puan getiren son
+  girdinin zamanıdır ve eşitlik bozucudur. Liderlik tablosu
+  `ix_contest_participants_leaderboard` (`contest_id, score DESC,
+  last_scored_at, user_id`) üzerinde tek bir indeks taramasıdır; sonuçlandırma
+  `final_rank` ve `is_winner` sütunlarını yazar (bkz.
+  [yarışmalar](architecture.md#514-yarışmalar)).
+- `user_badges` bir rozetin verilişidir; `context_key` tekrarlanabilir
+  rozetlerin ayırıcısıdır (ör. yarışma kimliği, tek seferlik rozette `''`).
+  Moderatör geri alması (migration 0004) satırı silmez, `revoked_at` ve
+  `revoked_by_id` yazar (`ck_user_badges_revoker_has_revocation`): benzersizlik
+  kısıtı ödülün yeniden verilmesini engellemeye devam eder.
+- `badges` satırları veridir (`rule_type` + `rule_params`); varsayılan katalog
+  migration 0004 ile tohumlanır ([bölüm 9](#9-başlangıç-verisi-ve-şema-testleri)).
 - `events` tablosu topluluk etkinlikleridir (alan gezisi, atölye, bioblitz…);
   alan olaylarıyla (domain event) ilgisi yoktur, onlar `outbox_events` içindedir.
 
@@ -702,7 +752,9 @@ erDiagram
 - Sohbet çifti sıralı saklanır (`user_low_id < user_high_id`) ve benzersizdir;
   sohbet açmak yarış koşulu olmayan bir `INSERT ... ON CONFLICT` işlemidir.
 - `notifications (user_id, dedupe_key)` benzersizdir; olay tüketicisi aynı
-  olayı iki kez işlese de tek bildirim oluşur.
+  olayı iki kez işlese de tek bildirim oluşur (Faz 3'te anahtar
+  `"<event_id>:<kind>"`). Okunmuş bildirimler saklama süresi dolunca her gece
+  silinir.
 
 ### 4.5 Olaylar / outbox (`app/events`)
 
@@ -759,8 +811,9 @@ erDiagram
 | `media_embeddings` | media | Görsel gömme vektörleri (model sürümü başına, sürüme özel kısmi HNSW indeksiyle), görsel benzerlik araması |
 | `observations` | observations | Gözlem: fotoğraf, ham (hassas) ve genelleştirilmiş konum, istenen ve uygulanan konum görünürlüğü, tür hassasiyetinin anlık görüntüsü, zaman, doğrulama durumu ve kararı |
 | `verification_logs` | observations | Hibrit doğrulamanın açıklanabilir denetim izi: deneme başına kural başına bir satır, `(attempt, seq)` sırasıyla |
-| `journal_entries` | agenda | Kişisel keşif ajandası: doğrulanmış gözlemlerin okuma odaklı projeksiyonu |
-| `heatmap_cells` | map | H3 hücresi, tür ve ay başına önceden toplanmış doğrulanmış gözlem sayıları |
+| `journal_entries` | agenda | Kişisel keşif ajandası: doğrulanmış gözlemlerin okuma odaklı projeksiyonu, doğrulanma anındaki içerik görünürlüğüyle |
+| `heatmap_cells` | map | H3 hücresi, tür ve ay başına önceden toplanmış doğrulanmış gözlem sayıları; katkı defterinden yeniden hesaplanır |
+| `heatmap_contributions` | map | Isı haritası katkı defteri: katkı veren gözlem başına çözünürlük 4, 5 ve 6 hücreleri, ay ve hassasiyet |
 | `notifications` | notifications | Uygulama içi bildirimler; olay tüketicileri tarafından üretilir |
 | `follows` | social | Takip ilişkisi; gizli profillerde onay bekleyen istek (`pending`) |
 | `posts` | social | Akış öğesi: paylaşılan gözlem, fotoğraf veya not; beğeni/yorum/kaydetme sayaçları |
@@ -775,13 +828,13 @@ erDiagram
 | `direct_messages` | messages | Mesajlar: metin, görsel veya gözlem kartı |
 | `contests` | contests | Süreli gözlem yarışmaları: puanlama kuralı, bölge ve endemik kısıtları, ödül rozeti |
 | `contest_categories` | contests | Yarışmanın sınırlı olduğu fotoğraf kategorileri (satır yoksa bütün kategoriler) |
-| `contest_participants` | contests | Yarışma katılımı ve sıralama puanı |
+| `contest_participants` | contests | Yarışma katılımı, sıralama puanı, eşitlik bozucu zaman ve son sıra |
 | `contest_entries` | contests | Yarışmaya sunulan gözlem ve kazandığı puan |
 | `announcements` | contests | Platform duyuruları (`published_at` NULL ise taslak) |
 | `events` | contests | Topluluk etkinlikleri ve kazanan özetleri |
 | `event_media` | contests | Etkinlik arşiv galerisi |
 | `badges` | badges | Rozet tanımları; kural veri olarak tutulur (`rule_type` + `rule_params`) |
-| `user_badges` | badges | Kullanıcılara verilen rozetler |
+| `user_badges` | badges | Kullanıcılara verilen rozetler; moderatör geri alması satırı korur |
 | `outbox_events` | events (altyapı) | Transactional outbox: durum değişikliğiyle aynı işlemde yazılan alan olayları ve yayın durumu |
 | `processed_events` | events (altyapı) | Tüketici başına işlenmiş olay işaretleri (idempotency) |
 
@@ -809,18 +862,21 @@ kalıcı silmede güvenlik ağıdır.
 | Politika | Hedef | FK sütunları | Gerekçe |
 | --- | --- | --- | --- |
 | `RESTRICT` | `users` | `observations.user_id` | Bilimsel veri hesaptan uzun yaşar. Gözlemi olan bir kullanıcı fiziksel olarak silinemez; bu yüzden KVKK yolu anonimleştirmedir |
-| `SET NULL` | `users` (aktör / denetim) | `observations.verified_by_id`, `verification_logs.actor_id`, `species_encyclopedia.created_by_id`, `expert_specialties.granted_by_id`, `support_tickets.handled_by_id`, `moderation_reports.reporter_id`, `moderation_reports.handled_by_id`, `notifications.actor_id`, `contests.created_by_id`, `announcements.created_by_id`, `events.created_by_id` | Kayıt (doğrulama kararı, ansiklopedi girdisi, yarışma, şikâyet) kişiden bağımsız anlam taşır; yalnızca "kim" bilgisi kaybolur |
+| `SET NULL` | `users` (aktör / denetim) | `observations.verified_by_id`, `verification_logs.actor_id`, `species_encyclopedia.created_by_id`, `expert_specialties.granted_by_id`, `support_tickets.handled_by_id`, `moderation_reports.reporter_id`, `moderation_reports.handled_by_id`, `notifications.actor_id`, `contests.created_by_id`, `announcements.created_by_id`, `events.created_by_id`, `user_badges.revoked_by_id` | Kayıt (doğrulama kararı, ansiklopedi girdisi, yarışma, şikâyet, rozet geri alması) kişiden bağımsız anlam taşır; yalnızca "kim" bilgisi kaybolur |
 | `CASCADE` | `users` (kişisel / sosyal veri) | `user_profiles.user_id`, `user_settings.user_id`, `refresh_tokens.user_id`, `expert_specialties.user_id`, `support_tickets.user_id`, `media_assets.owner_id`, `journal_entries.user_id`, `notifications.user_id`, `follows.follower_id`, `follows.followee_id`, `posts.author_id`, `likes.user_id`, `comments.author_id`, `bookmarks.user_id`, `user_blocks.blocker_id`, `user_blocks.blocked_id`, `dm_conversations.user_low_id`, `dm_conversations.user_high_id`, `dm_participants.user_id`, `direct_messages.sender_id`, `contest_participants.user_id`, `user_badges.user_id` | Satır yalnızca o kullanıcı için anlamlıdır. Fiziksel silmede onunla birlikte gider; anonimleştirmede hesap servisi bu veriyi ADR-04'teki tabloya göre kendisi siler veya temizler |
-| `RESTRICT` + `ON UPDATE CASCADE` | `taxon_categories` | `species_encyclopedia.category_code`, `observations.category_code`, `journal_entries.category_code`, `heatmap_cells.category_code`, `expert_specialties.category_code`, `contest_categories.category_code` | Kullanımdaki referans verisi silinemez (pasifleştirme için `is_active` vardır); kod yeniden adlandırılırsa değişiklik yayılır (sütunlar indekslidir) |
+| `RESTRICT` + `ON UPDATE CASCADE` | `taxon_categories` | `species_encyclopedia.category_code`, `observations.category_code`, `journal_entries.category_code`, `heatmap_cells.category_code`, `heatmap_contributions.category_code`, `expert_specialties.category_code`, `contest_categories.category_code` | Kullanımdaki referans verisi silinemez (pasifleştirme için `is_active` vardır); kod yeniden adlandırılırsa değişiklik yayılır (sütunlar indekslidir) |
 | `RESTRICT` | Tür, fotoğraf, rozet tanımı | `observations.species_id`, `journal_entries.species_id`, `contest_entries.species_id`, `observations.media_id`, `user_badges.badge_id` | Doğrulanmış bilimsel kaydın türü ve fotoğrafı, verilmiş bir rozetin tanımı silinemez. Tür ve rozet tanımı `is_active` ile pasifleştirilir |
 | `SET NULL` | İsteğe bağlı bağlantılar | `observations.predicted_species_id`, `observations.user_suggested_species_id`, `observations.duplicate_of_id`, `species_media.media_id`, `direct_messages.media_id`, `direct_messages.observation_id`, `dm_participants.last_read_message_id`, `refresh_tokens.replaced_by_id`, `contests.prize_badge_id`, `contests.cover_media_id`, `events.contest_id`, `events.cover_media_id`, `announcements.contest_id`, `announcements.event_id`, `user_badges.contest_id` | Hedef silinse de satır anlamlı kalır (ör. fotoğrafı silinen mesaj "içerik artık yok" olarak görünür; medya kaydı silinen referans görsel nesne anahtarıyla kalır, yalnızca kopya tespitine katılmaz) |
-| `CASCADE` | Sahip kayıt (bileşim) | `species_media.species_id`, `media_embeddings.media_id`, `verification_logs.observation_id`, `journal_entries.observation_id`, `heatmap_cells.species_id`, `posts.observation_id`, `post_media.post_id`, `post_media.media_id`, `likes.post_id`, `comments.post_id`, `comments.parent_id`, `bookmarks.post_id`, `bookmarks.species_id`, `dm_participants.conversation_id`, `direct_messages.conversation_id`, `contest_categories.contest_id`, `contest_participants.contest_id`, `contest_entries (contest_id, user_id)`, `contest_entries.observation_id`, `event_media.event_id`, `event_media.media_id` | Çocuk satır sahibi olmadan anlamsızdır |
+| `CASCADE` | Sahip kayıt (bileşim) | `species_media.species_id`, `media_embeddings.media_id`, `verification_logs.observation_id`, `journal_entries.observation_id`, `heatmap_cells.species_id`, `heatmap_contributions.observation_id`, `heatmap_contributions.species_id`, `posts.observation_id`, `post_media.post_id`, `post_media.media_id`, `likes.post_id`, `comments.post_id`, `comments.parent_id`, `bookmarks.post_id`, `bookmarks.species_id`, `dm_participants.conversation_id`, `direct_messages.conversation_id`, `contest_categories.contest_id`, `contest_participants.contest_id`, `contest_entries (contest_id, user_id)`, `contest_entries.observation_id`, `event_media.event_id`, `event_media.media_id` | Çocuk satır sahibi olmadan anlamsızdır |
 
 Kuralların birlikte etkisi: `media_assets.owner_id` `CASCADE` olsa da
 `observations.media_id` `RESTRICT` olduğundan bir gözlemin fotoğrafı, gözlem
 var oldukça silinemez. `observations.species_id` `RESTRICT` olduğu için
 doğrulanmış gözlemi olan bir tür silinemez; dolayısıyla `heatmap_cells.species_id`
-üzerindeki `CASCADE` yalnızca hiç doğrulanmış gözlemi olmayan türlerde çalışır.
+ve `heatmap_contributions.species_id` üzerindeki `CASCADE` yalnızca hiç
+doğrulanmış gözlemi olmayan türlerde çalışır. `heatmap_contributions.observation_id`
+`CASCADE`'dir: bir gözlem fiziksel olarak silinirse katkısı da gider (yumuşak
+silmede satırı `map` tüketicisi kaldırır ve sayıları yeniden hesaplar).
 
 ## 7. Önemli kısıtlar ve indeksler
 
@@ -841,6 +897,10 @@ doğrulanmış gözlemi olan bir tür silinemez; dolayısıyla `heatmap_cells.sp
 | `ck_observations_grid_id_matches_resolution` | `generalized_grid_id` bir H3 hücresidir ve gömülü çözünürlüğü `grid_resolution` değerine eşittir ([bölüm 7.8](#78-h3-hücre-kısıtı)) |
 | `ck_heatmap_cells_h3_index_matches_resolution` | `h3_index` bir H3 hücresidir ve gömülü çözünürlüğü `resolution` değerine eşittir |
 | `ck_heatmap_cells_sensitive_resolution_limit` | `is_sensitive` ise `resolution <= 6` |
+| `ck_heatmap_contributions_cell_r4_resolution`, `ck_heatmap_contributions_cell_r5_resolution`, `ck_heatmap_contributions_cell_r6_resolution` | `cell_r4`, `cell_r5` ve `cell_r6` sırasıyla çözünürlük 4, 5 ve 6'da bir H3 hücresidir (NULL ince sütunlar kısıtı geçer) |
+| `ck_heatmap_contributions_cells_nested` | `cell_r6` ancak `cell_r5` doluysa dolu olabilir |
+| `ck_heatmap_contributions_month_range` | Ay 1-12 |
+| `ck_user_badges_revoker_has_revocation` | `revoked_by_id` ancak `revoked_at` doluysa dolu olabilir |
 | `ck_species_encyclopedia_active_months_valid` | `active_months` yalnızca 1-12 değerlerini içerir |
 | `ck_species_encyclopedia_rarity_score_range` | `rarity_score` 0-1 |
 | `ck_bookmarks_exactly_one_target` | Kaydedilen öğe ya gönderi ya tür |
@@ -867,10 +927,11 @@ düşmesini engeller.
 | --- | --- |
 | `uq_journal_entries_observation_id` | Ajanda projeksiyonu olay tekrarlarında tek kayıt üretir |
 | `uq_notifications_user_id_dedupe_key` | Olaydan türetilen bildirim bir kez oluşur (NULL anahtarlar sınırlanmaz) |
-| `uq_user_badges_user_id_badge_id_context_key` | Rozet bir kez verilir; `context_key` NOT NULL (varsayılan `''`) çünkü NULL'lar benzersizlikte çakışmaz |
+| `uq_user_badges_user_id_badge_id_context_key` | Rozet bir kez verilir; `context_key` NOT NULL (varsayılan `''`) çünkü NULL'lar benzersizlikte çakışmaz. Geri alınan ödülün satırı kaldığı için kısıt yeniden verilmesini de engeller |
 | `pk_processed_events` (`consumer`, `event_id`) | Tüketici başına olay bir kez işlenir |
 | `uq_verification_logs_observation_id_attempt_seq` | Bir doğrulama denemesinde her adım numarası tekildir; denetim izi `(attempt, seq)` sırasıyla okunur |
 | `uq_contest_entries_contest_id_observation_id` | Bir gözlem bir yarışmada bir kez sayılır |
+| `pk_heatmap_contributions` (`observation_id`) | Bir gözlem ısı haritasına bir kez katkı verir; tüketici `ON CONFLICT DO NOTHING` ile ekler |
 | `pk_contest_categories` (`contest_id`, `category_code`) | Bir kategori bir yarışmada bir kez listelenir |
 | `uq_dm_conversations_user_low_id_user_high_id` | İki kullanıcı arasında tek sohbet |
 | `uq_observations_media_id` | Bir fotoğraf tek bir gözleme aittir; gözlem gönderiminin idempotency hakemi |
@@ -895,6 +956,7 @@ Kısmi benzersiz indeksler:
 | İndeks | Koşul | Kullanım |
 | --- | --- | --- |
 | `ix_observations_review_queue` | `status = 'expert_review' AND deleted_at IS NULL` | Uzman inceleme kuyruğu (FOG-7) |
+| `ix_observations_user_verified` (`user_id, species_id`) | `status = 'verified' AND deleted_at IS NULL` | Kullanıcının doğrulanmış türleri (rozet istatistikleri) ve yarışma katılımının geriye dönük girdileri; migration 0004, `CREATE INDEX CONCURRENTLY` |
 | `ix_species_encyclopedia_sensitive` | `is_location_sensitive` | Konumu hassas türlerin listesi |
 | `ix_posts_public_created_at` | `deleted_at IS NULL AND visibility = 'public' AND is_feed_eligible` | Herkese açık keşfet akışı |
 | `ix_notifications_unread` | `read_at IS NULL` | Okunmamış bildirim sayısı |
@@ -946,10 +1008,13 @@ indeks, azınlıktaki bir sürüm için `k`'dan çok daha az sonuç döndürür.
 | `ix_verification_logs_observation_id_created_at` | `observation_id, created_at` | Bir gözlemin doğrulama geçmişi |
 | `ix_media_assets_sha256`, `ix_media_assets_phash` | `sha256` / `phash` | Birebir aynı (`sha256`) veya aynı algısal özetli (`phash`) kopya adayları |
 | `ix_journal_entries_user_id_category_code` | `user_id, category_code, observed_at` | Ajandanın taksonomik gruplaması |
+| `ix_journal_entries_user_visibility_observed_at` | `user_id, visibility, observed_at DESC, id DESC` | Başka bir kullanıcının ajandası: görünür kayıtların keyset sayfalaması (migration 0004) |
 | `ix_heatmap_cells_species_id_resolution`, `ix_heatmap_cells_resolution_month` | | Tür veya ay filtreli ısı haritası |
+| `ix_heatmap_contributions_species_id_month_cell_r4`, `ix_heatmap_contributions_species_id_month_cell_r5`, `ix_heatmap_contributions_species_id_month_cell_r6` | `species_id, month, cell_rN` | Bir grubun ve hücrenin katkılarını yeniden hesaplama (migration 0004) |
+| `ix_heatmap_contributions_category_code`, `ix_user_badges_revoked_by_id` | | Yeni FK sütunlarının indeksleri (migration 0004) |
 | `ix_contest_categories_category_code` | `category_code` | Bir kategoriyle sınırlı yarışmalar; kategori kodu değişirken FK kontrolü |
 | `ix_direct_messages_conversation_id_created_at` | `conversation_id, created_at, id` | Sohbet geçmişinin keyset sayfalaması (`id` eşitlik bozucu) |
-| `ix_contest_participants_contest_id_score` | `contest_id, score` | Liderlik tablosu (`ORDER BY score DESC` geriye doğru tarama) |
+| `ix_contest_participants_leaderboard` | `contest_id, score DESC, last_scored_at, user_id` | Liderlik tablosu ve sonuçlandırma: puan azalan, eşitlikte puana önce ulaşan, sonra kullanıcı kimliği (migration 0004) |
 | `ix_posts_author_id_created_at`, `ix_comments_post_id_created_at`, `ix_notifications_user_id_created_at`, `ix_bookmarks_user_id_created_at` | | Zaman sıralı listeler |
 | `ix_contests_ends_at` | `ends_at` | Süresi dolan yarışmaları kapatan zamanlayıcı |
 | `ix_outbox_events_aggregate` | `aggregate_type, aggregate_id` | Bir kaydın olay geçmişi |
@@ -970,13 +1035,15 @@ arasında farklılaşamaz. `COALESCE`, IUCN değerlendirmesi olmayan türlerde
 sonucun NULL yerine `false` olmasını sağlar. `ix_species_encyclopedia_sensitive`
 kısmi indeksi bu sütunu kullanır.
 
-Gözlemler ve ısı haritası hücreleri bu değerin anlık görüntüsünü taşır
-(`observations.is_location_sensitive`, `heatmap_cells.is_sensitive`); ikisi de
-CHECK ile sınırlanır ([bölüm 7.1](#71-check-kısıtları)). Bir türün
+Gözlemler, ısı haritası katkıları ve hücreleri bu değerin anlık görüntüsünü
+taşır (`observations.is_location_sensitive`,
+`heatmap_contributions.is_sensitive`, `heatmap_cells.is_sensitive`); gözlem ve
+hücre CHECK ile sınırlanır ([bölüm 7.1](#71-check-kısıtları)). Bir türün
 hassasiyeti değişirse etkilenen satırların bir alan olayı ve yeniden
-genelleştirme işçisiyle güncellenmesi tasarlanmıştır (Faz 4; Faz 2'de
-ansiklopediye yazan bir uç nokta yoktur); modüller arası bir veritabanı
-tetikleyicisi kullanılmaz.
+genelleştirme işçisiyle güncellenmesi tasarlanmıştır (Faz 4; ansiklopediye
+yazan bir uç nokta henüz yoktur); modüller arası bir veritabanı tetikleyicisi
+kullanılmaz. Harita uç noktaları bu arada türün güncel hassasiyetini de
+denetler.
 
 ### 7.7 İyimser kilit: `observations.version_id`
 
@@ -1004,7 +1071,9 @@ köşe ve yönlü kenar indeksleri başka modlar kullanır ve hiç saklanmaz.
 ```
 
 Kısıt `observations (generalized_grid_id, grid_resolution)` ve
-`heatmap_cells (h3_index, resolution)` çiftlerine uygulanır. Böylece örneğin
+`heatmap_cells (h3_index, resolution)` çiftlerine ve sabit çözünürlüklü
+`heatmap_contributions` sütunlarına (`cell_r4` için 4, `cell_r5` için 5,
+`cell_r6` için 6) uygulanır. Böylece örneğin
 çözünürlük 7'de hesaplanmış bir hücre "çözünürlük 6" diye saklanamaz; hassas
 türlerin çözünürlük sınırı (bölüm 7.1) gerçek hücre boyutu üzerinden korunur.
 
@@ -1025,6 +1094,7 @@ dosyalarındadır.
 | `events.kind` | `EventKind` | `field_trip`, `workshop`, `bioblitz`, `ceremony`, `online`, `other` |
 | `events.status` | `EventStatus` | `draft`, `published`, `cancelled`, `completed` |
 | `follows.status` | `FollowStatus` | `accepted`, `pending` |
+| `journal_entries.visibility` | `ContentVisibility` | `public`, `followers`, `private` |
 | `media_assets.purpose` | `MediaPurpose` | `observation`, `post`, `message`, `avatar`, `species_reference`, `badge_icon`, `contest_cover`, `event_gallery` |
 | `media_assets.status` | `MediaStatus` | `pending_upload`, `uploaded`, `processed`, `failed`, `quarantined`, `deleted` |
 | `moderation_reports.reason` | `ReportReason` | `spam`, `harassment`, `inappropriate`, `misinformation`, `sensitive_location`, `copyright`, `other` |
@@ -1071,20 +1141,47 @@ yükleme yapmadan önce gereken referans verisidir:
 | `rock` | Taş ve Kayaç | Stone and Rock | geological |
 | `mountain` | Dağ | Mountain | landform |
 
+Migration 0004 varsayılan rozet kataloğunu sabit UUIDv7 kimlikleriyle
+`INSERT ... ON CONFLICT (code) DO NOTHING` olarak ekler (aynı kodlu bir rozet
+varsa dokunulmaz); kaynağı `backend/app/modules/badges/catalogue.py`
+dosyasıdır ve bir birim testi migration'daki dondurulmuş kopyayla eşit
+kaldığını doğrular. Aşağı migration önce bu kodların ödüllerini, sonra
+rozetleri siler. Entegrasyon testleri her `TRUNCATE` sonrasında kataloğu aynı
+işlemde yeniden ekler.
+
+| `code` | `tier` | `rule_type` | `rule_params` | Tekrarlanabilir |
+| --- | --- | --- | --- | --- |
+| `first_discovery` | bronze | `unique_species_count` | `{"threshold": 1}` | Hayır |
+| `curious_explorer` | silver | `unique_species_count` | `{"threshold": 10}` | Hayır |
+| `naturalist` | gold | `unique_species_count` | `{"threshold": 50}` | Hayır |
+| `endemic_hunter` | gold | `endemic_species_count` | `{"threshold": 1}` | Hayır |
+| `endemic_guardian` | platinum | `endemic_species_count` | `{"threshold": 10}` | Hayır |
+| `expert_plant`, `expert_flower`, `expert_tree`, `expert_animal`, `expert_insect`, `expert_rock`, `expert_mountain` | gold | `unique_species_count` | `{"threshold": 10, "category_code": "<kategori>"}` | Hayır |
+| `contest_champion` | special | `contest_winner` | `{"max_rank": 1}` | Evet |
+| `contest_podium` | gold | `contest_winner` | `{"max_rank": 3}` | Evet |
+
 Şemanın tutarlılığı `backend/tests/integration/db/` altındaki testlerle
 korunur. Test veritabanı her oturumda gerçek migration'larla
 (`downgrade base` ve ardından `upgrade head`) yeniden kurulur; testler
 şunları doğrular:
 
 - modeller ile migration arasında fark yoktur (`alembic check` bekleyen işlem
-  bulmaz, migration sonrası şema modellerin DDL'iyle aynıdır) ve tablo kümesi
-  tam olarak beklenen 38 tablodur;
-- revizyon zinciri 0001 → 0002 → 0003'tür ve 0003 son revizyondur; 0002'nin
-  sütunu, kısıtları ve indeks kümesi tam olarak beklenendir; dolu bir 0001
-  şeması yükseltilebilir; bağlı bir referans görselle aşağı ve yukarı
+  bulmaz, migration sonrası şema modellerin DDL'iyle aynıdır; sütunlar silinmiş
+  sütun yuvalarını atlayan canlı konumlarıyla karşılaştırıldığı için sonuç
+  migration testlerinin sırasına bağlı değildir) ve tablo kümesi tam olarak
+  beklenen 39 tablodur;
+- revizyon zinciri 0001 → 0002 → 0003 → 0004'tür ve 0004 son revizyondur;
+  0002'nin sütunu, kısıtları ve indeks kümesi tam olarak beklenendir; dolu bir
+  0001 şeması yükseltilebilir; bağlı bir referans görselle aşağı ve yukarı
   migration'da satır korunur, bağlantı sütunla birlikte kalkar; 0003'ün indeksi
   `(updated_at, id)` üzerindedir, aşağı ve yukarı migration'dan sağ çıkar ve
   başarısız bir eşzamanlı kurulumdan kalan geçersiz indeksin yerini alır;
+- 0004 katkı defterini kısıtları ve indeksleriyle ekler; ajanda, yarışma,
+  rozet ve gözlem tablolarındaki değişiklikler tam olarak beklenendir;
+  varsayılan rozet kataloğunu tohumlar ve var olan kodları atlar; aşağı ve
+  yukarı migration'da veri korunur ve `journal_entries.visibility` gözlemden
+  doldurulur; aşağı ve yukarı migration'dan sonra şema yine modellerin DDL'iyle
+  aynıdır;
 - migration'lar 5 sn kilit zaman aşımıyla ve deyim zaman aşımı olmadan çalışır;
   `-x lock_timeout_ms` geçersiz değeri reddeder;
 - her kısıt ve indeks adı açıkça tanımlıdır ve 63 bayt sınırına sığar;
@@ -1105,4 +1202,6 @@ korunur. Test veritabanı her oturumda gerçek migration'larla
 - doğrulama adımları `(attempt, seq)` sırasıyla okunur; benzerlik araması
   kendi sürümünün kısmi HNSW indeksini kullanır (`EXPLAIN`);
 - iyimser kilit eşzamanlı güncellemeyi yakalar, `is_location_sensitive`
-  veritabanında hesaplanır, `contest_categories` kategori FK'larına uyar.
+  veritabanında hesaplanır, `contest_categories` kategori FK'larına uyar;
+- Faz 3 model kısıtları (katkı defterinin hücre ve iç içelik CHECK'leri, rozet
+  geri alma tutarlılığı, ajanda görünürlüğü) geçersiz satırları reddeder.

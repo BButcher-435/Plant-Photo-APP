@@ -458,7 +458,9 @@ class AccessTokenDenylist:
         self._redis = redis
         self._key_prefix = key_prefix
 
-    def _key(self, jti: uuid.UUID) -> str:
+    def key(self, jti: uuid.UUID) -> str:
+        """The Redis key that marks ``jti`` as revoked (read it with :meth:`is_revoked`,
+        or in a batch with other keys: any value means revoked)."""
         return build_key(self._key_prefix, "auth", "revoked-jti", jti)
 
     async def revoke(self, jti: uuid.UUID, expires_at: datetime) -> None:
@@ -466,10 +468,10 @@ class AccessTokenDenylist:
         # accepted for that long after ``exp``.
         ttl = int((expires_at - datetime.now(UTC)).total_seconds()) + JWT_LEEWAY_SECONDS + 1
         if ttl > 0:
-            await self._redis.set(self._key(jti), b"1", ex=ttl)
+            await self._redis.set(self.key(jti), b"1", ex=ttl)
 
     async def is_revoked(self, jti: uuid.UUID) -> bool:
-        return bool(await self._redis.exists(self._key(jti)))
+        return bool(await self._redis.exists(self.key(jti)))
 
 
 # ---------------------------------------------------------------------------

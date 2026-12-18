@@ -12,11 +12,14 @@ eklenir. Nadir ve endemik türlerin konumları haritada tekil koordinat yerine
 kilometre bazlı ısı haritasıyla gösterilir; ham GPS koordinatları istemciye
 gönderilmez.
 
-> **Durum:** Faz 1 (altyapı ve veri modeli) ve Faz 2 (kimlik ve gözlem
-> doğrulama) tamamlandı. API kayıt ve oturum, tür ansiklopedisi, fotoğraf
-> yükleme, gözlem ve uzman inceleme uç noktalarını sunar; arka planda outbox
-> relay'i ve hibrit doğrulama hattı çalışır. Ajanda, harita ve sosyal
-> özellikler sonraki fazlardadır (bkz. [Faz durumu](#faz-durumu)).
+> **Durum:** Faz 1 (altyapı ve veri modeli), Faz 2 (kimlik ve gözlem
+> doğrulama) ve Faz 3 (akış, harita, rozetler ve yarışmalar) tamamlandı. API
+> kayıt ve oturum, tür ansiklopedisi, fotoğraf yükleme, gözlem ve uzman
+> inceleme uç noktalarının yanında keşif ajandası, bildirimler, harita ve ısı
+> haritası, sıralı akış, rozetler, yarışmalar, duyurular ve topluluk
+> etkinlikleri sunar; arka planda outbox relay'i, hibrit doğrulama hattı ve
+> altı olay tüketicisi çalışır. Takip, paylaşım, mesajlaşma ve hesap ayarları
+> Faz 4'tedir (bkz. [Faz durumu](#faz-durumu)).
 
 ## İçindekiler
 
@@ -25,6 +28,7 @@ gönderilmez.
 - [Teknoloji yığını](#teknoloji-yığını)
 - [Hızlı başlangıç](#hızlı-başlangıç)
 - [Faz 2 akışını yerel olarak deneme](#faz-2-akışını-yerel-olarak-deneme)
+- [Faz 3 özelliklerini yerel olarak deneme](#faz-3-özelliklerini-yerel-olarak-deneme)
 - [Makefile hedefleri](#makefile-hedefleri)
 - [Dizin yapısı](#dizin-yapısı)
 - [Yerel geliştirme](#yerel-geliştirme)
@@ -36,19 +40,20 @@ gönderilmez.
 
 Fonksiyonel gereksinimler (proje önerisi). Tüm gereksinimlerin veri modeli
 Faz 1'de hazırdır; son sütun özelliğin uygulandığı veya uygulanacağı fazı
-gösterir. FG-1, FG-2 ve FG-3 Faz 2'de uygulanmıştır (hesap ayarları ve profil
-düzenleme Faz 4'te).
+gösterir. FG-1, FG-2 ve FG-3 Faz 2'de, FG-4, FG-5, FG-7 ve FG-8 Faz 3'te
+uygulanmıştır (hesap ayarları, profil düzenleme ve takip uç noktaları Faz
+4'te).
 
 | Kod | Özellik | Öncelik | Faz |
 | --- | --- | --- | --- |
 | FG-1 | Kayıt, giriş ve profil yönetimi | Yüksek | 2 |
 | FG-2 | Fotoğraf, GPS koordinatı ve zaman bilgisiyle gözlem oluşturma | Yüksek | 2 |
-| FG-3 | Hibrit doğrulama: görsel tanıma, dış referans, bölge uyumu, tekrar tespiti; gerektiğinde uzman/topluluk onayı | Yüksek | 2 |
-| FG-4 | Doğrulanan gözlemin keşif ajandasına eklenmesi ve takipçi akışında gösterilmesi | Yüksek | 3 (ajanda), 4 (akış) |
+| FG-3 | Hibrit doğrulama: görsel tanıma, dış referans, bölge uyumu, tekrar tespiti; gerektiğinde uzman/topluluk onayı | Yüksek | 2 (kopyaların uzman onayında sonuçlandırılması 3) |
+| FG-4 | Doğrulanan gözlemin keşif ajandasına eklenmesi ve takipçi akışında gösterilmesi | Yüksek | 3 (ajanda ve sıralı akış; takip uç noktaları 4) |
 | FG-5 | Haritada genel gözlemler için nokta, koruma altındaki endemik türler için km bazlı ısı haritası | Yüksek | 3 |
 | FG-6 | Takip, fotoğraf/yazı paylaşımı, beğeni, yorum ve kaydetme | Orta | 4 |
-| FG-7 | Duyurular, yarışmalar ve geçmiş etkinlikler | Orta | 4 |
-| FG-8 | Tür sayısına ve yarışma sonuçlarına göre otomatik rozetler | Orta | 4 |
+| FG-7 | Duyurular, yarışmalar ve geçmiş etkinlikler | Orta | 3 |
+| FG-8 | Tür sayısına ve yarışma sonuçlarına göre otomatik rozetler | Orta | 3 |
 | FG-9 | Kullanıcılar arası mesajlaşma | Orta | 4 |
 | FG-10 | Gizlilik ve konum hassasiyeti ayarları, hesap yönetimi, yardım ve kaydedilenler | Düşük | 4 |
 
@@ -59,11 +64,12 @@ uygulamalara açık genel API.
 
 - **Modüler monolit + olay güdümlü transactional outbox:** Tek kod tabanı ve
   tek imaj; API, Celery işçisi ve Celery beat ayrı süreçler olarak çalışır.
-  İş mantığı kendi tablolarının sahibi olan 12 modüle bölünmüştür; modüller
+  İş mantığı kendi verisinin sahibi olan 13 modüle bölünmüştür; modüller
   arası yan etkiler, durum değişikliğiyle aynı işlemde `outbox_events`
   tablosuna yazılan ve RabbitMQ üzerinden dağıtılan idempotent olaylarla
-  tetiklenir. Relay ve ilk tüketici (doğrulama hattı) Faz 2'de çalışır;
-  ajanda, harita, akış, rozet ve bildirim tüketicileri Faz 3–4'tedir.
+  tetiklenir. Doğrulanan gözleme altı tüketici tepki verir (ajanda,
+  bildirimler, ısı haritası, yarışmalar, rozetler, akış); olayların varış
+  sırası sonucu değiştirmez.
 - **Hibrit doğrulama:** gözlem 202 ile hemen kaydedilir; bir Celery işçisi
   fotoğrafı işler (EXIF temizleme, özetler, gömme), içerik denetimi, kopya
   tespiti, görsel tanıma, bölge uyumu ve dış referans kurallarını çalıştırır
@@ -71,6 +77,22 @@ uygulamalara açık genel API.
   gönderir. Kurallar, model ve dış kaynak yapılandırmayla değiştirilebilen
   eklentilerdir; geçici hatalar geri çekilmeyle yeniden denenir, takılan
   gözlemleri bir reconcile görevi kurtarır.
+- **Akış:** `FeedScorer` gönderileri altı eklentili sinyalin (yenilik,
+  yakınlık, tür nadirliği, doğrulama güveni, etkileşim hızı, konum yakınlığı)
+  ağırlıklı toplamıyla sıralar. Zaman çizelgeleri Redis sıralı kümelerindedir:
+  gönderiler takipçilere itilir, çok takipçili yazarlarınki okuma anında
+  çekilir (hibrit fan-out); sayfalar ilk sayfanın sıralama anlık görüntüsünde
+  ilerler.
+- **Harita:** Isı haritası kilometre ölçeğinde H3 hücrelerinde (çözünürlük
+  4–6, ≈ 1770 / 253 / 36 km²) toplanır ve sayılar gözlem başına bir satırlık
+  bir katkı defterinden danışma kilidiyle yeniden hesaplanır. Hassas türler
+  hiçbir zaman nokta olarak görünmez; istemci konumunu koordinat olarak değil
+  H3 hücresi olarak gönderir.
+- **Rozetler ve yarışmalar:** Rozetler veri olarak tanımlanır (`rule_type` +
+  `rule_params`), yeni kural türleri eklentiyle gelir; başarılar otomatik geri
+  alınmaz. Yarışmalar zamanlanır, ek süreden sonra sonuçlandırılır, dört
+  puanlama kuralı ve belirlenimci eşitlik bozmayla canlı liderlik tablosu
+  sunar.
 - **Kimlik:** Argon2id parolalar, kısa ömürlü JWT access token ve ek süresiz
   katı rotasyonlu refresh token (yeniden kullanımda bütün aile iptal edilir),
   Redis'te önbelleklenen ve anında geçersiz kılınabilen kimlik durumu, giriş,
@@ -104,10 +126,10 @@ Ayrıntılar: [docs/architecture.md](docs/architecture.md),
 | Dil ve web çatısı | Python 3.12 (en az 3.11), FastAPI, Pydantic v2, uvicorn |
 | Veritabanı | PostgreSQL 16 + PostGIS + pgvector (`pg_trgm`, `citext` eklentileriyle) |
 | Veri erişimi | SQLAlchemy 2 (async) + asyncpg, GeoAlchemy2, Alembic |
-| Önbellek | Redis 7 (önbellek, hız sınırlama, token denylist) |
+| Önbellek | Redis 7 (önbellek, akış zaman çizelgeleri, hız sınırlama, token denylist), redis-py + hiredis |
 | Arka plan işleri | Celery 5; broker RabbitMQ, sonuç deposu Redis |
 | Nesne depolama | S3 uyumlu (geliştirmede RustFS), aioboto3 |
-| Konumsal | H3, Shapely |
+| Konumsal | H3 (genelleştirme, ısı haritası, `near` hücreleri), Shapely, PostGIS |
 | Güvenlik | Argon2id (argon2-cffi), JWT (PyJWT), NIST SP 800-63B parola politikası, email-validator |
 | Görüntü işleme | Pillow, pillow-heif (HEIC), ImageHash (pHash/dHash), pgvector (görsel gömmeleri) |
 | Dış servisler | httpx (GBIF dış referans adaptörü, isteğe bağlı) |
@@ -169,6 +191,7 @@ make test args='-m "not integration"'   # yalnızca birim testleri
 make test args='-m "not slow"'          # gerçek işçi alt süreci başlatan testler hariç
 make test args="-k health -x"           # pytest argümanları
 make test args="tests/integration/e2e"  # uçtan uca senaryolar
+make test args="tests/integration/perf" # gecikme ve 500 kullanıcılı yük testleri (slow)
 ```
 
 Testler geliştirme verisine dokunmaz: ayrı `circuif_test` veritabanını, Redis
@@ -186,7 +209,16 @@ yaptığı her şeyi HTTP API üzerinden yürütür: kayıt, tür arama, yüklem
 gözlem, görüntüleme, silme ve uzman kararı; arka plan işi gerçek relay ile
 test vhost'una yayınlanır. `slow` işaretli testler gerçek bir `celery worker`
 alt süreci başlatır; biri FOG-2 gecikmesini ölçer (doğrulama 202 yanıtından
-yaklaşık 0,6–0,7 sn sonra). Senaryolar ve testlerin doğruladığı kurallar
+yaklaşık 0,6–0,7 sn sonra). Faz 3 uçtan uca testi
+(`test_phase3_flow.py`) doğrulanan gözlemin ajandaya, akışa, ısı haritasına,
+yarışmaya, rozetlere ve bildirimlere ulaştığını (gerçek işçiyle 0,25–0,41
+sn), silmenin bunları geri aldığını, yarışmanın sonuçlandırılmasını ve
+kopyaların uzman onayında sonuçlandırılmasını doğrular. Gecikme ve yük
+testleri (`tests/integration/perf/`) FOG-1 hedeflerini sert denetler: 500
+eşzamanlı kullanıcıda akış ve harita p95 ≤ 500 ms, ısı haritası ≤ 1500 ms
+(ölçülen değerler
+[docs/architecture.md](docs/architecture.md#91-gecikme-testleri-ve-ölçülen-değerler)).
+Senaryolar ve testlerin doğruladığı kurallar
 [docs/architecture.md](docs/architecture.md#43-ortamlar-imajlar-ve-test-yalıtımı)
 içindedir.
 
@@ -382,6 +414,128 @@ Notlar:
   `docker compose exec api python` yerine `backend/` dizininde
   `.venv/bin/python` kullanın.
 
+## Faz 3 özelliklerini yerel olarak deneme
+
+Bu adımlar [Faz 2 akışının](#faz-2-akışını-yerel-olarak-deneme) devamıdır ve
+aynı kabukta (`API`, `TOKEN`, `SPECIES_ID` değişkenleriyle) çalışır. Access
+token 15 dakika geçerlidir; süresi dolduysa `TOKEN` değerini `/auth/login` ile
+yeniden alın. Gözlem doğrulandığında arka plandaki altı tüketici ajanda
+kaydını, akış gönderisini, ısı haritası sayısını, rozetleri ve bildirimleri
+genellikle bir saniye içinde yazar. Bütün uç noktalar
+[docs/api.md](docs/api.md) dokümanındadır.
+
+**1. Ajanda, rozetler ve bildirimler:**
+
+```bash
+# Keşif ajandası: Anemon lalesi türün ilk gözlemi olarak (konum çözünürlük 6 hücresi)
+curl -sS "$API/journal" -H "Authorization: Bearer $TOKEN" \
+  | jq '.items[] | {species: .species.scientific_name, is_first_of_species, location}'
+curl -sS "$API/journal/summary" -H "Authorization: Bearer $TOKEN" | jq .totals
+
+# Varsayılan katalog ve kazanılan rozetler (first_discovery, endemic_hunter)
+curl -sS "$API/badges" | jq '[.items[].code]'
+curl -sS "$API/badges/mine" -H "Authorization: Bearer $TOKEN" | jq '[.items[].badge.code]'
+
+# Bildirimler: ör. observation_verified, observation_in_review (uzmana giden ikinci gözlem), badge_awarded
+curl -sS "$API/notifications" -H "Authorization: Bearer $TOKEN" | jq '.items[] | {kind, payload}'
+curl -sS "$API/notifications/unread-count" -H "Authorization: Bearer $TOKEN"
+curl -sS -o /dev/null -w '%{http_code}\n' -X POST "$API/notifications/read-all" \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+**2. Harita ve akış.** İstemci konumunu hiçbir zaman koordinat olarak
+göndermez; `near` istemcinin kendi hesapladığı çözünürlük 5–7 H3 hücresidir.
+Burada hücreyi konteynerdeki `h3` kütüphanesiyle hesaplıyoruz:
+
+```bash
+NEAR=$(docker compose exec -T api python -c 'import h3; print(h3.latlng_to_cell(38.61, 27.45, 6))')
+BBOX=27.0,38.3,28.0,39.0
+
+# Isı haritası: zoom 8 -> çözünürlük 5 hücreleri ve sayıları (hassas tür de sayılır)
+curl -sS "$API/map/heatmap?bbox=$BBOX&zoom=8" | jq
+
+# Noktalar: Anemon endemik (konumu hassas) olduğu için nokta olarak hiç görünmez
+curl -sS "$API/map/observations?bbox=$BBOX&zoom=12" | jq
+
+# Burada keşfedilebilir: tür yalnızca toplanmış sayısıyla görünür (hassas türde in_habitat null)
+curl -sS "$API/map/discoverable?near=$NEAR&month=4" | jq '.items[] | {species: .species.scientific_name, score, nearby_observations, in_habitat}'
+# Yakındaki son gözlemler: hassas türler burada da görünmez, liste boştur
+curl -sS "$API/map/recent?near=$NEAR" | jq
+
+# Akış: kendi gözlem gönderiniz ana akışta, herkese açık olduğu için keşfette de
+curl -sS "$API/feed?near=$NEAR" -H "Authorization: Bearer $TOKEN" \
+  | jq '.items[] | {kind: .post.kind, author: .author.username, species: .observation.species.scientific_name}'
+curl -sS "$API/feed/explore" | jq '.items | length'
+```
+
+Harita ve akış uç noktaları ortak bir hız sınırı paylaşır (istemci veya
+kullanıcı başına dakikada 120 istek; aşılırsa 429 ve `Retry-After`). Akışın
+`next_cursor` değeri ilk sayfanın sıralamasında ilerler; 15 dakika sonra 410
+`feed_expired` döner ve ilk sayfa yeniden istenir.
+
+**3. Yarışma.** Yarışmaları moderatör yönetir. Aşağıdaki yarışma 1 Nisan'da
+başlar ve üç dakika sonra biter; Faz 2'de doğrulanan 12 Nisan tarihli gözlem
+pencerenin içindedir ve katılımla birlikte girdi olur:
+
+```bash
+curl -sS -X POST "$API/auth/register" -H 'Content-Type: application/json' \
+  -d '{"email": "moderator@example.com", "password": "Yaban-mersini-2026", "username": "moderator"}' > /dev/null
+docker compose exec api python -m app.cli grant-role --email moderator@example.com --role moderator
+MOD=$(curl -sS -X POST "$API/auth/login" -H 'Content-Type: application/json' \
+  -d '{"email": "moderator@example.com", "password": "Yaban-mersini-2026"}' | jq -r .tokens.access_token)
+
+# Yalnızca bu yarışmanın ödülü olarak verilecek bir rozet (kural türü contest_prize)
+curl -sS -X POST "$API/admin/badges" -H "Authorization: Bearer $MOD" -H 'Content-Type: application/json' \
+  -d '{"code": "bahar_2026", "name_tr": "Bahar 2026", "name_en": "Spring 2026", "tier": "special", "rule_type": "contest_prize"}' \
+  > prize.json
+
+ENDS=$(docker compose exec -T api python -c 'from datetime import datetime, timedelta, timezone; print((datetime.now(timezone.utc) + timedelta(minutes=3)).isoformat())')
+curl -sS -X POST "$API/admin/contests" -H "Authorization: Bearer $MOD" -H 'Content-Type: application/json' -d "{
+    \"slug\": \"bahar-cicekleri\",
+    \"title\": \"Bahar çiçekleri\",
+    \"scoring_rule\": \"unique_species\",
+    \"starts_at\": \"2026-04-01T00:00:00Z\",
+    \"ends_at\": \"$ENDS\",
+    \"categories\": [\"flower\"],
+    \"prize_badge_id\": \"$(jq -r .id prize.json)\"
+  }" > contest.json
+curl -sS -X POST "$API/admin/contests/$(jq -r .id contest.json)/publish" \
+  -H "Authorization: Bearer $MOD" | jq '{slug, status}'
+
+# Gözlemci katılır; penceredeki uygun doğrulanmış gözlemleri hemen girdi olur
+curl -sS -X POST "$API/contests/bahar-cicekleri/join" -H "Authorization: Bearer $TOKEN" | jq
+curl -sS "$API/contests/bahar-cicekleri/leaderboard" -H "Authorization: Bearer $TOKEN" | jq
+curl -sS "$API/contests?status=active" | jq '.items[] | {slug, status, participant_count}'
+```
+
+Yayımlanan yarışma `scheduled` durumundadır; yaşam döngüsü görevi (beat, 60
+sn'de bir) başlangıcı geçmiş yarışmayı `active`, bitişi geçmiş yarışmayı
+`finished` yapar ve 48 saatlik ek süreden sonra sonuçlandırır. Beklemeden
+sonuçlandırmak için bitişten sonra komutu çalıştırın (yarışma henüz bitmediyse
+4 koduyla çıkar):
+
+```bash
+sleep 180
+docker compose exec api python -m app.cli contest-finalize bahar-cicekleri
+curl -sS "$API/contests/bahar-cicekleri" -H "Authorization: Bearer $TOKEN" | jq '{status, finalized_at, me}'
+curl -sS "$API/badges/mine" -H "Authorization: Bearer $TOKEN" | jq '[.items[].badge.code]'
+curl -sS "$API/notifications?unread_only=true" -H "Authorization: Bearer $TOKEN" | jq '.items[] | {kind, payload}'
+```
+
+Kazanan ödül rozetini (`bahar_2026`) ve yarışma rozetlerini
+(`contest_champion`, `contest_podium`) alır; her katılımcıya sonucunu bildiren
+bir `contest_result` bildirimi gider. Duyuru ve topluluk etkinliği yönetimi
+`/admin/announcements` ve `/admin/events` altındadır.
+
+Notlar:
+
+- Isı haritası sayıları her zaman katkı defterinden yeniden üretilebilir:
+  `docker compose exec api python -m app.cli heatmap-rebuild`.
+- Bir uzman özgün bir gözlemi onayladığında, kopya kuralının çakışan olarak
+  işaretlediği sonraki kopyalar aynı kararla sonuçlandırılır; karar yanıtının
+  `duplicate_copies` alanı bunları listeler ve kopyanın ajanda, akış, harita ve
+  yarışma kayıtları kalkar.
+
 ## Makefile hedefleri
 
 `make` (ya da `make help`) hedefleri listeler.
@@ -418,19 +572,23 @@ Notlar:
 │   ├── app/
 │   │   ├── api/              # Sürümlü API yönlendiricisi (/api/v1) ve sağlık yoklamaları
 │   │   ├── core/             # Yapılandırma, DB, ORM, Redis, depolama, güvenlik, hata, log,
-│   │   │                     #   sayfalama, yanıt şemaları; data/: parola engel listesi
+│   │   │                     #   sayfalama, yanıt şemaları, eklenti yükleyici, ortak okuma
+│   │   │                     #   hız sınırı, aşırı yük koruması; data/: parola engel listesi
 │   │   ├── events/           # Olay kataloğu, outbox, relay, abonelikler, tüketici yardımcıları
-│   │   ├── modules/          # 12 iş modülü: auth, settings, species, media, observations,
-│   │   │                     #   agenda, map, notifications, social, messages, contests, badges
-│   │   │                     #   (observations/verification/: hibrit doğrulama hattı)
+│   │   ├── modules/          # 13 iş modülü: auth, settings, species, media, observations,
+│   │   │                     #   agenda, map, notifications, feed, social, messages, contests,
+│   │   │                     #   badges (observations/verification/: hibrit doğrulama hattı;
+│   │   │                     #   her tüketici modülde consumers.py)
 │   │   ├── workers/          # Celery uygulaması, asenkron çalışma zamanı, heartbeat, relay,
-│   │   │                     #   bakım, doğrulama ve reconcile görevleri
+│   │   │                     #   bakım, doğrulama, reconcile ve Faz 3 tüketici görevleri
+│   │   │                     #   (projections, heatmap, badge, fanout, contests)
 │   │   ├── cli.py            # Operasyon komutları (bootstrap-storage, outbox-requeue,
-│   │   │                     #   grant-role, grant-specialty, revoke-specialty)
+│   │   │                     #   grant-role, grant-specialty, revoke-specialty,
+│   │   │                     #   heatmap-rebuild, contest-finalize)
 │   │   ├── main.py           # ASGI uygulama fabrikası
 │   │   └── model_registry.py # Tüm modelleri Base.metadata'ya kaydeder
 │   ├── alembic/              # Migration ortamı ve sürümleri
-│   ├── tests/                # unit/, integration/ (modül başına, e2e/) ve factories/
+│   ├── tests/                # unit/, integration/ (modül başına, e2e/, perf/) ve factories/
 │   ├── Dockerfile            # dev ve runtime hedefleri
 │   ├── alembic.ini
 │   ├── pyproject.toml
@@ -477,12 +635,19 @@ Her işçi `outbox_relay` ve `heartbeat` kuyruklarını `-Q` listesinde
 olmasalar da tüketir; işçiler ve beat aynı `CIRCUIF_BROKER__*` ayarlarıyla
 (heartbeat aralığı, görev süre sınırları) çalıştırılmalıdır. İşçi yalnızca
 `prefork` (varsayılan) ve `solo` havuzlarıyla çalışır; `threads`, `gevent` ve
-`eventlet` desteklenmez. Doğrulama adaptörleri işçi açılışında yüklenir;
-yüklenemeyen bir yapılandırma (ör. bilinmeyen `CIRCUIF_VERIFICATION__CLASSIFIER`)
-işçiyi açılışta durdurur.
+`eventlet` desteklenmez. Doğrulama adaptörleri ve rozet kural kaydı işçi
+açılışında yüklenir; yüklenemeyen bir yapılandırma (ör. bilinmeyen
+`CIRCUIF_VERIFICATION__CLASSIFIER` veya bozuk bir
+`CIRCUIF_BADGES__RULE_PLUGINS` girdisi) işçiyi açılışta durdurur. API de akış
+puanlayıcısını ve rozet kural kaydını açılışta kurar: kayıtlı bir özelliği
+adlandırmayan `CIRCUIF_FEED__WEIGHTS` veya yüklenemeyen bir eklenti API'nin
+açılmasını engeller. Bütün kuyrukları tüketen tek bir işçinin `-Q` listesi
+`WORKER_QUEUE_NAMES` (`app/workers/celery_app.py`) değeridir; Faz 3
+tüketicileri `default`, `fanout`, `badges` ve `maintenance` kuyruklarındadır,
+yeni bir kuyruk eklenmedi.
 
-Faz 2 ayar grupları (`.env.example` her birini varsayılanı ve açıklamasıyla
-listeler):
+Faz 2 ve Faz 3 ayar grupları (`.env.example` her birini varsayılanı ve
+açıklamasıyla listeler):
 
 | Grup | Ne ayarlanır |
 | --- | --- |
@@ -490,6 +655,13 @@ listeler):
 | `CIRCUIF_OUTBOX__*` | Relay aralığı, parti boyutu, deneme ve geri çekilme, commit sonrası tetik, saklama süreleri |
 | `CIRCUIF_MEDIA__*` | Yükleme hız sınırı, piksel sınırı, en küçük kenar, türev boyutları |
 | `CIRCUIF_VERIFICATION__*` | Sınıflandırıcı, dış referans (`mock`, `gbif`, `disabled` veya `paket.modul:Sinif`), içerik denetimi aşamaları, eşikler, kural ağırlıkları, kopya eşikleri, deneme ve geri çekilme |
+| `CIRCUIF_HTTP__*`, `CIRCUIF_DATABASE__POOL_TIMEOUT_SECONDS` | Süreç başına eşzamanlı istek sınırı, 503 yanıtlarının `Retry-After` değeri, API sürecinin çöp toplayıcı eşikleri, havuz bekleme süresi |
+| `CIRCUIF_GEO__HEATMAP_H3_RESOLUTIONS` | Isı haritası çözünürlükleri ({4, 5, 6} alt kümesi, 5 zorunlu) |
+| `CIRCUIF_FEED__*` | Akış sıralama ağırlıkları ve özellik eklentileri, zaman çizelgesi sınırları ve ömürleri, ünlü eşiği, fan-out parti boyutu, anlık görüntü ve yeniden kullanım süreleri, sayfa boyutu |
+| `CIRCUIF_MAP__*` | Isı haritası hücre sınırı, harita önbellek süreleri, nokta/küme eşikleri, "burada keşfedilebilir" ve yakındaki son gözlemler, harita ve akış okumalarının ortak hız sınırı |
+| `CIRCUIF_CONTESTS__*` | Sonuçlandırma ek süresi, kazanan sayısı, liderlik tablosu önbelleği ve sınırı, bölge alan ve köşe sınırları, yaşam döngüsü aralığı |
+| `CIRCUIF_BADGES__*` | Rozet kural eklentileri |
+| `CIRCUIF_NOTIFICATIONS__*` | Okunmuş bildirimlerin saklama süresi, yarışma sonuç bildirimlerinin parti boyutu |
 
 Bu ayarlar `docker-compose.yml` içindeki `x-backend-env` listesinde yoktur:
 `.env` içinde değiştirildiklerinde yalnızca host üzerindeki çalıştırmaları
@@ -506,6 +678,8 @@ Yönetici komutları (`docker compose exec api python -m app.cli <komut>` veya
 | `grant-role --email E --role user\|expert\|moderator` | Rolü değiştirir; hesabın oturumları biter |
 | `grant-specialty --email E --category KOD` | Uzmana bir kategoriyi inceleme yetkisi verir |
 | `revoke-specialty --email E --category KOD` | Yetkiyi geri alır |
+| `heatmap-rebuild [--batch-size N]` | Isı haritası sayılarını katkı defterinden yeniden hesaplar (çalışan tüketiciyle güvenle birlikte çalışır) |
+| `contest-finalize SLUG` | Bitmiş bir yarışmayı ek süreyi beklemeden sonuçlandırır (bitmemişse 4, bilinmeyen slug 3 koduyla çıkar) |
 
 ### Testleri host üzerinde çalıştırma
 
@@ -587,8 +761,8 @@ Cloudflare R2) `CIRCUIF_STORAGE__*` ayarlarıyla kullanılabilir.
 | --- | --- | --- |
 | Faz 1 | Altyapı ve veri modeli: Docker Compose yığını, yapılandırma, veritabanı/Redis/nesne depolama katmanları, güvenlik primitifleri (Argon2id, parola politikası, JWT, refresh token üreteci ve özeti, RBAC, hız sınırlama), hata ve loglarda hassas veri maskeleme, Celery (kuyruklar, DLX, heartbeat), sağlık yoklamaları, 38 tablo ve ilk migration, testler | **Tamamlandı** |
 | Faz 2 | Kimlik uç noktaları ve oturum yönetimi (katı refresh rotasyonu, yeniden kullanım tespiti, hız sınırları, rol ve uzmanlık komutları), şema düzeyinde hassas alan koruması, tür ansiklopedisi uç noktaları, medya yükleme ve işleme, gözlem oluşturma ve konum genelleştirme, olay kataloğu ve outbox relay, eklenti mimarili hibrit doğrulama hattı, uzman inceleme, reconcile görevi, uçtan uca testler | **Tamamlandı** |
-| Faz 3 | Akış (`FeedScorer`, hibrit fan-out), harita noktaları ve ısı haritası, keşif ajandası, rozetler, yarışmalar/duyurular/etkinlikler, doğrulama bildirimleri | Planlandı |
-| Faz 4 | Takip, paylaşım ve etkileşim uç noktaları, mesajlaşma, ayarlar, hesap yönetimi ve KVKK hesap silme, yardım, tohum verisi | Planlandı |
+| Faz 3 | 13. modül `feed` ve altı olay tüketicisi; keşif ajandası ve envanter özeti; `FeedScorer` ile sıralı ana ve keşfet akışı (Redis zaman çizelgeleri, hibrit fan-out, sıralama anlık görüntüsü); katkı defterli ısı haritası (km ızgarası, endemik gizlilik koruyucusu), harita noktaları, "burada keşfedilebilir" ve yakındaki son gözlemler; uygulama içi bildirimler; rozet kural motoru ve varsayılan katalog; yarışmalar, canlı liderlik tablosu, duyurular ve topluluk etkinlikleri ile moderatör uç noktaları; uzman onayında kopyaların sonuçlandırılması; aşırı yük koruması; migration 0004; uçtan uca, gecikme ve 500 kullanıcılı yük testleri | **Tamamlandı** |
+| Faz 4 | Takip, paylaşım ve etkileşim uç noktaları, mesajlaşma, ayarlar, hesap yönetimi ve KVKK hesap silme, yardım, tohum verisi, ansiklopedi yönetimi | Planlandı |
 | Faz 5 | Flutter mobil istemci (Prism & Caustics tasarım teması) ve uzman paneli, yük ve dayanıklılık testleri, üretim dağıtımı | Planlandı |
 
 Ayrıntılı yol haritası: [docs/architecture.md](docs/architecture.md#11-faz-yol-haritası).
@@ -597,11 +771,13 @@ Ayrıntılı yol haritası: [docs/architecture.md](docs/architecture.md#11-faz-y
 
 - [Mimari dokümanı](docs/architecture.md): seçilen mimari ve gerekçesi, kalite
   nitelikleri eşlemesi, modül sınırları, çalışma zamanı görünümü, gözlem ve
-  doğrulama akışı, olay teslim semantiği, konum gizliliği, güvenlik,
-  performans, mimari karar kayıtları
+  doğrulama akışı, akış, harita, ajanda, bildirim, rozet ve yarışma
+  tasarımları, olay teslim semantiği, konum gizliliği, güvenlik, performans
+  ve ölçülen değerler, mimari karar kayıtları
 - [API referansı](docs/api.md): uç noktalar (istek, yanıt, hata kodları,
   sayfalama, hız sınırları), Celery görevleri, alan olayları kataloğu ve
   operasyon komutları
 - [Veri modeli ve ER diyagramları](docs/er-diagram.md): alan diyagramları, tablo
-  kataloğu, FK silme politikası, kısıtlar ve indeksler
+  kataloğu, FK silme politikası, kısıtlar ve indeksler, başlangıç verisi
+  (kategoriler ve varsayılan rozet kataloğu)
 - [`.env.example`](.env.example): tüm ortam değişkenleri ve açıklamaları

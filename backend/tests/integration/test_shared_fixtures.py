@@ -16,6 +16,9 @@ from app.core.redis import redis_manager
 from app.core.storage import Bucket, build_upload_key, object_storage
 from app.model_registry import metadata
 from app.modules.auth.models import User
+from app.modules.badges.catalogue import DEFAULT_BADGE_CODES, DEFAULT_BADGES
+from app.modules.badges.enums import BadgeTier
+from app.modules.badges.models import Badge
 from tests.integration.conftest import (
     TRUNCATED_TABLES,
     UploadToPresigned,
@@ -68,6 +71,31 @@ async def test_committed_rows_are_truncated_but_categories_are_kept(
     assert await session.scalar(sa.text("SELECT count(*) FROM users")) == 0
     assert await session.scalar(sa.text("SELECT count(*) FROM taxon_categories")) == categories
     assert categories
+
+
+async def test_truncation_restores_the_default_badge_catalogue(
+    session: AsyncSession, settings: Settings
+) -> None:
+    session.add(
+        Badge(
+            code="fixture_custom",
+            name_tr="Özel",
+            name_en="Custom",
+            tier=BadgeTier.BRONZE,
+            rule_type="unique_species_count",
+        )
+    )
+    await session.execute(sa.delete(Badge).where(Badge.code == DEFAULT_BADGES[0].code))
+    await session.commit()
+
+    await truncate_application_tables(settings)
+
+    codes = set(await session.scalars(sa.select(Badge.code)))
+    rows = (await session.execute(sa.select(Badge.id, Badge.rule_params))).all()
+    assert codes == DEFAULT_BADGE_CODES
+    assert {row.id: row.rule_params for row in rows} == {
+        badge.id: dict(badge.rule_params) for badge in DEFAULT_BADGES
+    }
 
 
 async def test_test_keys_are_deleted_from_redis(worker_resources: Settings) -> None:

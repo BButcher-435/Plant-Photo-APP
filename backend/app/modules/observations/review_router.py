@@ -12,10 +12,13 @@ Three calls decide an observation (FOG-7): queue -> open -> decide.
   the three most similar images with their observations, the suggested
   species and the ``version_id`` to decide with.
 * ``POST /review/observations/{id}/decision`` - ``approve``,
-  ``correct_and_approve`` or ``reject``. After the commit a relay kick is
-  scheduled and the photo's derivatives move to the bucket the new state
-  calls for (public for a verified public observation, private otherwise);
-  a failed move is logged and repaired by the reconcile task.
+  ``correct_and_approve`` or ``reject``. An approval also rejects the
+  observation's conflicting later copies as duplicates in the same
+  transaction (verified ones are revoked; listed in ``duplicate_copies``).
+  After the commit a relay kick is scheduled and the photo's derivatives
+  move to the bucket the new state calls for (public for a verified public
+  observation, private otherwise), then those of every settled copy (back
+  to private); a failed move is logged and repaired by the reconcile task.
 
 Scope, location and decision rules: :mod:`app.modules.observations.review_service`.
 Outside the scope: 404 ``observation_not_found``; the caller's own
@@ -52,6 +55,7 @@ from app.modules.observations.review_schemas import (
     ReviewDecisionOut,
     ReviewDecisionRequest,
     ReviewDetailOut,
+    ReviewDuplicateCopyOut,
     ReviewLocationOut,
     ReviewPointOut,
     ReviewPredictionOut,
@@ -212,7 +216,24 @@ def _decision_out(outcome: service.DecisionOutcome) -> ReviewDecisionOut:
         verified_at=observation.verified_at,
         is_location_sensitive=observation.is_location_sensitive,
         version_id=observation.version_id,
+        duplicate_copies=[
+            ReviewDuplicateCopyOut(observation_id=copy.observation_id, action=copy.action)
+            for copy in outcome.copies
+        ],
     )
+
+
+async def _sync_photo(observation_id: uuid.UUID) -> None:
+    """Move one decided observation's photo derivatives; a failure is only logged."""
+    try:
+        await sync_media_visibility(db.sessionmaker, observation_id)
+    except Exception as exc:
+        # The decision is committed; the reconcile task repairs the photo's bucket.
+        logger.warning(
+            "review_media_visibility_failed",
+            observation_id=str(observation_id),
+            error_type=type(exc).__name__,
+        )
 
 
 # --- Routes ---------------------------------------------------------------------
@@ -352,15 +373,19 @@ async def decide_observation(
         status=observation.status.value,
         location_visibility=observation.location_visibility.value,
         is_location_sensitive=observation.is_location_sensitive,
+        duplicate_copies=len(outcome.copies),
     )
-    schedule_relay(background_tasks, settings)
-    try:
-        await sync_media_visibility(db.sessionmaker, observation.id)
-    except Exception as exc:
-        # The decision is committed; the reconcile task repairs the photo's bucket.
-        logger.warning(
-            "review_media_visibility_failed",
-            observation_id=str(observation.id),
-            error_type=type(exc).__name__,
+    for copy in outcome.copies:
+        logger.info(
+            "duplicate_copy_settled",
+            observation_id=str(copy.observation_id),
+            original_observation_id=str(observation.id),
+            expert_id=str(principal.user_id),
+            action=copy.action.value,
         )
+    schedule_relay(background_tasks, settings)
+    # The decided observation first, then every settled copy (back to private).
+    await _sync_photo(observation.id)
+    for copy in outcome.copies:
+        await _sync_photo(copy.observation_id)
     return _decision_out(outcome)

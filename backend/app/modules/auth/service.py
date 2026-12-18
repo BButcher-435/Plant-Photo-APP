@@ -34,7 +34,9 @@ fails on the tombstone; readers that see the tombstone load from the
 database without caching until it expires.
 
 Public interface for other modules: :func:`get_public_profiles`,
-:func:`get_expert_specialties`, :func:`invalidate_auth_state`.
+:func:`get_user_briefs`, :func:`active_user_ids`, :func:`is_active_user`,
+:func:`get_expert_specialties`,
+:func:`invalidate_auth_state`.
 """
 
 from __future__ import annotations
@@ -69,7 +71,7 @@ from app.core.errors import (
     RateLimitedError,
     ValidationError,
 )
-from app.core.orm import uuid7
+from app.core.orm import uuid7, uuid_array_param
 from app.core.redis import SlidingWindowRateLimiter, build_key, redis_manager
 from app.core.security import (
     AccessTokenCodec,
@@ -79,6 +81,7 @@ from app.core.security import (
     check_password_policy,
     generate_refresh_token,
 )
+from app.core.storage import KeySpace, object_storage
 from app.modules.auth.enums import RefreshTokenRevokeReason, UserStatus
 from app.modules.auth.models import ExpertSpecialty, RefreshToken, User, UserProfile
 
@@ -435,6 +438,13 @@ async def load_auth_state(session: AsyncSession, user_id: uuid.UUID) -> AuthStat
     return AuthState(row.role, row.status, row.token_version)
 
 
+class _NotRead:
+    """Marker type: the caller did not read the cached value (see ``resolve``)."""
+
+
+NOT_READ: Final = _NotRead()
+
+
 class AuthStateCache:
     """Cache-aside of :class:`AuthState` in Redis with tombstone invalidation."""
 
@@ -456,19 +466,25 @@ class AuthStateCache:
         return build_key(self._key_prefix, "auth", "state", user_id)
 
     async def resolve(
-        self, user_id: uuid.UUID, loader: Callable[[], Awaitable[AuthState | None]]
+        self,
+        user_id: uuid.UUID,
+        loader: Callable[[], Awaitable[AuthState | None]],
+        *,
+        cached: bytes | str | _NotRead | None = NOT_READ,
     ) -> AuthState | None:
         """The cached state, or ``loader()``'s, cached only if no tombstone was seen.
 
         ``SET NX`` never overwrites a tombstone written after the miss, so a
         state loaded before a concurrent change cannot outlive that change.
+        ``cached`` is the value of :meth:`key` when the caller already read it
+        (in one round trip with other keys); by default it is read here.
         """
         key = self.key(user_id)
-        raw = await self._redis.get(key)
+        raw = await self._redis.get(key) if isinstance(cached, _NotRead) else cached
         if raw is not None:
-            cached = AuthState.from_json(raw)
-            if cached is not None:
-                return cached
+            found = AuthState.from_json(raw)
+            if found is not None:
+                return found
         state = await loader()
         if raw is None and state is not None:
             await self._redis.set(key, state.to_json(), ex=self._ttl_seconds, nx=True)
@@ -1146,6 +1162,103 @@ async def get_public_profiles(
         )
     )
     return {row.user_id: PublicProfile(row.user_id, row.username, row.display_name) for row in rows}
+
+
+# Avatar keys that may never be served: client-writable uploads and ingested originals.
+_UNSERVABLE_KEY_PREFIXES: Final = (f"{KeySpace.UPLOADS}/", f"{KeySpace.INGESTED}/")
+
+
+@dataclass(frozen=True, slots=True)
+class UserBrief:
+    """A user as other modules render them.
+
+    ``is_active`` is False for frozen, banned and anonymised (deleted)
+    accounts; their brief then carries no profile data at all (fail closed:
+    a caller that forgets to check ``is_active`` still shows nothing).
+    ``avatar_url`` is the public URL of the avatar derivative.
+    """
+
+    id: uuid.UUID
+    username: str | None
+    display_name: str | None
+    avatar_url: str | None
+    is_active: bool
+
+
+def _avatar_url(avatar_key: str | None) -> str | None:
+    if not avatar_key or avatar_key.startswith(_UNSERVABLE_KEY_PREFIXES):
+        return None
+    return object_storage.public_url(avatar_key)
+
+
+# Built once: feed pages and map cards ask for the briefs of their authors.
+_USER_BRIEFS: Final = (
+    sa.select(
+        User.id,
+        User.status,
+        UserProfile.username,
+        UserProfile.display_name,
+        UserProfile.avatar_key,
+    )
+    .outerjoin(UserProfile, UserProfile.user_id == User.id)
+    .where(User.id == sa.any_(uuid_array_param("user_ids")))
+)
+
+
+async def get_user_briefs(
+    session: AsyncSession, ids: Iterable[uuid.UUID]
+) -> dict[uuid.UUID, UserBrief]:
+    """:class:`UserBrief` of every existing user among ``ids`` (unknown ids are absent).
+
+    Reading an avatar URL needs the initialised ``object_storage`` (API and
+    worker processes); users without an avatar need nothing.
+    """
+    wanted = list(set(ids))
+    if not wanted:
+        return {}
+    rows = await session.execute(_USER_BRIEFS, {"user_ids": wanted})
+    briefs: dict[uuid.UUID, UserBrief] = {}
+    for row in rows:
+        active = row.status == UserStatus.ACTIVE and row.username is not None
+        briefs[row.id] = (
+            UserBrief(
+                id=row.id,
+                username=row.username,
+                display_name=row.display_name,
+                avatar_url=_avatar_url(row.avatar_key),
+                is_active=True,
+            )
+            if active
+            else UserBrief(
+                id=row.id, username=None, display_name=None, avatar_url=None, is_active=False
+            )
+        )
+    return briefs
+
+
+_ACTIVE_USER_IDS: Final = (
+    sa.select(User.id)
+    .join(UserProfile, UserProfile.user_id == User.id)
+    .where(User.id == sa.any_(uuid_array_param("user_ids")), User.status == UserStatus.ACTIVE)
+)
+
+
+async def active_user_ids(session: AsyncSession, ids: Iterable[uuid.UUID]) -> set[uuid.UUID]:
+    """The ids among ``ids`` whose :class:`UserBrief` is active (an active account
+    with a profile), without building the briefs: for callers that need only the
+    decision for many users (ranking a feed's candidates)."""
+    wanted = list(set(ids))
+    if not wanted:
+        return set()
+    return set(await session.scalars(_ACTIVE_USER_IDS, {"user_ids": wanted}))
+
+
+async def is_active_user(session: AsyncSession, user_id: uuid.UUID) -> bool:
+    """Whether the account exists and is ``active`` (not frozen, banned or anonymised)."""
+    found = await session.scalar(
+        sa.select(sa.literal(True)).where(User.id == user_id, User.status == UserStatus.ACTIVE)
+    )
+    return bool(found)
 
 
 # ---------------------------------------------------------------------------

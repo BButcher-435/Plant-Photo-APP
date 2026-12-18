@@ -16,6 +16,7 @@ from app.model_registry import metadata
 from tests.integration.db.helpers import (
     alembic_config,
     autogenerate_diffs,
+    migrated_and_declared_catalogs,
     migration_session_settings,
     run_alembic,
 )
@@ -46,6 +47,7 @@ EXPECTED_TABLES = frozenset(
         "journal_entries",
         # map
         "heatmap_cells",
+        "heatmap_contributions",
         # notifications
         "notifications",
         # social
@@ -245,66 +247,11 @@ async def test_every_foreign_key_is_covered_by_an_index(engine: AsyncEngine) -> 
     assert uncovered == []
 
 
-async def _catalog(connection: AsyncConnection, schema: str) -> dict[str, set[tuple[Any, ...]]]:
-    """Columns, constraints and indexes of the application tables in ``schema``,
-    with schema qualifiers stripped so that two schemas can be compared."""
-    params = {"schema": schema, "tables": sorted(EXPECTED_TABLES)}
-    queries = {
-        "columns": """
-            SELECT tbl.relname, att.attnum, att.attname,
-                   format_type(att.atttypid, att.atttypmod), att.attnotnull,
-                   att.attgenerated, pg_get_expr(def.adbin, def.adrelid)
-            FROM pg_attribute AS att
-            JOIN pg_class AS tbl ON tbl.oid = att.attrelid
-            JOIN pg_namespace AS nsp ON nsp.oid = tbl.relnamespace
-            LEFT JOIN pg_attrdef AS def ON def.adrelid = att.attrelid AND def.adnum = att.attnum
-            WHERE nsp.nspname = :schema AND tbl.relname = ANY (:tables)
-              AND att.attnum > 0 AND NOT att.attisdropped
-        """,
-        "constraints": """
-            SELECT tbl.relname, con.conname, pg_get_constraintdef(con.oid)
-            FROM pg_constraint AS con
-            JOIN pg_class AS tbl ON tbl.oid = con.conrelid
-            JOIN pg_namespace AS nsp ON nsp.oid = tbl.relnamespace
-            WHERE nsp.nspname = :schema AND tbl.relname = ANY (:tables)
-        """,
-        "indexes": """
-            SELECT tablename, indexname, indexdef
-            FROM pg_indexes
-            WHERE schemaname = :schema AND tablename = ANY (:tables)
-        """,
-    }
-    snapshot: dict[str, set[tuple[Any, ...]]] = {}
-    for kind, query in queries.items():
-        rows = await connection.execute(sa.text(query), params)
-        snapshot[kind] = {
-            tuple(
-                value.replace(f"{schema}.", "").replace("public.", "")
-                if isinstance(value, str)
-                else value
-                for value in row
-            )
-            for row in rows
-        }
-    return snapshot
-
-
 async def test_migrated_schema_matches_the_models_ddl(engine: AsyncEngine) -> None:
     """Catches what autogenerate does not compare (CHECK constraints, partial
     index predicates, operator classes, generated expressions): the migrated
     tables must be identical to the ones ``metadata.create_all`` would build."""
-    schema = f"ddl_{uuid.uuid4().hex[:12]}"
-    async with engine.connect() as connection:
-        transaction = await connection.begin()
-        try:
-            await connection.execute(sa.text(f'CREATE SCHEMA "{schema}"'))
-            await connection.execute(sa.text(f'SET LOCAL search_path TO "{schema}", public'))
-            await connection.run_sync(metadata.create_all, checkfirst=False)
-            migrated = await _catalog(connection, "public")
-            declared = await _catalog(connection, schema)
-        finally:
-            # DDL is transactional: the scratch schema disappears with the rollback.
-            await transaction.rollback()
+    migrated, declared = await migrated_and_declared_catalogs(engine)
 
     assert all(migrated.values())
     assert declared == migrated
@@ -539,6 +486,12 @@ async def _updated_at_index(connection: AsyncConnection) -> tuple[str, bool] | N
     return None if row is None else (str(row[0]), bool(row[1]))
 
 
+def _head() -> str:
+    head = ScriptDirectory.from_config(alembic_config()).get_current_head()
+    assert head is not None
+    return head
+
+
 async def _alembic_version(engine: AsyncEngine) -> str | None:
     async with engine.connect() as connection:
         version: str | None = await connection.scalar(
@@ -547,10 +500,9 @@ async def _alembic_version(engine: AsyncEngine) -> str | None:
     return version
 
 
-def test_revision_0003_follows_0002_and_is_the_head() -> None:
+def test_revision_0003_follows_0002() -> None:
     script = ScriptDirectory.from_config(alembic_config())
 
-    assert script.get_current_head() == "0003"
     revision = script.get_revision("0003")
     assert revision is not None
     assert revision.down_revision == "0002"
@@ -576,7 +528,7 @@ async def test_revision_0003_downgrade_and_upgrade_round_trip(engine: AsyncEngin
     assert version_after_downgrade == "0002"
     assert index_after_downgrade is None
     assert index_after_upgrade == (UPDATED_AT_INDEX_DEFINITION, True)
-    assert await _alembic_version(engine) == "0003"
+    assert await _alembic_version(engine) == _head()
 
 
 async def test_revision_0003_replaces_an_index_left_by_a_failed_build(

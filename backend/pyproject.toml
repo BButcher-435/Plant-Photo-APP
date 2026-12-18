@@ -22,8 +22,9 @@ dependencies = [
     "pgvector>=0.3.6",
     # Spatial indexing (location generalisation / heatmap)
     "h3>=4.1",
-    # Cache, rate limiting, timelines
-    "redis>=5.2",
+    # Cache, rate limiting, timelines. hiredis is the C reply parser: a feed read
+    # parses the metadata of hundreds of posts, which the pure-Python parser doubles.
+    "redis[hiredis]>=5.2",
     # Background processing (RabbitMQ broker via py-amqp, Redis result backend)
     "celery[redis]>=5.4",
     # Security

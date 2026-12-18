@@ -6,7 +6,9 @@ asyncpg. This module owns:
 * ``Base`` - the declarative base every module model inherits from, with a
   deterministic constraint naming convention (stable Alembic diffs).
 * ``Database`` - lazily initialised engine / session factory, one per process.
-* ``get_db_session`` - FastAPI dependency yielding a unit-of-work session.
+* ``get_db_session`` - FastAPI dependency yielding a unit-of-work session;
+  ``get_read_db_session`` - the same for read-only use cases, in autocommit
+  mode (no BEGIN/ROLLBACK round trips around a request's reads).
 * ``violated_constraint`` - the constraint an ``IntegrityError`` reports, for
   race-safe uniqueness checks (catch the violation, map it by name).
 
@@ -184,6 +186,27 @@ def violated_constraint(error: IntegrityError) -> str | None:
     return None
 
 
+def _ping_outside_a_transaction(dbapi_connection: Any) -> bool:
+    """The pool pre-ping of every engine: one round trip per checkout.
+
+    SQLAlchemy's asyncpg adapter wraps its ping in BEGIN and ROLLBACK (for
+    pgbouncer's transaction mode, which this deployment does not use): three
+    round trips on EVERY pool checkout, i.e. on every API request that reads
+    the database. A pooled connection between transactions answers a bare
+    ``;`` just as well: the adapter's autocommit switch makes its ping skip the
+    transaction, and is restored right after. A failure is handled exactly
+    like SQLAlchemy's own pre-ping (a disconnect invalidates the connection
+    and the checkout retries with a new one).
+    """
+    autocommit = dbapi_connection.autocommit
+    dbapi_connection.autocommit = True
+    try:
+        dbapi_connection.ping()
+    finally:
+        dbapi_connection.autocommit = autocommit
+    return True
+
+
 def create_engine(
     settings: DatabaseSettings,
     *,
@@ -226,6 +249,8 @@ def create_engine(
         )
     engine = create_async_engine(settings.url, **kwargs)
     event.listen(engine.sync_engine, "handle_error", _strip_driver_error_details)
+    # The dialect object belongs to this engine only (see _ping_outside_a_transaction).
+    setattr(engine.sync_engine.dialect, "do_ping", _ping_outside_a_transaction)  # noqa: B010
     return engine
 
 
@@ -243,6 +268,7 @@ class Database:
     def __init__(self) -> None:
         self._engine: AsyncEngine | None = None
         self._sessionmaker: async_sessionmaker[AsyncSession] | None = None
+        self._read_sessionmaker: async_sessionmaker[AsyncSession] | None = None
         # Engines inherited across fork(), and the pools they had (which
         # dispose(close=False) replaces), kept referenced so that no finalizer
         # ever touches connections the parent still uses.
@@ -273,6 +299,7 @@ class Database:
             self._abandoned.append(self._engine)
         self._engine = None
         self._sessionmaker = None
+        self._read_sessionmaker = None
 
     def init(
         self,
@@ -287,6 +314,11 @@ class Database:
             settings, application_name=application_name, null_pool=null_pool
         )
         self._sessionmaker = create_sessionmaker(self._engine)
+        # Same pool; a connection is switched to autocommit for the checkout only
+        # (the asyncpg adapter does that in Python, without a round trip).
+        self._read_sessionmaker = create_sessionmaker(
+            self._engine.execution_options(isolation_level="AUTOCOMMIT")
+        )
 
     @property
     def engine(self) -> AsyncEngine:
@@ -302,11 +334,19 @@ class Database:
             raise DatabaseNotInitializedError(msg)
         return self._sessionmaker
 
+    @property
+    def read_sessionmaker(self) -> async_sessionmaker[AsyncSession]:
+        if self._read_sessionmaker is None:
+            msg = "Database.init() has not been called"
+            raise DatabaseNotInitializedError(msg)
+        return self._read_sessionmaker
+
     async def dispose(self) -> None:
         if self._engine is not None:
             await self._engine.dispose()
         self._engine = None
         self._sessionmaker = None
+        self._read_sessionmaker = None
 
     @asynccontextmanager
     async def session(self) -> AsyncIterator[AsyncSession]:
@@ -317,6 +357,19 @@ class Database:
             except BaseException:
                 await session.rollback()
                 raise
+
+    @asynccontextmanager
+    async def read_session(self) -> AsyncIterator[AsyncSession]:
+        """Yield a session for READ-ONLY use cases.
+
+        Its statements run in autocommit mode: each is its own transaction,
+        which under PostgreSQL's READ COMMITTED reads exactly what it would
+        read inside one (every statement takes a fresh snapshot either way),
+        without the BEGIN and ROLLBACK round trips. Never write through it:
+        each write would commit on its own.
+        """
+        async with self.read_sessionmaker() as session:
+            yield session
 
     async def ping(self) -> dict[str, str]:
         """Round-trip to the database and report PostGIS availability."""
@@ -332,4 +385,10 @@ db = Database()
 async def get_db_session() -> AsyncIterator[AsyncSession]:
     """FastAPI dependency: one session (unit of work) per request."""
     async with db.session() as session:
+        yield session
+
+
+async def get_read_db_session() -> AsyncIterator[AsyncSession]:
+    """FastAPI dependency of read-only routes: a :meth:`Database.read_session`."""
+    async with db.read_session() as session:
         yield session

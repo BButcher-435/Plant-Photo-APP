@@ -206,10 +206,16 @@ async def _load_state_from_database(user_id: uuid.UUID) -> AuthState | None:
 async def _authenticate(request: Request, token: str) -> Principal:
     claims = get_access_token_codec(request).decode(token)
     denylist = AccessTokenDenylist(redis_manager.client, key_prefix=redis_manager.key_prefix)
-    if await denylist.is_revoked(claims.jti):
-        raise TokenRevokedError
     cache = AuthStateCache.from_redis_manager(_settings(request).security)
-    state = await cache.resolve(claims.user_id, lambda: _load_state_from_database(claims.user_id))
+    # One round trip for both checks of every authenticated request.
+    revoked, cached = await redis_manager.client.mget(
+        [denylist.key(claims.jti), cache.key(claims.user_id)]
+    )
+    if revoked is not None:
+        raise TokenRevokedError
+    state = await cache.resolve(
+        claims.user_id, lambda: _load_state_from_database(claims.user_id), cached=cached
+    )
     if (
         state is None
         or state.status is not UserStatus.ACTIVE
@@ -226,14 +232,6 @@ async def _authenticate(request: Request, token: str) -> Principal:
     )
 
 
-async def get_current_principal(request: Request, _: _BearerCredentials) -> Principal:
-    """The authenticated caller; 401 without a valid bearer token."""
-    token = _bearer_token(request)
-    if token is None:
-        raise MissingCredentialsError
-    return await _authenticate(request, token)
-
-
 async def get_optional_principal(request: Request, _: _BearerCredentials) -> Principal | None:
     """The caller, or ``None`` for a request without an ``Authorization`` header.
 
@@ -245,8 +243,22 @@ async def get_optional_principal(request: Request, _: _BearerCredentials) -> Pri
     return await _authenticate(request, token)
 
 
-CurrentPrincipal = Annotated[Principal, Depends(get_current_principal)]
 OptionalPrincipal = Annotated[Principal | None, Depends(get_optional_principal)]
+
+
+async def get_current_principal(principal: OptionalPrincipal) -> Principal:
+    """The authenticated caller; 401 without a valid bearer token.
+
+    Built on :func:`get_optional_principal`, so a request whose dependencies
+    ask for both (a route needing a caller behind the public read limit)
+    authenticates once: FastAPI caches a dependency's result per request.
+    """
+    if principal is None:
+        raise MissingCredentialsError
+    return principal
+
+
+CurrentPrincipal = Annotated[Principal, Depends(get_current_principal)]
 
 
 def require_permission(permission: Permission) -> Callable[[Principal], Awaitable[Principal]]:

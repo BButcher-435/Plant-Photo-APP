@@ -142,3 +142,16 @@ def test_str_enum_rejects_unknown_values() -> None:
 def test_str_enum_rejects_values_longer_than_column() -> None:
     with pytest.raises(ValueError, match="longer than 5"):
         str_enum(_Colour, name="colour", length=5)
+
+
+def test_uuid_in_compiles_to_one_array_parameter_whatever_the_number_of_ids() -> None:
+    table = sa.table("posts", sa.column("id", postgresql.UUID(as_uuid=True)))
+    few = sa.select(table.c.id).where(orm.uuid_in(table.c.id, [uuid7()]))
+    many = sa.select(table.c.id).where(orm.uuid_in(table.c.id, [uuid7() for _ in range(300)]))
+
+    sql = str(many.compile(dialect=postgresql.dialect()))
+
+    assert "= ANY (" in sql
+    assert " IN " not in sql
+    # One cached statement for any list length (the ids are a bound value).
+    assert few._generate_cache_key() == many._generate_cache_key()

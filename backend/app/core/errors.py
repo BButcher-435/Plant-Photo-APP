@@ -7,6 +7,11 @@ unexpected exceptions into problem documents with a stable, machine readable
 ``code`` so that clients branch on codes instead of parsing messages.
 Unexpected exceptions are logged with their traceback and answered with a
 generic 500 that reveals nothing about the internals.
+
+Overload is not an internal error: a request that found no free database
+connection within ``database.pool_timeout_seconds`` (SQLAlchemy's pool
+``TimeoutError``) is answered with 503 ``service_unavailable`` and
+``Retry-After`` (``http.retry_after_seconds``), logged as a warning.
 """
 
 from __future__ import annotations
@@ -19,6 +24,7 @@ import orjson
 import structlog
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.responses import Response
 
@@ -129,6 +135,37 @@ class RateLimitedError(AppError):
         )
 
 
+# Retry-After of a 503 when the application's settings are not at hand.
+DEFAULT_RETRY_AFTER_SECONDS = 2
+
+
+class ServiceUnavailableError(AppError):
+    """The process is overloaded: retry after ``retry_after_seconds``."""
+
+    status_code = HTTPStatus.SERVICE_UNAVAILABLE
+    default_code = "service_unavailable"
+    default_detail = "The service is busy. Please retry later."
+
+    def __init__(
+        self, retry_after_seconds: int, detail: str | None = None, *, code: str | None = None
+    ) -> None:
+        self.retry_after_seconds = max(1, retry_after_seconds)
+        super().__init__(
+            detail,
+            code=code,
+            extensions={"retry_after": self.retry_after_seconds},
+            headers={"Retry-After": str(self.retry_after_seconds)},
+        )
+
+
+def retry_after_seconds(request: Request) -> int:
+    """The application's ``http.retry_after_seconds``."""
+    settings = getattr(request.app.state, "settings", None)
+    http = getattr(settings, "http", None)
+    value = getattr(http, "retry_after_seconds", DEFAULT_RETRY_AFTER_SECONDS)
+    return value if isinstance(value, int) else DEFAULT_RETRY_AFTER_SECONDS
+
+
 def _status_title(status_code: int) -> str:
     try:
         return HTTPStatus(status_code).phrase
@@ -214,6 +251,12 @@ async def _handle_request_validation(request: Request, exc: Exception) -> Respon
     )
 
 
+async def _handle_pool_timeout(request: Request, exc: Exception) -> Response:
+    # No free database connection in time: the process is overloaded, not broken.
+    logger.warning("database_pool_exhausted", method=request.method, path=request.url.path)
+    return await _handle_app_error(request, ServiceUnavailableError(retry_after_seconds(request)))
+
+
 async def _handle_unexpected(request: Request, exc: Exception) -> Response:
     logger.error(
         "unhandled_exception",
@@ -234,4 +277,5 @@ def register_exception_handlers(app: FastAPI) -> None:
     app.add_exception_handler(AppError, _handle_app_error)
     app.add_exception_handler(StarletteHTTPException, _handle_http_exception)
     app.add_exception_handler(RequestValidationError, _handle_request_validation)
+    app.add_exception_handler(PoolTimeoutError, _handle_pool_timeout)
     app.add_exception_handler(Exception, _handle_unexpected)

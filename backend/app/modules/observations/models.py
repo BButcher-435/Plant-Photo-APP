@@ -133,6 +133,13 @@ class Observation(UUIDPrimaryKeyMixin, TimestampMixin, SoftDeleteMixin, Base):
         # observation lease read (updated_at, id) ranges instead of scanning
         # and sorting the whole table on every run.
         sa.Index("ix_observations_updated_at_id", "updated_at", "id"),
+        # A user's verified species and counts (badges, contest backfills).
+        sa.Index(
+            "ix_observations_user_verified",
+            "user_id",
+            "species_id",
+            postgresql_where=sa.text("status = 'verified' AND deleted_at IS NULL"),
+        ),
     )
 
     # RESTRICT: scientific data outlives accounts (KVKK anonymisation keeps the

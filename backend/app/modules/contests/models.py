@@ -122,8 +122,14 @@ class ContestParticipant(Base):
     __table_args__ = (
         sa.CheckConstraint("entry_count >= 0", name="entry_count_non_negative"),
         sa.CheckConstraint("final_rank > 0", name="final_rank_positive"),
-        # Leaderboard: ``ORDER BY score DESC`` is a backward scan of this index.
-        sa.Index("ix_contest_participants_contest_id_score", "contest_id", "score"),
+        # Leaderboard and final ranking order: score, then who reached it first.
+        sa.Index(
+            "ix_contest_participants_leaderboard",
+            "contest_id",
+            sa.text("score DESC"),
+            sa.text("last_scored_at NULLS LAST"),
+            "user_id",
+        ),
     )
 
     contest_id: Mapped[uuid.UUID] = mapped_column(
@@ -137,6 +143,9 @@ class ContestParticipant(Base):
     entry_count: Mapped[int] = mapped_column(default=0, server_default=sa.text("0"))
     final_rank: Mapped[int | None]
     is_winner: Mapped[bool] = mapped_column(default=False, server_default=sa.text("false"))
+    # ``created_at`` of the newest entry that earned points (tie-break: whoever
+    # reached the score first ranks higher). Added by revision 0004.
+    last_scored_at: Mapped[datetime | None] = mapped_column(sort_order=200)
 
 
 class ContestEntry(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
