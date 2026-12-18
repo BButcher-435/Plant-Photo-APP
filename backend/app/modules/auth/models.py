@@ -41,6 +41,15 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
             name="live_users_have_credentials",
         ),
         sa.CheckConstraint("token_version >= 0", name="token_version_non_negative"),
+        sa.CheckConstraint(
+            "erased_at IS NULL OR status = 'deleted'", name="erased_only_when_deleted"
+        ),
+        # Deleted accounts whose erasure has not completed (the hourly sweep).
+        sa.Index(
+            "ix_users_pending_erasure",
+            "deleted_at",
+            postgresql_where=sa.text("status = 'deleted' AND erased_at IS NULL"),
+        ),
     )
 
     # NULL only for anonymised (deleted) accounts; UNIQUE allows many NULLs.
@@ -63,6 +72,8 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     last_login_at: Mapped[datetime | None]
     frozen_at: Mapped[datetime | None]
     deleted_at: Mapped[datetime | None]
+    # Set when the erasure of a deleted account's data completed.
+    erased_at: Mapped[datetime | None] = mapped_column(sort_order=200)
 
     profile: Mapped[UserProfile] = relationship(
         back_populates="user", uselist=False, lazy="raise", passive_deletes=True
@@ -106,6 +117,10 @@ class UserProfile(TimestampMixin, Base):
     bio: Mapped[str | None] = mapped_column(sa.String(500))
     # Object key in the public bucket (EXIF-stripped derivative).
     avatar_key: Mapped[str | None] = mapped_column(sa.String(512))
+    # The avatar's media asset (its derivatives live under a key without the owner id).
+    avatar_media_id: Mapped[uuid.UUID | None] = mapped_column(
+        sa.ForeignKey("media_assets.id", ondelete="SET NULL"), index=True, sort_order=200
+    )
     location_label: Mapped[str | None] = mapped_column(sa.String(120))
     follower_count: Mapped[int] = mapped_column(default=0, server_default=sa.text("0"))
     following_count: Mapped[int] = mapped_column(default=0, server_default=sa.text("0"))

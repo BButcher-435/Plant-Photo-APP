@@ -75,11 +75,21 @@ class SupportTicket(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     """A help request from a user, handled by a moderator."""
 
     __tablename__ = "support_tickets"
-    __table_args__ = (sa.Index("ix_support_tickets_status_created_at", "status", "created_at"),)
-
-    user_id: Mapped[uuid.UUID] = mapped_column(
-        sa.ForeignKey("users.id", ondelete="CASCADE"), index=True
+    __table_args__ = (
+        sa.CheckConstraint(
+            "(response IS NULL) = (responded_at IS NULL)", name="response_consistent"
+        ),
+        sa.Index("ix_support_tickets_status_created_at", "status", "created_at"),
+        # A user's own tickets, newest first (keyset); also covers the user FK.
+        sa.Index(
+            "ix_support_tickets_user_page",
+            "user_id",
+            sa.text("created_at DESC"),
+            sa.text("id DESC"),
+        ),
     )
+
+    user_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("users.id", ondelete="CASCADE"))
     category: Mapped[SupportCategory] = mapped_column(str_enum(SupportCategory, name="category"))
     subject: Mapped[str] = mapped_column(sa.String(200))
     body: Mapped[str] = mapped_column(sa.Text())
@@ -92,3 +102,6 @@ class SupportTicket(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         sa.ForeignKey("users.id", ondelete="SET NULL"), index=True
     )
     resolved_at: Mapped[datetime | None]
+    # The moderator's answer, shown to the ticket's owner.
+    response: Mapped[str | None] = mapped_column(sa.String(5000), sort_order=200)
+    responded_at: Mapped[datetime | None] = mapped_column(sort_order=201)

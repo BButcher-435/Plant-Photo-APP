@@ -29,12 +29,18 @@ from app.core.orm import (
     str_enum,
 )
 from app.modules.social.enums import (
+    ContentStatus,
     FollowStatus,
+    ModerationAction,
     PostKind,
     ReportReason,
+    ReportSource,
     ReportStatus,
     ReportTargetType,
 )
+
+# A post or comment carries a moderation reason only while it is not published.
+_MODERATION_REASON_STATE = "moderation_reason IS NULL OR status <> 'published'"
 
 
 class Follow(CreatedAtMixin, Base):
@@ -43,8 +49,34 @@ class Follow(CreatedAtMixin, Base):
     __tablename__ = "follows"
     __table_args__ = (
         sa.CheckConstraint("follower_id <> followee_id", name="no_self_follow"),
-        # Follower lists and pending follow requests of a user.
-        sa.Index("ix_follows_followee_id_status", "followee_id", "status"),
+        sa.CheckConstraint(
+            "(status = 'accepted') = (accepted_at IS NOT NULL)", name="accepted_at_status"
+        ),
+        # Fan-out keyset over accepted followers, capped counts, bulk accept; also
+        # covers the followee foreign key.
+        sa.Index("ix_follows_followee_status_follower", "followee_id", "status", "follower_id"),
+        # Keyset pages of followers, followees and pending requests.
+        sa.Index(
+            "ix_follows_followers_page",
+            "followee_id",
+            sa.text("accepted_at DESC"),
+            sa.text("follower_id DESC"),
+            postgresql_where=sa.text("status = 'accepted'"),
+        ),
+        sa.Index(
+            "ix_follows_following_page",
+            "follower_id",
+            sa.text("accepted_at DESC"),
+            sa.text("followee_id DESC"),
+            postgresql_where=sa.text("status = 'accepted'"),
+        ),
+        sa.Index(
+            "ix_follows_requests_page",
+            "followee_id",
+            sa.text("created_at DESC"),
+            sa.text("follower_id DESC"),
+            postgresql_where=sa.text("status = 'pending'"),
+        ),
     )
 
     follower_id: Mapped[uuid.UUID] = mapped_column(
@@ -58,6 +90,7 @@ class Follow(CreatedAtMixin, Base):
         default=FollowStatus.ACCEPTED,
         server_default=FollowStatus.ACCEPTED.value,
     )
+    # Set exactly for accepted edges (follower and followee page order).
     accepted_at: Mapped[datetime | None]
 
 
@@ -80,6 +113,11 @@ class Post(UUIDPrimaryKeyMixin, TimestampMixin, SoftDeleteMixin, Base):
         ),
         # Photo posts may go without a caption; a note without text is meaningless.
         sa.CheckConstraint("kind <> 'note' OR body IS NOT NULL", name="note_has_body"),
+        sa.CheckConstraint(
+            "is_feed_eligible = (status = 'published')", name="feed_eligible_status"
+        ),
+        sa.CheckConstraint(_MODERATION_REASON_STATE, name="moderation_reason_state"),
+        sa.CheckConstraint("revision >= 0", name="revision_non_negative"),
         sa.Index("ix_posts_author_id_created_at", "author_id", "created_at"),
         # Public "explore" feed.
         sa.Index(
@@ -114,8 +152,20 @@ class Post(UUIDPrimaryKeyMixin, TimestampMixin, SoftDeleteMixin, Base):
     like_count: Mapped[int] = mapped_column(default=0, server_default=sa.text("0"))
     comment_count: Mapped[int] = mapped_column(default=0, server_default=sa.text("0"))
     bookmark_count: Mapped[int] = mapped_column(default=0, server_default=sa.text("0"))
-    # Moderation switch: hides the post from feeds without deleting it.
+    # True exactly when ``status`` is ``published`` (CHECK); every write sets both.
     is_feed_eligible: Mapped[bool] = mapped_column(default=True, server_default=sa.text("true"))
+    status: Mapped[ContentStatus] = mapped_column(
+        str_enum(ContentStatus, name="status"),
+        default=ContentStatus.PUBLISHED,
+        server_default=ContentStatus.PUBLISHED.value,
+        sort_order=200,
+    )
+    moderation_reason: Mapped[str | None] = mapped_column(sa.String(64), sort_order=201)
+    # Bumped with every change of status, visibility or deletion (feed hash guard).
+    revision: Mapped[int] = mapped_column(
+        sa.BigInteger(), default=0, server_default=sa.text("0"), sort_order=202
+    )
+    edited_at: Mapped[datetime | None] = mapped_column(sort_order=203)
 
     media: Mapped[list[PostMedia]] = relationship(
         back_populates="post",
@@ -131,6 +181,8 @@ class PostMedia(Base):
     __tablename__ = "post_media"
     __table_args__ = (
         sa.UniqueConstraint("post_id", "position"),
+        # A media asset belongs to at most one post (also covers the media FK).
+        sa.UniqueConstraint("media_id"),
         sa.CheckConstraint("position >= 0", name="position_non_negative"),
     )
 
@@ -138,7 +190,7 @@ class PostMedia(Base):
         sa.ForeignKey("posts.id", ondelete="CASCADE"), primary_key=True
     )
     media_id: Mapped[uuid.UUID] = mapped_column(
-        sa.ForeignKey("media_assets.id", ondelete="CASCADE"), primary_key=True, index=True
+        sa.ForeignKey("media_assets.id", ondelete="CASCADE"), primary_key=True
     )
     position: Mapped[int] = mapped_column(sa.SmallInteger())
 
@@ -162,16 +214,38 @@ class Comment(UUIDPrimaryKeyMixin, TimestampMixin, SoftDeleteMixin, Base):
     """Comment on a post; a non-NULL ``parent_id`` makes it a reply."""
 
     __tablename__ = "comments"
-    __table_args__ = (sa.Index("ix_comments_post_id_created_at", "post_id", "created_at"),)
+    __table_args__ = (
+        sa.CheckConstraint(_MODERATION_REASON_STATE, name="moderation_reason_state"),
+        sa.CheckConstraint("parent_id IS NULL OR parent_id <> id", name="not_own_parent"),
+        # Post foreign key cascade.
+        sa.Index("ix_comments_post_id_created_at", "post_id", "created_at"),
+        # Live top-level comments of a post, oldest first.
+        sa.Index(
+            "ix_comments_post_top_level",
+            "post_id",
+            "created_at",
+            "id",
+            postgresql_where=sa.text("parent_id IS NULL AND deleted_at IS NULL"),
+        ),
+        # Replies of a comment, oldest first; also covers the self foreign key.
+        sa.Index("ix_comments_parent_id_created_at", "parent_id", "created_at", "id"),
+    )
 
     post_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("posts.id", ondelete="CASCADE"))
     author_id: Mapped[uuid.UUID] = mapped_column(
         sa.ForeignKey("users.id", ondelete="CASCADE"), index=True
     )
     parent_id: Mapped[uuid.UUID | None] = mapped_column(
-        sa.ForeignKey("comments.id", ondelete="CASCADE"), index=True
+        sa.ForeignKey("comments.id", ondelete="CASCADE")
     )
     body: Mapped[str] = mapped_column(sa.String(2000))
+    status: Mapped[ContentStatus] = mapped_column(
+        str_enum(ContentStatus, name="status"),
+        default=ContentStatus.PUBLISHED,
+        server_default=ContentStatus.PUBLISHED.value,
+        sort_order=200,
+    )
+    moderation_reason: Mapped[str | None] = mapped_column(sa.String(64), sort_order=201)
 
 
 class Bookmark(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
@@ -198,7 +272,13 @@ class Bookmark(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
             unique=True,
             postgresql_where=sa.text("species_id IS NOT NULL"),
         ),
-        sa.Index("ix_bookmarks_user_id_created_at", "user_id", "created_at"),
+        # "My saved items", newest first (keyset).
+        sa.Index(
+            "ix_bookmarks_user_saved_page",
+            "user_id",
+            sa.text("created_at DESC"),
+            sa.text("id DESC"),
+        ),
     )
 
     user_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("users.id", ondelete="CASCADE"))
@@ -214,7 +294,16 @@ class UserBlock(CreatedAtMixin, Base):
     """``blocker`` no longer sees, nor is contacted by, ``blocked``."""
 
     __tablename__ = "user_blocks"
-    __table_args__ = (sa.CheckConstraint("blocker_id <> blocked_id", name="no_self_block"),)
+    __table_args__ = (
+        sa.CheckConstraint("blocker_id <> blocked_id", name="no_self_block"),
+        # The blocker's block list, newest first (keyset).
+        sa.Index(
+            "ix_user_blocks_blocker_page",
+            "blocker_id",
+            sa.text("created_at DESC"),
+            sa.text("blocked_id DESC"),
+        ),
+    )
 
     blocker_id: Mapped[uuid.UUID] = mapped_column(
         sa.ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
@@ -229,7 +318,41 @@ class ModerationReport(UUIDPrimaryKeyMixin, TimestampMixin, Base):
 
     __tablename__ = "moderation_reports"
     __table_args__ = (
-        sa.Index("ix_moderation_reports_status_created_at", "status", "created_at"),
+        sa.CheckConstraint("priority BETWEEN 0 AND 3", name="priority_range"),
+        sa.CheckConstraint(
+            "(source = 'system') = (rule_name IS NOT NULL)", name="rule_name_source"
+        ),
+        sa.CheckConstraint(
+            "(status IN ('actioned', 'dismissed')) = "
+            "(action IS NOT NULL AND handled_at IS NOT NULL)",
+            name="resolution",
+        ),
+        sa.CheckConstraint("source = 'user' OR reporter_id IS NULL", name="system_reporter"),
+        # One open report per reporter and target, and one open system report per target.
+        sa.Index(
+            "uq_moderation_reports_open_user",
+            "reporter_id",
+            "target_type",
+            "target_id",
+            unique=True,
+            postgresql_where=sa.text("source = 'user' AND status IN ('open', 'reviewing')"),
+        ),
+        sa.Index(
+            "uq_moderation_reports_open_system",
+            "target_type",
+            "target_id",
+            unique=True,
+            postgresql_where=sa.text("source = 'system' AND status IN ('open', 'reviewing')"),
+        ),
+        # The moderation queue (open and reviewing by priority) and the handled history.
+        sa.Index("ix_moderation_reports_queue", "status", "priority", "created_at", "id"),
+        sa.Index(
+            "ix_moderation_reports_handled",
+            "status",
+            sa.text("handled_at DESC"),
+            sa.text("id DESC"),
+            postgresql_where=sa.text("handled_at IS NOT NULL"),
+        ),
         sa.Index("ix_moderation_reports_target", "target_type", "target_id"),
     )
 
@@ -254,3 +377,21 @@ class ModerationReport(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
     handled_at: Mapped[datetime | None]
     resolution_note: Mapped[str | None] = mapped_column(sa.String(2000))
+    source: Mapped[ReportSource] = mapped_column(
+        str_enum(ReportSource, name="source"),
+        default=ReportSource.USER,
+        server_default=ReportSource.USER.value,
+        sort_order=200,
+    )
+    # 0 is handled first (sensitive locations), 3 last.
+    priority: Mapped[int] = mapped_column(
+        sa.SmallInteger(), default=3, server_default=sa.text("3"), sort_order=201
+    )
+    target_owner_id: Mapped[uuid.UUID | None] = mapped_column(
+        sa.ForeignKey("users.id", ondelete="SET NULL"), index=True, sort_order=202
+    )
+    # The moderation rule that filed a system report.
+    rule_name: Mapped[str | None] = mapped_column(sa.String(64), sort_order=203)
+    action: Mapped[ModerationAction | None] = mapped_column(
+        str_enum(ModerationAction, name="action"), sort_order=204
+    )

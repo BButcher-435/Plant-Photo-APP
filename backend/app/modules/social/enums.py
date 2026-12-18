@@ -12,6 +12,20 @@ class FollowStatus(StrEnum):
     PENDING = "pending"
 
 
+class ContentStatus(StrEnum):
+    """Moderation state of a post or comment.
+
+    ``published`` content is visible (subject to the visibility rules);
+    ``held`` waits for a moderator after an automatic ``REVIEW`` or a
+    moderation outage; ``removed`` was taken down by a moderator. A post's
+    ``is_feed_eligible`` is true exactly when it is ``published`` (CHECK).
+    """
+
+    PUBLISHED = "published"
+    HELD = "held"
+    REMOVED = "removed"
+
+
 class PostKind(StrEnum):
     """``observation`` shares an observation card; ``photo`` and ``note`` are free posts."""
 
@@ -49,3 +63,18 @@ class ReportStatus(StrEnum):
     REVIEWING = "reviewing"
     ACTIONED = "actioned"
     DISMISSED = "dismissed"
+
+
+class ReportSource(StrEnum):
+    """``user`` reports come from a reporter; ``system`` reports from the moderation pipeline."""
+
+    USER = "user"
+    SYSTEM = "system"
+
+
+class ModerationAction(StrEnum):
+    """How a moderator resolved the reports of a target."""
+
+    DISMISS = "dismiss"
+    REMOVE_CONTENT = "remove_content"
+    BAN_USER = "ban_user"
