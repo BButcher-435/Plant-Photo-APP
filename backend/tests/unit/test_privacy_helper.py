@@ -126,6 +126,31 @@ def test_a_coordinate_next_to_other_text_is_still_reported(text: str) -> None:
         _check(document)
 
 
+@pytest.mark.parametrize(
+    "timestamp",
+    [
+        f"2026-12-18T14:33:{LATITUDE:09.6f}Z",
+        f"2026-12-18T14:33:{LONGITUDE:09.6f}+00:00",
+        f"2026-12-18 14:33:{LATITUDE:09.6f}+0000",
+    ],
+)
+def test_a_timestamp_whose_seconds_read_like_a_coordinate_is_not_reported(
+    timestamp: str,
+) -> None:
+    document = _generalised()
+    document["created_at"] = timestamp
+
+    _check(document)
+
+
+def test_a_coordinate_after_a_timestamp_is_still_reported() -> None:
+    document = _generalised()
+    document["text"] = f"2026-12-18T14:33:05Z {LATITUDE}"
+
+    with pytest.raises(AssertionError, match="text contains a raw coordinate"):
+        _check(document)
+
+
 def test_a_negative_coordinate_after_a_digit_is_still_reported() -> None:
     document = _generalised()
     document["text"] = f"2026-12-17T09:30-{LONGITUDE:.5f}"

@@ -69,6 +69,12 @@ ORIGINAL_KEY_MARKERS: Final = ("ingested/", "uploads/")
 # tail of a longer number (the ``1797517038.556012`` of a rate limiter's
 # member) is not a coordinate.
 _DECIMAL_IN_TEXT = re.compile(r"(?<!\d)\d{1,3}\.\d{3,}")
+# ISO 8601 date-times (seconds included) are masked before that scan: the
+# seconds of "...T14:33:38.610100Z" read like a coordinate (38.6101) whenever
+# a timestamp happens to fall on that second and fraction.
+_ISO_TIMESTAMP = re.compile(
+    r"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?"
+)
 # Any number inside a string (altitude comparison).
 _NUMBER_IN_TEXT = re.compile(r"-?\d+(?:\.\d+)?")
 # Lower-case markers of raw EXIF data and of the sensitive columns.
@@ -136,7 +142,7 @@ def assert_no_raw_location(
                 for marker in ORIGINAL_KEY_MARKERS
                 if marker in value
             )
-            for match in _DECIMAL_IN_TEXT.finditer(value):
+            for match in _DECIMAL_IN_TEXT.finditer(_ISO_TIMESTAMP.sub(" ", value)):
                 number = float(match.group())
                 if _close(number, abs(latitude)) or _close(number, abs(longitude)):
                     problems.append(f"{path}: text contains a raw coordinate")
