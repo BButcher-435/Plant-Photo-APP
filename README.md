@@ -946,6 +946,11 @@ Ayrıntılı yol haritası: [docs/architecture.md](docs/architecture.md#11-faz-y
   Faz 3 -> Faz 4 istemci değişiklikleri
 - [OpenAPI belgesi](docs/openapi.json): koddan üretilen API sözleşmesi
   (`make openapi`)
+- [Güvenlik testi raporu](docs/guvenlik-testi.md): Faz 5 güvenlik turunun
+  kapsamı ve yöntemi (OpenAPI üzerinden yetkilendirme ve gizlilik matrisi,
+  girdi, oturum ve taşıma testleri, statik analiz, bağımlılık denetimi, mobil
+  inceleme), bulgular ve düzeltmeler, üretim önerileri, OWASP API Top 10 ve
+  MASVS eşlemesi, testleri yeniden çalıştırma komutları
 - [Mobil uygulama](mobile/README.md): APK kurulumu, sahte ve gerçek sunucu
   modu, testler, proje yapısı; ilerleme kaydı [mobile/ILERLEME.md](mobile/ILERLEME.md)
 - [Veri modeli ve ER diyagramları](docs/er-diagram.md): alan diyagramları, tablo

@@ -64,6 +64,16 @@ için [architecture.md](architecture.md), tablolar için
   halde sunucu yeni bir kimlik üretir. İstek kimliği, isteğin ürettiği alan
   olaylarına `correlation_id` olarak geçer.
 - 1 KiB üstü yanıtlar istemci desteklerse GZip ile sıkıştırılır (seviye 3).
+- Her HTTP yanıtı (hata belgeleri, 413, 503, CORS ön kontrolü ve beklenmeyen
+  500 dahil) şu güvenlik başlıklarını taşır: `X-Content-Type-Options: nosniff`,
+  `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY` ve
+  `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`.
+  Yalnızca production dışında açık olan belge sayfaları (`/docs`, `/redoc`,
+  `/docs/oauth2-redirect`) CDN'den betik yüklediği için CSP almaz; diğer
+  başlıkları alır. `CIRCUIF_PUBLIC_BASE_URL` https ise (staging ve
+  production'da zorunlu) yanıtlar ayrıca
+  `Strict-Transport-Security: max-age=<CIRCUIF_HTTP__HSTS_MAX_AGE_SECONDS>`
+  (varsayılan 31536000, 0 kapatır) taşır (`app/core/security_headers.py`).
 
 ### 1.2 Kimlik doğrulama
 
@@ -310,6 +320,20 @@ içinde bağlantı alamayan istek 503 `service_unavailable` alır (sunucu
 (`CIRCUIF_HTTP__RETRY_AFTER_SECONDS`, 2 sn) taşır. Sağlık yoklamaları
 (`/health/...`) hiçbir zaman reddedilmez. İstemci 503'ü `Retry-After` kadar
 bekleyip yeniden denemelidir.
+
+İstek gövdesi en fazla `CIRCUIF_HTTP__MAX_REQUEST_BODY_BYTES` (1 MiB) olabilir.
+`Content-Length` sınırı aşan istek, uygulama gövdeyi okumadan 413
+`payload_too_large` alır (problem+json, `max_bytes` alanı, `Connection: close`);
+uzunluğu bildirilmeyen (chunked) gövde sınıra kadar okunur ve sınırı geçtiği
+anda aynı yanıtı alır. Gövde sınırı eşzamanlı istek sınırının içinde
+çalışır: dolu bir süreç isteği, gövdesinden hiçbir şey okumadan 503 ile
+reddeder. Dosyalar API'den geçmez (bölüm 4: doğrudan nesne
+deposuna presigned POST), bu yüzden meşru gövdeler bu sınırın çok altındadır.
+En büyük meşru gövde bölgeli bir yarışmadır: ayarlar, en büyük bölgesi bu
+sınıra sığmayan bir `CIRCUIF_CONTESTS__REGION_MAX_VERTICES` değerini açılışta
+reddeder (köşe başına 48 bayt ve diğer alanlar için 192 KiB pay); köşe
+sınırını yükselten, gövde sınırını da yükseltmelidir.
+WebSocket çerçevelerinin kendi sınırı vardır (bölüm 18).
 
 ## 2. Kimlik: `/auth`
 
@@ -1426,8 +1450,10 @@ bucket nesne anahtarı), `rule_type`, `rule_params` (varsayılan `{}`),
   `invalid_badge_rule` (`"is_repeatable: repeatable_required"`) olur.
   Saklanan `rule_params` doğrulanmış modelin yalnızca gönderilen
   anahtarlarıdır; `category_code` biçim olarak denetlenir.
-- `uploads/` veya `ingested/` altındaki ya da `/` ile başlayan ikon anahtarı
-  422 `invalid_icon_key`; ikon URL'si yalnızca public bucket'tan üretilir.
+- `uploads/` veya `ingested/` altındaki ya da `/` ile başlayan, boş, `.` veya
+  `..` yol parçası ya da ters eğik çizgi içeren ikon anahtarı 422
+  `invalid_icon_key`; ikon URL'si yalnızca public bucket'tan üretilir ve
+  bucket dışına çıkamaz.
 - Kullanılan kod 409 `badge_code_taken`; bilinmeyen rozet 404
   `badge_not_found`.
 - Geri alma `user_badges.revoked_at` ve `revoked_by_id` alanlarını yazar,
@@ -1461,7 +1487,7 @@ bucket nesne anahtarı), `rule_type`, `rule_params` (varsayılan `{}`),
 | `starts_at`, `ends_at` | UTC ofsetli; `ends_at > starts_at` (422 `invalid_schedule`); geçmişte bir başlangıç kabul edilir |
 | `categories` | En fazla 20 kategori kodu; var olmalı (422 `unknown_category`) |
 | `region_name` | İsteğe bağlı, en fazla 120 karakter |
-| `region` | İsteğe bağlı GeoJSON `Polygon` veya `MultiPolygon` (WGS84): kapalı halkalar, sonlu koordinatlar, toplam en fazla `CIRCUIF_CONTESTS__REGION_MAX_VERTICES` (5000) köşe, PostGIS'e göre geçerli (onarılmaz), jeodezik alanı `CIRCUIF_CONTESTS__REGION_MIN_AREA_KM2` (100) ile `CIRCUIF_CONTESTS__REGION_MAX_AREA_KM2` (200 000) km² arasında; aksi halde 422 `invalid_region` (ayrıntı kuralı adlandırır, koordinat yansıtmaz) |
+| `region` | İsteğe bağlı GeoJSON `Polygon` veya `MultiPolygon` (WGS84): kapalı halkalar, sonlu koordinatlar, toplam en fazla `CIRCUIF_CONTESTS__REGION_MAX_VERTICES` (5000; gövde sınırına sığmalıdır, [bölüm 1.8](#18-aşırı-yük-503)) köşe, PostGIS'e göre geçerli (onarılmaz), jeodezik alanı `CIRCUIF_CONTESTS__REGION_MIN_AREA_KM2` (100) ile `CIRCUIF_CONTESTS__REGION_MAX_AREA_KM2` (200 000) km² arasında; aksi halde 422 `invalid_region` (ayrıntı kuralı adlandırır, koordinat yansıtmaz) |
 | `endemic_only` | Varsayılan `false` |
 | `max_entries_per_user` | İsteğe bağlı, 1-100 000 (`null` sınırsız) |
 | `prize_badge_id` | İsteğe bağlı; rozet var olmalı (422 `unknown_badge`) |
@@ -2640,6 +2666,7 @@ içerir.
 | `internal_error` | 500 | Beklenmeyen hata (Redis erişilemezken doğrulanmış istekler dahil) |
 | `overloaded` | 503 | Süreç başına eşzamanlı istek sınırı dolu (`Retry-After`, `retry_after`; [bölüm 1.8](#18-aşırı-yük-503)) |
 | `service_unavailable` | 503 | Veritabanı havuzundan zamanında bağlantı alınamadı (`Retry-After`, `retry_after`) |
+| `payload_too_large` | 413 | İstek gövdesi `CIRCUIF_HTTP__MAX_REQUEST_BODY_BYTES` sınırını aşıyor (`max_bytes`; [bölüm 1.8](#18-aşırı-yük-503)) |
 | `not_found`, `method_not_allowed` | 404, 405 | Bilinmeyen yol veya yöntem |
 | `authentication_required` | 401 | Bearer gerektiren uç noktada başlık yok |
 | `invalid_token` | 401 | Bozuk, geçersiz veya süresi dolmuş access token |
