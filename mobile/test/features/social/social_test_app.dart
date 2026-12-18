@@ -115,6 +115,7 @@ Widget socialTestApp(ProviderContainer container, {required String initial}) {
         AppRoutes.help,
         AppRoutes.support,
         AppRoutes.review,
+        AppRoutes.moderation,
         AppRoutes.hub,
         AppRoutes.myObservations,
         AppRoutes.accountEdit,

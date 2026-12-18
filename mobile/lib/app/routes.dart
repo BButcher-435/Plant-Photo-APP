@@ -187,6 +187,19 @@ abstract final class AppRoutes {
   /// Review detail of [observationId].
   static String reviewDetail(String observationId) => '/review/$observationId';
 
+  // m-moderator: moderator panel.
+
+  /// Moderator report queue (moderators only).
+  static const String moderation = '/moderation';
+
+  /// Report detail with the target preview and the decisions (moderators
+  /// only).
+  static const String moderationReportPattern = '/moderation/reports/:reportId';
+
+  /// Report detail of [reportId].
+  static String moderationReport(String reportId) =>
+      '/moderation/reports/$reportId';
+
   // w2-hub: contests, announcements, events.
 
   /// S15 events hub.
@@ -237,6 +250,14 @@ abstract final class AppRoutes {
 
   /// Whether [path] needs the expert role.
   static bool isExpertOnly(String path) => expertOnlyPrefixes.any(
+    (prefix) => path == prefix || path.startsWith('$prefix/'),
+  );
+
+  /// Path prefixes only moderators may open.
+  static const List<String> moderatorOnlyPrefixes = [moderation];
+
+  /// Whether [path] needs the moderator role.
+  static bool isModeratorOnly(String path) => moderatorOnlyPrefixes.any(
     (prefix) => path == prefix || path.startsWith('$prefix/'),
   );
 }

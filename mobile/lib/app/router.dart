@@ -35,6 +35,8 @@ import 'package:circuif/features/map/presentation/map_screen.dart';
 import 'package:circuif/features/messages/presentation/chat_screen.dart';
 import 'package:circuif/features/messages/presentation/conversation_with_user_screen.dart';
 import 'package:circuif/features/messages/presentation/inbox_screen.dart';
+import 'package:circuif/features/moderation/presentation/moderation_queue_screen.dart';
+import 'package:circuif/features/moderation/presentation/moderation_report_screen.dart';
 import 'package:circuif/features/notifications/presentation/notifications_screen.dart';
 import 'package:circuif/features/observations/presentation/my_observations_screen.dart';
 import 'package:circuif/features/observations/presentation/observation_detail_screen.dart';
@@ -69,7 +71,8 @@ import 'package:material_ui/material_ui.dart';
 /// - restoring (unknown): `/splash`,
 /// - signed out: `/login` unless the location is `/login` or `/register`,
 /// - signed in: away from `/splash`, `/login` and `/register` to `/feed`;
-///   expert-only routes redirect non-experts to `/feed`.
+///   expert-only routes redirect non-experts and moderator-only routes
+///   non-moderators to `/feed`.
 String? sessionRedirect(SessionState session, Uri location) {
   final path = location.path;
   switch (session) {
@@ -84,6 +87,9 @@ String? sessionRedirect(SessionState session, Uri location) {
         return AppRoutes.feed;
       }
       if (AppRoutes.isExpertOnly(path) && !user.isExpert) {
+        return AppRoutes.feed;
+      }
+      if (AppRoutes.isModeratorOnly(path) && !user.isModerator) {
         return AppRoutes.feed;
       }
       return null;
@@ -394,4 +400,16 @@ List<RouteBase> buildAppRoutes() => [
         EventDetailScreen(slug: state.pathParameters['slug'] ?? ''),
   ),
   // END w2-hub routes
+  // BEGIN m-moderator routes
+  GoRoute(
+    path: AppRoutes.moderation,
+    builder: (context, state) => const ModerationQueueScreen(),
+  ),
+  GoRoute(
+    path: AppRoutes.moderationReportPattern,
+    builder: (context, state) => ModerationReportScreen(
+      reportId: state.pathParameters['reportId'] ?? '',
+    ),
+  ),
+  // END m-moderator routes
 ];

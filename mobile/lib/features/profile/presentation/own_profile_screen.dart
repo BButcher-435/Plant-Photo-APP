@@ -89,7 +89,11 @@ class OwnProfileScreen extends ConsumerWidget {
                 child: const Icon(Icons.notifications_none_rounded),
               ),
             ),
-            _ProfileMenu(isExpert: user.isExpert, unread: unread),
+            _ProfileMenu(
+              isExpert: user.isExpert,
+              isModerator: user.isModerator,
+              unread: unread,
+            ),
           ],
         ),
         body: NestedScrollView(
@@ -195,15 +199,21 @@ enum _MenuEntry {
   badges,
   hub,
   reviewPanel,
+  moderationPanel,
   help,
   support,
   logout,
 }
 
 class _ProfileMenu extends ConsumerWidget {
-  const _ProfileMenu({required this.isExpert, required this.unread});
+  const _ProfileMenu({
+    required this.isExpert,
+    required this.isModerator,
+    required this.unread,
+  });
 
   final bool isExpert;
+  final bool isModerator;
   final int unread;
 
   @override
@@ -239,6 +249,7 @@ class _ProfileMenu extends ConsumerWidget {
         _MenuEntry.badges => AppRoutes.badges,
         _MenuEntry.hub => AppRoutes.hub,
         _MenuEntry.reviewPanel => AppRoutes.review,
+        _MenuEntry.moderationPanel => AppRoutes.moderation,
         _MenuEntry.help => AppRoutes.help,
         _MenuEntry.support => AppRoutes.support,
         _MenuEntry.logout => null,
@@ -295,6 +306,12 @@ class _ProfileMenu extends ConsumerWidget {
             _MenuEntry.reviewPanel,
             Icons.fact_check_outlined,
             l10n.socialMenuReviewPanel,
+          ),
+        if (isModerator)
+          item(
+            _MenuEntry.moderationPanel,
+            Icons.shield_outlined,
+            l10n.moderationMenuEntry,
           ),
         item(_MenuEntry.help, Icons.help_outline_rounded, l10n.socialMenuHelp),
         item(

@@ -124,9 +124,22 @@ void main() {
     expect(mine.items.first.id, receipt.id);
     expect(mine.items.first.reason, ReportReason.harassment);
     expect(mine.items.last.status, ReportStatus.reviewing);
+    expect(mine.items.map((r) => r.id).toSet(), hasLength(mine.items.length));
+    final again = await repo.report(
+      ReportCreate(
+        targetType: ReportTargetType.user,
+        targetId: elif,
+        reason: ReportReason.spam,
+      ),
+    );
+    expect(again.id, receipt.id, reason: 'one open report per target');
+    final elifs = (await graphAs('elif.yildiz@example.com').myReports()).items;
+    expect(elifs.map((r) => r.id), isNot(contains(receipt.id)));
     expect(
-      (await graphAs('elif.yildiz@example.com').myReports()).items,
-      isEmpty,
+      world.reports
+          .where((r) => r.reporterId == backend.userIdsByKey['elif'])
+          .map((r) => r.id),
+      unorderedEquals(elifs.map((r) => r.id)),
     );
   });
 
@@ -184,11 +197,26 @@ void main() {
   });
 
   test('reseed restores the seeded graph', () async {
+    final seeded = world.reports.length;
     final repo = graphAs('demo@example.com');
     await repo.block(elif);
+    await repo.report(
+      ReportCreate(
+        targetType: ReportTargetType.user,
+        targetId: elif,
+        reason: ReportReason.spam,
+      ),
+    );
+    expect(world.reports, hasLength(seeded + 1));
     backend.reseed();
     expect(world.blocks, isEmpty);
-    expect(world.reports, hasLength(1));
+    expect(world.reports, hasLength(seeded));
+    expect(
+      world.reports.where(
+        (r) => r.reason == ReportReason.spam && r.targetId == elif,
+      ),
+      isEmpty,
+    );
     expect(world.edge(demo, backend.userIdsByKey['elif']!), isNotNull);
   });
 }

@@ -6,7 +6,9 @@ import 'package:circuif/core/models/enums.dart';
 import 'package:circuif/core/models/observation.dart';
 import 'package:circuif/fake_api/fake_backend.dart';
 import 'package:circuif/fake_api/fake_records.dart';
+import 'package:circuif/fake_api/graph/fake_reports.dart';
 import 'package:circuif/fake_api/social/fake_social_store.dart';
+import 'package:circuif/features/moderation/domain/moderation_models.dart';
 import 'package:circuif/features/profile/domain/profile_models.dart';
 import 'package:circuif/features/social_graph/domain/social_models.dart';
 
@@ -20,33 +22,6 @@ final class FakeFollow {
 
   /// When the edge was created (or accepted).
   DateTime since;
-}
-
-/// One report of the fake world.
-final class FakeReport {
-  /// Creates a report.
-  FakeReport({
-    required this.id,
-    required this.reporterId,
-    required this.body,
-    required this.createdAt,
-    this.status = ReportStatus.open,
-  });
-
-  /// `id`.
-  final String id;
-
-  /// Who reported.
-  final String reporterId;
-
-  /// The request.
-  final ReportCreate body;
-
-  /// `created_at`.
-  final DateTime createdAt;
-
-  /// `status`.
-  ReportStatus status;
 }
 
 /// The graph state of one [FakeBackend] (created on first use, cleared by
@@ -79,15 +54,15 @@ final class FakeGraphWorld {
   /// Block edges keyed by `'<blocker>|<blocked>'`.
   final Map<String, DateTime> blocks = {};
 
-  /// Reports, oldest first.
-  final List<FakeReport> reports = [];
+  /// Reports, oldest first: the world's single report store, shared with
+  /// the moderator queue.
+  List<FakeReport> get reports => FakeReportStore.of(backend).all;
 
   static String _key(String a, String b) => '$a|$b';
 
   void _reset() {
     follows.clear();
     blocks.clear();
-    reports.clear();
     _seed();
   }
 
@@ -114,19 +89,6 @@ final class FakeGraphWorld {
     edge(elif, demo, 29);
     edge(elif, expert, 20);
     edge(can, demo, 1, FollowStatus.pending);
-    reports.add(
-      FakeReport(
-        id: backend.nextId(),
-        reporterId: demo,
-        body: ReportCreate(
-          targetType: ReportTargetType.user,
-          targetId: can,
-          reason: ReportReason.spam,
-        ),
-        createdAt: now.subtract(const Duration(days: 3)),
-        status: ReportStatus.reviewing,
-      ),
-    );
   }
 
   // ------------------------------------------------------------ relations
@@ -331,7 +293,8 @@ final class FakeGraphWorld {
     return rows;
   }
 
-  /// Files a report of [viewerId].
+  /// Files a report of [viewerId]; a repeated report of the same target
+  /// returns the open one (the server's one-open-report rule).
   FakeReport report(String viewerId, ReportCreate body) {
     if (body.details != null &&
         body.details!.length > ReportCreate.maxDetails) {
@@ -344,30 +307,52 @@ final class FakeGraphWorld {
         backend.users[body.targetId] == null) {
       throw const ProblemException(status: 404, code: 'user_not_found');
     }
-    final report = FakeReport(
-      id: backend.nextId(),
-      reporterId: viewerId,
-      body: body,
-      createdAt: backend.now,
+    final store = FakeReportStore.of(backend);
+    final open = store.openUserReport(viewerId, body.targetType, body.targetId);
+    if (open != null) {
+      return open;
+    }
+    return store.add(
+      FakeReport(
+        id: backend.nextId(),
+        targetType: body.targetType,
+        targetId: body.targetId,
+        ownerId: store.ownerOf(body.targetType, body.targetId),
+        reason: body.reason,
+        details: body.details,
+        reporterId: viewerId,
+        createdAt: backend.now,
+      ),
     );
-    reports.add(report);
-    return report;
   }
 
-  /// Reports of [viewerId], newest first.
-  List<MyReportOut> myReports(String viewerId) => [
-    for (final r in reports.reversed)
-      if (r.reporterId == viewerId)
+  /// User reports of [viewerId], newest first (`created_at`, then the
+  /// later filed), with the status and `handled_at` moderators set.
+  List<MyReportOut> myReports(String viewerId) {
+    final all = reports;
+    final mine =
+        [
+          for (var i = 0; i < all.length; i++)
+            if (all[i].reporterId == viewerId &&
+                all[i].source == ReportSource.user)
+              (i, all[i]),
+        ]..sort((a, b) {
+          final byTime = b.$2.createdAt.compareTo(a.$2.createdAt);
+          return byTime != 0 ? byTime : b.$1.compareTo(a.$1);
+        });
+    return [
+      for (final (_, r) in mine)
         MyReportOut(
           id: r.id,
-          targetType: r.body.targetType,
-          targetId: r.body.targetId,
-          reason: r.body.reason,
+          targetType: r.targetType,
+          targetId: r.targetId,
+          reason: r.reason,
           status: r.status,
           createdAt: r.createdAt,
-          handledAt: null,
+          handledAt: r.handledAt,
         ),
-  ];
+    ];
+  }
 
   // --------------------------------------------------------------- journal
 
