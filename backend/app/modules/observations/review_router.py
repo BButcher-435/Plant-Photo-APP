@@ -4,7 +4,10 @@ Three calls decide an observation (FOG-7): queue -> open -> decide.
 
 * ``GET /review/queue?category=&limit=&cursor=`` - observations waiting for
   an expert in the caller's scope, oldest first (``created_at, id``), the
-  caller's own observations excluded; keyset cursor.
+  caller's own observations excluded; keyset cursor. Each item carries the
+  review reasons and the rounded distance between the photo's EXIF GPS
+  position and the submitted point (the ``location_consistency`` rule; never
+  a coordinate).
 * ``GET /review/observations/{id}`` - the decision screen: the EXIF-free
   display image (presigned while private), the predictions, the habitat and
   external reference results, the location region, ``observed_at``, the
@@ -68,6 +71,10 @@ from app.modules.observations.schemas import (
     ObservationLocationOut,
     ObservationSpeciesOut,
 )
+from app.modules.observations.verification.builtin_rules import (
+    HABITAT_MATCH_RULE,
+    LOCATION_CONSISTENCY_RULE,
+)
 from app.modules.observations.verification.pipeline import sync_media_visibility
 from app.modules.species import service as species_service
 
@@ -102,6 +109,7 @@ def _species_out(
         category_code=brief.category_code,
         is_endemic=brief.is_endemic,
         is_protected=brief.is_protected,
+        is_location_sensitive=brief.is_location_sensitive,
     )
 
 
@@ -113,6 +121,7 @@ def _queue_fields(
     observation: Observation,
     *,
     results: Mapping[VerificationStep, VerificationLog],
+    location_check: VerificationLog | None,
     species: SpeciesBriefs,
     thumb_url: str | None,
 ) -> dict[str, object]:
@@ -128,6 +137,7 @@ def _queue_fields(
         "suggested_species": _species_out(species, observation.user_suggested_species_id),
         "confidence_score": observation.confidence_score,
         "reasons": service.review_reasons(results.get(VerificationStep.AGGREGATE)),
+        "exif_distance_km": service.exif_distance_of(location_check),
         "is_location_sensitive": observation.is_location_sensitive,
     }
 
@@ -259,8 +269,10 @@ async def review_queue(
     observations, next_cursor = await service.list_queue(
         session, scope, category=category, limit=page.limit, codec=codec, cursor=page.cursor
     )
-    results = await service.latest_results_of(
-        session, [observation.id for observation in observations], service.QUEUE_SUMMARY_STEPS
+    observation_ids = [observation.id for observation in observations]
+    results = await service.latest_results_of(session, observation_ids, service.QUEUE_SUMMARY_STEPS)
+    location_checks = await service.latest_rule_results_of(
+        session, observation_ids, LOCATION_CONSISTENCY_RULE
     )
     species = await species_service.get_species_briefs(
         session,
@@ -282,6 +294,7 @@ async def review_queue(
             _queue_fields(
                 observation,
                 results=results.get(observation.id, {}),
+                location_check=location_checks.get(observation.id),
                 species=species,
                 thumb_url=await _variant_url(
                     media.get(observation.media_id), media_service.THUMBNAIL_VARIANT
@@ -322,6 +335,7 @@ async def review_detail(
             **_queue_fields(
                 observation,
                 results=results,
+                location_check=service.latest_rule_result(trail, LOCATION_CONSISTENCY_RULE),
                 species=species,
                 thumb_url=await _variant_url(media, media_service.THUMBNAIL_VARIANT),
             ),
@@ -331,7 +345,7 @@ async def review_detail(
             "display_url": await _variant_url(media, media_service.DISPLAY_VARIANT),
             "predictions": [_prediction_out(prediction, species) for prediction in predictions],
             # The view dataclasses carry exactly the response fields.
-            "habitat": service.habitat_of(results.get(VerificationStep.HABITAT_MATCH)),
+            "habitat": service.habitat_of(service.latest_rule_result(trail, HABITAT_MATCH_RULE)),
             "external_reference": service.external_reference_of(
                 results.get(VerificationStep.EXTERNAL_REFERENCE)
             ),

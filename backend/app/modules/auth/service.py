@@ -35,8 +35,21 @@ database without caching until it expires.
 
 Public interface for other modules: :func:`get_public_profiles`,
 :func:`get_user_briefs`, :func:`active_user_ids`, :func:`is_active_user`,
-:func:`get_expert_specialties`,
-:func:`invalidate_auth_state`.
+:func:`get_expert_specialties`, :func:`invalidate_auth_state`, and since
+Phase 4 :func:`get_profile_cards`, :func:`find_user_id_by_username`,
+:func:`adjust_profile_counters`, :func:`get_user_summaries`,
+:func:`get_admin_user_briefs`, :func:`account_status`, :func:`lock_account`,
+:func:`ban_account`, :func:`unban_account`, :func:`revoke_access_tokens`,
+:func:`replace_avatar` and :func:`clear_profile_content`. Only this module
+reads ``users.status``.
+
+Account management (Phase 4, ``/account`` and ``/auth/reactivate``):
+:func:`admit_reauth`, :func:`password_candidate`, :func:`lock_reauthenticated`,
+:func:`check_new_password`, :func:`get_account_profile`,
+:func:`update_profile`, :func:`change_password`, :func:`reactivate_account`,
+:func:`begin_account_deletion` and, for the erasure of deleted accounts,
+:func:`deletion_state`, :func:`users_pending_erasure`,
+:func:`erase_refresh_tokens` and :func:`mark_erased`.
 """
 
 from __future__ import annotations
@@ -45,7 +58,7 @@ import asyncio
 import hashlib
 import unicodedata
 import uuid
-from collections.abc import Awaitable, Callable, Iterable, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any, Final, TypeVar
@@ -60,7 +73,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.core.config import SecuritySettings, get_settings
+from app.core.config import AccountSettings, SecuritySettings, get_settings
 from app.core.db import violated_constraint
 from app.core.enums import UserRole
 from app.core.errors import (
@@ -71,7 +84,8 @@ from app.core.errors import (
     RateLimitedError,
     ValidationError,
 )
-from app.core.orm import uuid7, uuid_array_param
+from app.core.limits import enforce_user_limit
+from app.core.orm import UUID_ARRAY, uuid7, uuid_array_param
 from app.core.redis import SlidingWindowRateLimiter, build_key, redis_manager
 from app.core.security import (
     AccessTokenCodec,
@@ -113,6 +127,8 @@ LOGIN_IP_LIMITER: Final = "login-ip"
 LOGIN_ACCOUNT_LIMITER: Final = "login-account"
 REGISTRATION_LIMITER: Final = "register"
 REFRESH_LIMITER: Final = "refresh"
+# Password change, freeze and deletion (``account.reauth_limit``, keyed by ``user:<uuid>``).
+REAUTH_LIMITER: Final = "account-reauth"
 
 # Revocation reason per status a user is moved to (logins and refreshes
 # of a non-active account are refused anyway; this records why).
@@ -188,9 +204,43 @@ class TokenRevokedError(AuthenticationError):
     www_authenticate = 'Bearer error="invalid_token"'
 
 
+class UserNotFoundError(NotFoundError):
+    """Unknown, anonymised (deleted) or otherwise invisible user."""
+
+    default_code = "user_not_found"
+    default_detail = "The user was not found."
+
+
+class CannotTargetSelfError(ValidationError):
+    default_code = "cannot_target_self"
+    default_detail = "This action cannot target your own account."
+
+
+class CannotTargetStaffError(PermissionDeniedError):
+    default_code = "cannot_target_staff"
+    default_detail = "Moderators cannot be the target of this action."
+
+
+class NotBannedError(ConflictError):
+    default_code = "not_banned"
+    default_detail = "The account is not banned."
+
+
 class UnknownCategoryError(NotFoundError):
     default_code = "category_not_found"
     default_detail = "The taxon category does not exist."
+
+
+class InvalidPasswordError(PermissionDeniedError):
+    """Re-authentication failed (403, never 401: the access token itself is valid)."""
+
+    default_code = "invalid_password"
+    default_detail = "The current password is incorrect."
+
+
+class PasswordUnchangedError(ValidationError):
+    default_code = "password_unchanged"
+    default_detail = "The new password must differ from the current one."
 
 
 # ---------------------------------------------------------------------------
@@ -371,6 +421,24 @@ class AuthRateLimits:
             account,
         )
 
+    async def admit_account(self, *, account: str) -> None:
+        """Charge the per-account login budget (``login-account``) alone.
+
+        Re-authentication (password change, freeze, deletion) shares the
+        account's login budget, so a stolen access token cannot be used to
+        guess the password beyond what logins allow.
+        """
+        settings = self._settings
+        await self._admit(
+            self._limiter(
+                LOGIN_ACCOUNT_LIMITER,
+                settings.login_account_attempts_per_window,
+                settings.login_account_window_seconds,
+            ),
+            LOGIN_ACCOUNT_LIMITER,
+            account,
+        )
+
     async def login_succeeded(self, *, client: str, account: str) -> None:
         await self._login_limiter().reset(_login_identifier(client, account))
 
@@ -526,7 +594,11 @@ class TokenGrant:
 
 @dataclass(frozen=True, slots=True)
 class AccountView:
-    """The caller's own account (``GET /auth/me``)."""
+    """The caller's own account (``GET /auth/me`` and the ``user`` of a new session).
+
+    ``avatar_url`` is the public URL of the avatar derivative, the same value
+    :class:`UserBrief` gives other users.
+    """
 
     id: uuid.UUID
     email: str = field(repr=False)
@@ -534,6 +606,7 @@ class AccountView:
     status: UserStatus
     username: str
     display_name: str | None
+    avatar_url: str | None
     specialties: tuple[str, ...]
 
 
@@ -596,7 +669,11 @@ async def get_expert_specialties(session: AsyncSession, user_id: uuid.UUID) -> f
 
 
 async def get_account(session: AsyncSession, user_id: uuid.UUID) -> AccountView | None:
-    """The account of ``user_id`` with its profile, or ``None`` (deleted/unknown)."""
+    """The account of ``user_id`` with its profile, or ``None`` (deleted/unknown).
+
+    Reading an avatar URL needs the initialised ``object_storage`` (API
+    processes); accounts without an avatar need nothing.
+    """
     row = (
         await session.execute(
             sa.select(
@@ -605,6 +682,7 @@ async def get_account(session: AsyncSession, user_id: uuid.UUID) -> AccountView 
                 User.status,
                 UserProfile.username,
                 UserProfile.display_name,
+                UserProfile.avatar_key,
             )
             .join(UserProfile, UserProfile.user_id == User.id)
             .where(User.id == user_id)
@@ -620,6 +698,7 @@ async def get_account(session: AsyncSession, user_id: uuid.UUID) -> AccountView 
         status=row.status,
         username=row.username,
         display_name=row.display_name,
+        avatar_url=_avatar_url(row.avatar_key),
         specialties=tuple(sorted(specialties)),
     )
 
@@ -709,6 +788,7 @@ async def create_account(
         status=UserStatus.ACTIVE,
         username=account.username,
         display_name=account.display_name,
+        avatar_url=None,
         specialties=(),
     )
     return IssuedSession(account=view, tokens=tokens)
@@ -842,9 +922,15 @@ async def open_session(
 @dataclass(frozen=True, slots=True)
 class RefreshDenied:
     """A refused refresh. Its database effects (a revoked family) must be
-    committed before ``error`` is raised."""
+    committed before ``error`` is raised.
+
+    ``user_id`` is set for ``refresh_token_reused``: the route then bumps the
+    owner's ``token_version`` in a separate transaction
+    (:func:`revoke_access_tokens`), so the stolen chain's access tokens die too.
+    """
 
     error: AuthenticationError
+    user_id: uuid.UUID | None = None
 
 
 async def _revoke_family(
@@ -922,7 +1008,7 @@ async def _refusal(
             family_id=str(token.family_id),
             revoked=revoked,
         )
-        return RefreshDenied(RefreshTokenReusedError())
+        return RefreshDenied(RefreshTokenReusedError(), user_id=token.user_id)
     if token.revoked_at is not None or token.expires_at <= now:
         return RefreshDenied(InvalidRefreshTokenError())
     return None
@@ -1253,11 +1339,31 @@ async def active_user_ids(session: AsyncSession, ids: Iterable[uuid.UUID]) -> se
     return set(await session.scalars(_ACTIVE_USER_IDS, {"user_ids": wanted}))
 
 
+async def active_user_ids_after(
+    session: AsyncSession, *, after: uuid.UUID | None, limit: int
+) -> list[uuid.UUID]:
+    """The next ``limit`` active users (an active account with a profile, like
+    :func:`active_user_ids`) after ``after`` in id order: a keyset walk over every
+    active account (announcement broadcasts)."""
+    query = (
+        sa.select(User.id)
+        .join(UserProfile, UserProfile.user_id == User.id)
+        .where(User.status == UserStatus.ACTIVE)
+    )
+    if after is not None:
+        query = query.where(User.id > after)
+    return list(await session.scalars(query.order_by(User.id).limit(limit)))
+
+
+# Built once: the messaging send and read paths ask this for every request.
+_IS_ACTIVE_USER: Final = sa.select(sa.literal(True)).where(
+    User.id == sa.bindparam("user_id"), User.status == UserStatus.ACTIVE
+)
+
+
 async def is_active_user(session: AsyncSession, user_id: uuid.UUID) -> bool:
     """Whether the account exists and is ``active`` (not frozen, banned or anonymised)."""
-    found = await session.scalar(
-        sa.select(sa.literal(True)).where(User.id == user_id, User.status == UserStatus.ACTIVE)
-    )
+    found = await session.scalar(_IS_ACTIVE_USER, {"user_id": user_id})
     return bool(found)
 
 
@@ -1300,3 +1406,724 @@ async def purge_expired_refresh_tokens(
         if count < batch_size:
             break
     return deleted
+
+
+# ---------------------------------------------------------------------------
+# Phase 4: profiles, counters, moderation targets and account state
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class ProfileCard:
+    """The public profile header of an active account."""
+
+    id: uuid.UUID
+    username: str
+    display_name: str | None
+    bio: str | None
+    avatar_url: str | None
+    location_label: str | None
+    follower_count: int
+    following_count: int
+    post_count: int
+    created_at: datetime
+
+
+async def get_profile_cards(
+    session: AsyncSession, ids: Iterable[uuid.UUID]
+) -> dict[uuid.UUID, ProfileCard]:
+    """Profile cards of ACTIVE accounts with a profile; other ids are absent."""
+    wanted = list(set(ids))
+    if not wanted:
+        return {}
+    rows = await session.execute(
+        sa.select(
+            User.id,
+            User.created_at,
+            UserProfile.username,
+            UserProfile.display_name,
+            UserProfile.bio,
+            UserProfile.avatar_key,
+            UserProfile.location_label,
+            UserProfile.follower_count,
+            UserProfile.following_count,
+            UserProfile.post_count,
+        )
+        .join(UserProfile, UserProfile.user_id == User.id)
+        .where(User.id == sa.any_(sa.bindparam("ids", wanted, type_=UUID_ARRAY)))
+        .where(User.status == UserStatus.ACTIVE)
+    )
+    return {
+        row.id: ProfileCard(
+            id=row.id,
+            username=row.username,
+            display_name=row.display_name,
+            bio=row.bio,
+            avatar_url=_avatar_url(row.avatar_key),
+            location_label=row.location_label,
+            follower_count=row.follower_count,
+            following_count=row.following_count,
+            post_count=row.post_count,
+            created_at=row.created_at,
+        )
+        for row in rows
+    }
+
+
+async def find_user_id_by_username(session: AsyncSession, username: str) -> uuid.UUID | None:
+    """The id of the profile named ``username`` (case-insensitive, any account status)."""
+    found: uuid.UUID | None = await session.scalar(
+        sa.select(UserProfile.user_id).where(UserProfile.username == username.strip())
+    )
+    return found
+
+
+@dataclass(frozen=True, slots=True)
+class ProfileCounterDelta:
+    """Changes of a profile's denormalised counters (negative values decrement)."""
+
+    followers: int = 0
+    following: int = 0
+    posts: int = 0
+
+    @property
+    def is_zero(self) -> bool:
+        return self.followers == 0 and self.following == 0 and self.posts == 0
+
+
+async def adjust_profile_counters(
+    session: AsyncSession, deltas: Mapping[uuid.UUID, ProfileCounterDelta]
+) -> None:
+    """Apply counter deltas: one UPDATE per user in ascending user id (lock order).
+
+    Each counter becomes ``GREATEST(counter + delta, 0)``; users without a
+    profile row (anonymised accounts) are skipped, as are zero deltas.
+    """
+    for user_id in sorted(deltas):
+        delta = deltas[user_id]
+        if delta.is_zero:
+            continue
+        await session.execute(
+            sa.update(UserProfile)
+            .where(UserProfile.user_id == user_id)
+            .values(
+                follower_count=sa.func.greatest(UserProfile.follower_count + delta.followers, 0),
+                following_count=sa.func.greatest(UserProfile.following_count + delta.following, 0),
+                post_count=sa.func.greatest(UserProfile.post_count + delta.posts, 0),
+            )
+            .execution_options(synchronize_session=False)
+        )
+
+
+async def get_user_summaries(
+    session: AsyncSession, ids: Iterable[uuid.UUID]
+) -> dict[uuid.UUID, UserSummary]:
+    """``{id, role, status}`` of existing users among ``ids`` (unknown ids are absent)."""
+    wanted = list(set(ids))
+    if not wanted:
+        return {}
+    rows = await session.execute(
+        sa.select(User.id, User.role, User.status).where(
+            User.id == sa.any_(sa.bindparam("ids", wanted, type_=UUID_ARRAY))
+        )
+    )
+    return {row.id: UserSummary(row.id, row.role, row.status) for row in rows}
+
+
+@dataclass(frozen=True, slots=True)
+class AdminUserBrief:
+    """What moderators see of an account (never the e-mail address)."""
+
+    id: uuid.UUID
+    username: str | None
+    role: UserRole
+    status: UserStatus
+
+
+async def get_admin_user_briefs(
+    session: AsyncSession, ids: Iterable[uuid.UUID]
+) -> dict[uuid.UUID, AdminUserBrief]:
+    """Moderator views of existing users among ``ids`` (``username`` None when anonymised)."""
+    wanted = list(set(ids))
+    if not wanted:
+        return {}
+    rows = await session.execute(
+        sa.select(User.id, User.role, User.status, UserProfile.username)
+        .outerjoin(UserProfile, UserProfile.user_id == User.id)
+        .where(User.id == sa.any_(sa.bindparam("ids", wanted, type_=UUID_ARRAY)))
+    )
+    return {row.id: AdminUserBrief(row.id, row.username, row.role, row.status) for row in rows}
+
+
+async def account_status(session: AsyncSession, user_id: uuid.UUID) -> UserStatus | None:
+    """The account's status, or ``None`` for an unknown id."""
+    status: UserStatus | None = await session.scalar(
+        sa.select(User.status).where(User.id == user_id)
+    )
+    return status
+
+
+async def lock_account(session: AsyncSession, user_id: uuid.UUID) -> UserStatus | None:
+    """Lock the ``users`` row (``FOR NO KEY UPDATE``) and return its status; unknown: ``None``.
+
+    The first lock of transactions that must serialise with account deletion,
+    freezes and bans (lock order: users before user_settings and the rest).
+    """
+    status: UserStatus | None = await session.scalar(
+        sa.select(User.status).where(User.id == user_id).with_for_update(key_share=True)
+    )
+    return status
+
+
+async def _moderation_target(
+    session: AsyncSession, *, actor_id: uuid.UUID, user_id: uuid.UUID
+) -> UserStatus:
+    row = (
+        await session.execute(
+            sa.select(User.status, User.role)
+            .where(User.id == user_id)
+            .with_for_update(key_share=True)
+        )
+    ).one_or_none()
+    if row is None or row.status is UserStatus.DELETED:
+        raise UserNotFoundError
+    if actor_id == user_id:
+        raise CannotTargetSelfError
+    if row.role is UserRole.MODERATOR:
+        raise CannotTargetStaffError
+    status: UserStatus = row.status
+    return status
+
+
+async def ban_account(session: AsyncSession, *, actor_id: uuid.UUID, user_id: uuid.UUID) -> bool:
+    """Ban ``user_id`` (moderators only); returns whether the status changed.
+
+    Locks the users row. Unknown or deleted -> :class:`UserNotFoundError`;
+    the actor itself -> :class:`CannotTargetSelfError`; a moderator ->
+    :class:`CannotTargetStaffError`. Revokes every refresh token. The caller
+    commits, then calls :func:`invalidate_auth_state`.
+    """
+    await _moderation_target(session, actor_id=actor_id, user_id=user_id)
+    changed = await set_account_status(session, user_id, UserStatus.BANNED)
+    if changed:
+        logger.info("account_banned", user_id=str(user_id), actor_id=str(actor_id))
+    return changed
+
+
+async def unban_account(session: AsyncSession, *, actor_id: uuid.UUID, user_id: uuid.UUID) -> None:
+    """Lift a ban (same target checks as :func:`ban_account`); not banned -> 409 ``not_banned``.
+
+    The caller commits, then calls :func:`invalidate_auth_state`.
+    """
+    status = await _moderation_target(session, actor_id=actor_id, user_id=user_id)
+    if status is not UserStatus.BANNED:
+        raise NotBannedError
+    await set_account_status(session, user_id, UserStatus.ACTIVE)
+    logger.info("account_unbanned", user_id=str(user_id), actor_id=str(actor_id))
+
+
+async def revoke_access_tokens(session: AsyncSession, user_id: uuid.UUID) -> bool:
+    """``token_version + 1`` (every access token of the user dies) unless the account is deleted.
+
+    Used after a refresh-token reuse in a transaction of its own; the caller
+    commits, then calls :func:`invalidate_auth_state`. Returns whether a row
+    changed.
+    """
+    changed = await session.scalar(
+        sa.update(User)
+        .where(User.id == user_id, User.status != UserStatus.DELETED)
+        .values(token_version=User.token_version + 1)
+        .returning(User.id)
+        .execution_options(synchronize_session=False)
+    )
+    return changed is not None
+
+
+async def replace_avatar(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    *,
+    media_id: uuid.UUID | None,
+    avatar_key: str | None,
+) -> uuid.UUID | None:
+    """Set (or clear, with ``None``) the avatar; returns the previous ``avatar_media_id``.
+
+    Locks the profile row (``FOR UPDATE``). An account without a profile
+    (anonymised) changes nothing and returns ``None``. The caller discards
+    the previous media when it differs and commits.
+    """
+    previous = (
+        await session.execute(
+            sa.select(UserProfile.avatar_media_id)
+            .where(UserProfile.user_id == user_id)
+            .with_for_update()
+        )
+    ).one_or_none()
+    if previous is None:
+        return None
+    await session.execute(
+        sa.update(UserProfile)
+        .where(UserProfile.user_id == user_id)
+        .values(avatar_media_id=media_id, avatar_key=avatar_key, updated_at=sa.func.now())
+        .execution_options(synchronize_session=False)
+    )
+    old: uuid.UUID | None = previous.avatar_media_id
+    return old
+
+
+@dataclass(frozen=True, slots=True)
+class ClearedProfile:
+    """Result of :func:`clear_profile_content`."""
+
+    changed: bool
+    avatar_media_id: uuid.UUID | None
+
+
+async def clear_profile_content(session: AsyncSession, user_id: uuid.UUID) -> ClearedProfile:
+    """Remove a profile's user-written content (moderation of a user report).
+
+    Locks the profile row and sets ``display_name``, ``bio``,
+    ``location_label``, ``avatar_media_id`` and ``avatar_key`` to NULL.
+    ``changed`` is whether any of them was set; ``avatar_media_id`` is the
+    removed avatar (the caller discards it). No profile row (anonymised):
+    ``ClearedProfile(False, None)``.
+    """
+    row = (
+        await session.execute(
+            sa.select(
+                UserProfile.display_name,
+                UserProfile.bio,
+                UserProfile.location_label,
+                UserProfile.avatar_media_id,
+                UserProfile.avatar_key,
+            )
+            .where(UserProfile.user_id == user_id)
+            .with_for_update()
+        )
+    ).one_or_none()
+    if row is None:
+        return ClearedProfile(changed=False, avatar_media_id=None)
+    changed = any(value is not None for value in row)
+    if changed:
+        await session.execute(
+            sa.update(UserProfile)
+            .where(UserProfile.user_id == user_id)
+            .values(
+                display_name=None,
+                bio=None,
+                location_label=None,
+                avatar_media_id=None,
+                avatar_key=None,
+                updated_at=sa.func.now(),
+            )
+            .execution_options(synchronize_session=False)
+        )
+        logger.info("profile_content_cleared", user_id=str(user_id))
+    return ClearedProfile(changed=changed, avatar_media_id=row.avatar_media_id)
+
+
+# ---------------------------------------------------------------------------
+# Phase 4: account management (password, profile, freeze, reactivation, deletion)
+# ---------------------------------------------------------------------------
+
+# Columns of a profile edit (``PATCH /account/profile``).
+PROFILE_FIELDS: Final = frozenset({"username", "display_name", "bio", "location_label"})
+
+
+async def admit_reauth(user_id: uuid.UUID, *, settings: AccountSettings) -> None:
+    """Count one re-authentication of ``user_id`` (limiter ``account-reauth``); 429 over it."""
+    await enforce_user_limit(REAUTH_LIMITER, settings.reauth_limit, user_id)
+
+
+@dataclass(frozen=True, slots=True)
+class ReauthCandidate:
+    """An active account about to re-authenticate.
+
+    ``account_key`` is the per-account rate limiting key of its e-mail
+    (:func:`account_key`); ``email`` feeds the password policy check.
+    """
+
+    candidate: LoginCandidate
+    account_key: str
+    email: str = field(repr=False)
+
+
+async def password_candidate(session: AsyncSession, user_id: uuid.UUID) -> ReauthCandidate | None:
+    """The credentials of ``user_id`` as read before verification; ``None`` unless active."""
+    row = (
+        await session.execute(
+            sa.select(User.email, User.password_hash).where(
+                User.id == user_id, User.status == UserStatus.ACTIVE
+            )
+        )
+    ).one_or_none()
+    if row is None or row.email is None or row.password_hash is None:
+        return None
+    return ReauthCandidate(
+        candidate=LoginCandidate(user_id=user_id, password_hash=row.password_hash),
+        account_key=account_key(row.email),
+        email=row.email,
+    )
+
+
+async def lock_reauthenticated(session: AsyncSession, candidate: LoginCandidate) -> None:
+    """Lock the users row (``FOR NO KEY UPDATE``) and re-check the verified credentials.
+
+    The first statement of a re-authenticated write (password change,
+    freeze, deletion): an account that is no longer active (frozen, banned or
+    deleted by a concurrent request), or whose password hash changed since it
+    was read for the verification (a concurrent password change), is 403
+    ``invalid_password``: the re-authentication no longer holds.
+    """
+    row = (
+        await session.execute(
+            sa.select(User.status, User.password_hash)
+            .where(User.id == candidate.user_id)
+            .with_for_update(key_share=True)
+        )
+    ).one_or_none()
+    if (
+        row is None
+        or row.status is not UserStatus.ACTIVE
+        or row.password_hash != candidate.password_hash
+    ):
+        raise InvalidPasswordError
+
+
+def check_new_password(
+    toolkit: AuthToolkit, *, current_password: str, new_password: str, email: str
+) -> None:
+    """Validate a new password: 422 ``password_unchanged`` when it equals the current one
+    after NFKC normalisation, 422 ``weak_password`` (with the issue codes) when it
+    violates the password policy."""
+    if unicodedata.normalize("NFKC", new_password) == unicodedata.normalize(
+        "NFKC", current_password
+    ):
+        raise PasswordUnchangedError
+    issues = check_password_policy(
+        new_password, min_length=toolkit.settings.password_min_length, email=email
+    )
+    if issues:
+        raise WeakPasswordError(issues)
+
+
+@dataclass(frozen=True, slots=True)
+class AccountProfile:
+    """The caller's own account with its profile (``GET /account``)."""
+
+    id: uuid.UUID
+    email: str = field(repr=False)
+    role: UserRole
+    status: UserStatus
+    username: str
+    display_name: str | None
+    bio: str | None
+    location_label: str | None
+    avatar_url: str | None
+    avatar_media_id: uuid.UUID | None
+    specialties: tuple[str, ...]
+    created_at: datetime
+
+
+async def get_account_profile(session: AsyncSession, user_id: uuid.UUID) -> AccountProfile | None:
+    """The account of ``user_id`` with its full profile; ``None`` when deleted or unknown."""
+    row = (
+        await session.execute(
+            sa.select(
+                User.email,
+                User.role,
+                User.status,
+                User.created_at,
+                UserProfile.username,
+                UserProfile.display_name,
+                UserProfile.bio,
+                UserProfile.location_label,
+                UserProfile.avatar_key,
+                UserProfile.avatar_media_id,
+            )
+            .join(UserProfile, UserProfile.user_id == User.id)
+            .where(User.id == user_id)
+        )
+    ).one_or_none()
+    if row is None or row.email is None:
+        return None
+    specialties = await get_expert_specialties(session, user_id)
+    return AccountProfile(
+        id=user_id,
+        email=row.email,
+        role=row.role,
+        status=row.status,
+        username=row.username,
+        display_name=row.display_name,
+        bio=row.bio,
+        location_label=row.location_label,
+        avatar_url=_avatar_url(row.avatar_key),
+        avatar_media_id=row.avatar_media_id,
+        specialties=tuple(sorted(specialties)),
+        created_at=row.created_at,
+    )
+
+
+async def update_profile(
+    session: AsyncSession, user_id: uuid.UUID, changes: Mapping[str, str | None]
+) -> None:
+    """Write profile fields (``username``, ``display_name``, ``bio``, ``location_label``).
+
+    Values are already normalised and moderated by the caller. Runs in a
+    savepoint, so a username taken concurrently (``uq_user_profiles_username``)
+    raises :class:`UsernameTakenError` and leaves the transaction usable. An
+    account without a profile (anonymised) changes nothing.
+    """
+    unknown = set(changes) - PROFILE_FIELDS
+    if unknown:
+        msg = f"not profile fields: {sorted(unknown)}"
+        raise ValueError(msg)
+    if not changes:
+        return
+    try:
+        async with session.begin_nested():
+            await session.execute(
+                sa.update(UserProfile)
+                .where(UserProfile.user_id == user_id)
+                .values(**dict(changes), updated_at=sa.func.now())
+                .execution_options(synchronize_session=False)
+            )
+    except IntegrityError as exc:
+        if violated_constraint(exc) == USERNAME_UNIQUE_CONSTRAINT:
+            raise UsernameTakenError from None
+        raise
+    logger.info("profile_updated", user_id=str(user_id), fields=sorted(changes))
+
+
+async def change_password(
+    session: AsyncSession,
+    toolkit: AuthToolkit,
+    candidate: LoginCandidate,
+    *,
+    new_password_hash: str,
+) -> TokenGrant:
+    """Store a new password and end every other session (decision D42).
+
+    ``UPDATE users SET password_hash = :new, token_version = token_version + 1
+    WHERE id = :u AND status = 'active' AND password_hash = :old``: a
+    concurrent credential change or status change makes it 403
+    ``invalid_password``. Every live refresh token is revoked
+    (``password_changed``) and a new token family is issued for the caller.
+    Call :func:`invalidate_auth_state` after the commit.
+    """
+    row = (
+        await session.execute(
+            sa.update(User)
+            .where(
+                User.id == candidate.user_id,
+                User.status == UserStatus.ACTIVE,
+                User.password_hash == candidate.password_hash,
+            )
+            .values(password_hash=new_password_hash, token_version=User.token_version + 1)
+            .returning(User.role, User.token_version)
+            .execution_options(synchronize_session=False)
+        )
+    ).one_or_none()
+    if row is None:
+        raise InvalidPasswordError
+    revoked = await _revoke_user_tokens(
+        session, candidate.user_id, RefreshTokenRevokeReason.PASSWORD_CHANGED
+    )
+    now = await _database_now(session)
+    grant, _ = await _issue_tokens(
+        session,
+        toolkit,
+        user_id=candidate.user_id,
+        role=row.role,
+        token_version=row.token_version,
+        family_id=uuid7(),
+        now=now,
+    )
+    logger.info("password_changed", user_id=str(candidate.user_id), revoked=revoked)
+    return grant
+
+
+async def reactivate_account(
+    session: AsyncSession,
+    toolkit: AuthToolkit,
+    candidate: LoginCandidate,
+    *,
+    new_password_hash: str | None = None,
+) -> IssuedSession:
+    """Finish ``POST /auth/reactivate`` after the password was verified (decision D47).
+
+    Locks the users row (``FOR NO KEY UPDATE``). A password changed (or an
+    account deleted) since the verification is 401 ``invalid_credentials``,
+    a banned account 403 ``account_banned`` (only a moderator lifts a ban).
+    A frozen account becomes active again (``frozen_at`` NULL,
+    ``token_version + 1``); an active one behaves as a login. Either way
+    ``last_login_at`` is set, an outdated hash is replaced and a new token
+    family starts. Call :func:`invalidate_auth_state` after the commit.
+    """
+    row = (
+        await session.execute(
+            sa.select(User.role, User.status, User.token_version, User.password_hash)
+            .where(User.id == candidate.user_id)
+            .with_for_update(key_share=True)
+        )
+    ).one_or_none()
+    if row is None or row.password_hash != candidate.password_hash:
+        raise InvalidCredentialsError
+    if row.status is UserStatus.BANNED:
+        logger.info(
+            "reactivation_rejected", reason="account_banned", user_id=str(candidate.user_id)
+        )
+        raise AccountBannedError
+    if row.status not in {UserStatus.ACTIVE, UserStatus.FROZEN}:
+        raise InvalidCredentialsError
+    now = await _database_now(session)
+    values: dict[str, Any] = {"last_login_at": now}
+    token_version = row.token_version
+    if row.status is UserStatus.FROZEN:
+        token_version += 1
+        values.update(status=UserStatus.ACTIVE, frozen_at=None, token_version=token_version)
+    if new_password_hash is not None:
+        values["password_hash"] = new_password_hash
+    await session.execute(
+        sa.update(User)
+        .where(User.id == candidate.user_id)
+        .values(**values)
+        .execution_options(synchronize_session=False)
+    )
+    tokens, _ = await _issue_tokens(
+        session,
+        toolkit,
+        user_id=candidate.user_id,
+        role=row.role,
+        token_version=token_version,
+        family_id=uuid7(),
+        now=now,
+    )
+    logger.info(
+        "account_reactivated",
+        user_id=str(candidate.user_id),
+        was_frozen=row.status is UserStatus.FROZEN,
+    )
+    account = await get_account(session, candidate.user_id)
+    if account is None:
+        raise InvalidCredentialsError
+    return IssuedSession(account=account, tokens=tokens)
+
+
+async def begin_account_deletion(session: AsyncSession, user_id: uuid.UUID) -> datetime | None:
+    """Transaction 1 of an account deletion, auth part (decision D48).
+
+    Tombstones the users row (``status = 'deleted'``; e-mail, password hash,
+    login and verification times wiped; role ``user``; ``token_version + 1``;
+    ``deleted_at = now()``), revokes every live refresh token
+    (``account_deleted``), deletes the profile (the username is released at
+    once) and the user's own expert specialties. Returns ``deleted_at``, or
+    ``None`` when the account was already deleted (nothing changes). The
+    caller holds the users row lock (:func:`lock_reauthenticated`), commits,
+    then calls :func:`invalidate_auth_state`.
+    """
+    deleted_at: datetime | None = await session.scalar(
+        sa.update(User)
+        .where(User.id == user_id, User.status != UserStatus.DELETED)
+        .values(
+            status=UserStatus.DELETED,
+            email=None,
+            password_hash=None,
+            role=UserRole.USER,
+            token_version=User.token_version + 1,
+            deleted_at=sa.func.now(),
+            frozen_at=None,
+            email_verified_at=None,
+            last_login_at=None,
+        )
+        .returning(User.deleted_at)
+        .execution_options(synchronize_session=False)
+    )
+    if deleted_at is None:
+        return None
+    revoked = await _revoke_user_tokens(session, user_id, RefreshTokenRevokeReason.ACCOUNT_DELETED)
+    await session.execute(
+        sa.delete(UserProfile)
+        .where(UserProfile.user_id == user_id)
+        .execution_options(synchronize_session=False)
+    )
+    await session.execute(
+        sa.delete(ExpertSpecialty)
+        .where(ExpertSpecialty.user_id == user_id)
+        .execution_options(synchronize_session=False)
+    )
+    logger.info("account_deleted", user_id=str(user_id), revoked=revoked)
+    return deleted_at
+
+
+@dataclass(frozen=True, slots=True)
+class DeletionState:
+    """Where a deleted account's erasure stands (the erasure consumer's checks)."""
+
+    status: UserStatus
+    deleted_at: datetime | None
+    erased_at: datetime | None
+
+
+async def deletion_state(session: AsyncSession, user_id: uuid.UUID) -> DeletionState | None:
+    """Status, ``deleted_at`` and ``erased_at`` of ``user_id``; ``None`` for an unknown id."""
+    row = (
+        await session.execute(
+            sa.select(User.status, User.deleted_at, User.erased_at).where(User.id == user_id)
+        )
+    ).one_or_none()
+    if row is None:
+        return None
+    return DeletionState(status=row.status, deleted_at=row.deleted_at, erased_at=row.erased_at)
+
+
+async def users_pending_erasure(
+    session: AsyncSession, *, deleted_before: datetime, limit: int
+) -> list[uuid.UUID]:
+    """Deleted accounts whose erasure has not completed, deleted before ``deleted_before``.
+
+    Oldest deletion first (``ix_users_pending_erasure``); at most ``limit``.
+    """
+    rows = await session.scalars(
+        sa.select(User.id)
+        .where(
+            User.status == UserStatus.DELETED,
+            User.erased_at.is_(None),
+            User.deleted_at < deleted_before,
+        )
+        .order_by(User.deleted_at, User.id)
+        .limit(limit)
+    )
+    return list(rows)
+
+
+async def erase_refresh_tokens(session: AsyncSession, user_id: uuid.UUID, *, limit: int) -> int:
+    """Delete at most ``limit`` refresh token rows of ``user_id``; 0 when none is left."""
+    victims = (
+        sa.select(RefreshToken.id)
+        .where(RefreshToken.user_id == user_id)
+        .order_by(RefreshToken.id)
+        .limit(limit)
+        .scalar_subquery()
+    )
+    deleted = await session.execute(
+        sa.delete(RefreshToken)
+        .where(RefreshToken.id.in_(victims))
+        .returning(RefreshToken.id)
+        .execution_options(synchronize_session=False)
+    )
+    return len(deleted.all())
+
+
+async def mark_erased(session: AsyncSession, user_id: uuid.UUID) -> None:
+    """Record that a deleted account's erasure completed (``erased_at = now()``, kept if set)."""
+    await session.execute(
+        sa.update(User)
+        .where(
+            User.id == user_id,
+            User.status == UserStatus.DELETED,
+            User.erased_at.is_(None),
+        )
+        .values(erased_at=sa.func.now())
+        .execution_options(synchronize_session=False)
+    )

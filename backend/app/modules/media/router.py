@@ -4,6 +4,7 @@
   for it (201). Bearer required; purpose ``observation`` also needs the
   ``observation:submit`` permission. Rate limited per user
   (``media.uploads_per_window`` per ``media.upload_window_seconds``).
+  Avatars are capped at ``account.avatar_max_bytes``.
 
 The upload is confirmed by the feature that uses the file (e.g. observation
 create calls :func:`app.modules.media.service.confirm_upload`), not here.
@@ -52,13 +53,15 @@ async def request_upload(
         Permission.OBSERVATION_SUBMIT
     ):
         raise PermissionDeniedError
-    await service.admit_upload(principal.user_id, settings=_settings(request).media)
+    settings = _settings(request)
+    await service.admit_upload(principal.user_id, settings=settings.media)
     ticket = await service.create_upload(
         session,
         owner_id=principal.user_id,
         purpose=purpose,
         content_type=body.content_type,
         byte_size=body.byte_size,
+        max_bytes=settings.account.avatar_max_bytes if purpose is MediaPurpose.AVATAR else None,
     )
     await session.commit()
     response.headers["Cache-Control"] = _NO_STORE

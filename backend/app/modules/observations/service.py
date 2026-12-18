@@ -25,11 +25,14 @@ Submission (``POST /observations``, composed by the router)
 Visibility
 ----------
 The observer sees their observation in every status until they delete it.
-Everyone else (anonymous callers included) sees it only when it is
-``verified``, not deleted and ``public``. Followers-only and private
-observations stay owner-only until the social module (Phase 4) can tell who
-follows whom. Anything not visible is 404 ``observation_not_found``, so the
-existence of a private observation is never revealed.
+Everyone else sees it only when it is ``verified``, not deleted, the observer
+is not block-related to the viewer (either direction), and its content is
+``public``, or ``followers`` with the viewer an accepted follower of an
+active observer (:func:`viewable_observation_ids`; the viewer's relations
+come from the social module as :class:`~app.core.viewer.ViewerRelations`,
+this module never imports ``social``). Anything not visible is 404
+``observation_not_found``, so the existence of a private observation is
+never revealed.
 
 Location privacy
 ----------------
@@ -60,7 +63,7 @@ from __future__ import annotations
 
 import math
 import uuid
-from collections.abc import Awaitable, Callable, Iterable, Mapping
+from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any, Final
@@ -72,7 +75,8 @@ from geoalchemy2.shape import to_shape
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.orm import undefer
 
 from app.core import geo as core_geo
 from app.core.config import GeoSettings
@@ -82,8 +86,14 @@ from app.core.errors import ConflictError, NotFoundError, ValidationError
 from app.core.geo import SRID_WGS84
 from app.core.orm import uuid7, uuid_array_param, uuid_in
 from app.core.pagination import CursorCodec, keyset_condition, paginate
-from app.events.events import ObservationDeleted, ObservationSubmitted
+from app.core.viewer import ViewerRelations
+from app.events.events import (
+    ObservationDeleted,
+    ObservationSubmitted,
+    ObservationVisibilityChanged,
+)
 from app.events.outbox import record_event
+from app.modules.auth import service as auth_service
 from app.modules.observations.enums import (
     LocationSource,
     ObservationStatus,
@@ -94,6 +104,7 @@ from app.modules.observations.geo import (
     cell_to_str,
     generalize_location,
     point_wkb,
+    regeneralize,
     validate_coordinates,
 )
 from app.modules.observations.models import Observation
@@ -108,6 +119,10 @@ OBSERVED_AT_MAX_AHEAD: Final = timedelta(minutes=5)
 OBSERVED_AT_MIN: Final = datetime(1900, 1, 1, tzinfo=UTC)
 # Cursor scope of ``GET /observations/mine`` (sort key: created_at, id).
 MINE_CURSOR_SCOPE: Final = "observations.mine"
+# Cursor scope of ``GET /species/{species_id}/observations`` (key: verified_at, id; descending).
+SPECIES_CURSOR_SCOPE: Final = "observations.species"
+# Scan rounds of one species page: a round tops up rows dropped for inactive observers.
+SPECIES_SCAN_ROUNDS: Final = 3
 MEDIA_UNIQUE_CONSTRAINT: Final = "uq_observations_media_id"
 
 
@@ -141,6 +156,11 @@ class InvalidObservedAtError(ValidationError):
     default_detail = (
         "observed_at must not be more than 5 minutes in the future or before the year 1900."
     )
+
+
+class EmptyVisibilityUpdateError(ValidationError):
+    default_code = "empty_update"
+    default_detail = "Send visibility and/or location_visibility."
 
 
 class MediaAlreadyUsedError(ConflictError):
@@ -344,31 +364,108 @@ def is_media_conflict(error: IntegrityError) -> bool:
 # --- Reading --------------------------------------------------------------------
 
 
-def _visible_to(viewer_id: uuid.UUID | None) -> sa.ColumnElement[bool]:
-    public = sa.and_(
-        Observation.status == ObservationStatus.VERIFIED,
-        Observation.visibility == ContentVisibility.PUBLIC,
+def _may_view(
+    *,
+    viewer: ViewerRelations,
+    owner_id: uuid.UUID,
+    status: ObservationStatus,
+    visibility: ContentVisibility,
+    deleted: bool,
+    owner_active: Callable[[uuid.UUID], bool],
+) -> bool:
+    """The observation read rule (module docstring) over one observation's facts."""
+    if deleted:
+        return False
+    if viewer.is_self(owner_id):
+        return True
+    if viewer.blocks(owner_id) or status is not ObservationStatus.VERIFIED:
+        return False
+    if visibility is ContentVisibility.PUBLIC:
+        return True
+    return (
+        visibility is ContentVisibility.FOLLOWERS
+        and viewer.follows(owner_id)
+        and owner_active(owner_id)
     )
-    if viewer_id is None:
-        return public
-    return sa.or_(Observation.user_id == viewer_id, public)
+
+
+async def _active_followed_owners(
+    session: AsyncSession,
+    viewer: ViewerRelations,
+    rows: Iterable[tuple[uuid.UUID, ContentVisibility]],
+) -> set[uuid.UUID]:
+    """Active owners among the followers-only rows the viewer could see as a follower."""
+    candidates = {
+        owner_id
+        for owner_id, visibility in rows
+        if visibility is ContentVisibility.FOLLOWERS
+        and viewer.follows(owner_id)
+        and not viewer.is_self(owner_id)
+    }
+    return await auth_service.active_user_ids(session, candidates) if candidates else set()
+
+
+async def viewable_observation_ids(
+    session: AsyncSession, viewer: ViewerRelations, ids: Iterable[uuid.UUID]
+) -> set[uuid.UUID]:
+    """The ids among ``ids`` that ``viewer`` may read (the module docstring rule).
+
+    Live, and: the viewer is the observer; or the observer is not
+    block-related to the viewer, the observation is verified, and its content
+    is public, or followers-only with the viewer an accepted follower of an
+    active observer.
+    """
+    wanted = list(set(ids))
+    if not wanted:
+        return set()
+    rows = (
+        await session.execute(
+            sa.select(
+                Observation.id, Observation.user_id, Observation.status, Observation.visibility
+            ).where(uuid_in(Observation.id, wanted), Observation.deleted_at.is_(None))
+        )
+    ).all()
+    active = await _active_followed_owners(
+        session, viewer, ((row.user_id, ContentVisibility(row.visibility)) for row in rows)
+    )
+    return {
+        row.id
+        for row in rows
+        if _may_view(
+            viewer=viewer,
+            owner_id=row.user_id,
+            status=ObservationStatus(row.status),
+            visibility=ContentVisibility(row.visibility),
+            deleted=False,
+            owner_active=active.__contains__,
+        )
+    }
 
 
 async def get_visible_observation(
-    session: AsyncSession, observation_id: uuid.UUID, *, viewer_id: uuid.UUID | None
+    session: AsyncSession, observation_id: uuid.UUID, *, viewer: ViewerRelations
 ) -> Observation:
-    """The observation if ``viewer_id`` (``None``: anonymous) may see it, else 404.
+    """The observation if ``viewer`` may read it (:func:`viewable_observation_ids`), else 404.
 
     Deleted observations are invisible to everyone, their observer included.
     """
     observation: Observation | None = await session.scalar(
         sa.select(Observation).where(
-            Observation.id == observation_id,
-            Observation.deleted_at.is_(None),
-            _visible_to(viewer_id),
+            Observation.id == observation_id, Observation.deleted_at.is_(None)
         )
     )
     if observation is None:
+        raise ObservationNotFoundError
+    visibility = ContentVisibility(observation.visibility)
+    active = await _active_followed_owners(session, viewer, [(observation.user_id, visibility)])
+    if not _may_view(
+        viewer=viewer,
+        owner_id=observation.user_id,
+        status=ObservationStatus(observation.status),
+        visibility=visibility,
+        deleted=False,
+        owner_active=active.__contains__,
+    ):
         raise ObservationNotFoundError
     return observation
 
@@ -457,23 +554,86 @@ def public_location(observation: Observation) -> PublicLocation:
 # --- Deletion -------------------------------------------------------------------
 
 
+def _with_raw_location(query: sa.Select[Any]) -> sa.Select[Any]:
+    """``query`` loading the raw point and altitude too (re-generalisation only)."""
+    return query.options(undefer(Observation.raw_location), undefer(Observation.altitude_m))
+
+
 async def lock_own_observation(
-    session: AsyncSession, observation_id: uuid.UUID, *, user_id: uuid.UUID
+    session: AsyncSession,
+    observation_id: uuid.UUID,
+    *,
+    user_id: uuid.UUID,
+    with_location: bool = False,
 ) -> Observation:
     """The caller's observation, locked ``FOR UPDATE`` and freshly loaded; else 404.
 
     The lock serialises a deletion with the verification pipeline's finalise
     step and with expert decisions (both lock the row too).
+    ``with_location`` also loads the raw point and altitude, for a
+    re-generalisation (:func:`change_visibility`); nothing else needs them.
     """
-    observation: Observation | None = await session.scalar(
+    query = (
         sa.select(Observation)
         .where(Observation.id == observation_id, Observation.user_id == user_id)
         .with_for_update()
         .execution_options(populate_existing=True)
     )
+    if with_location:
+        query = _with_raw_location(query)
+    observation: Observation | None = await session.scalar(query)
     if observation is None:
         raise ObservationNotFoundError
     return observation
+
+
+async def remove_by_moderator(
+    session: AsyncSession, observation_id: uuid.UUID, *, now: datetime
+) -> uuid.UUID | None:
+    """Delete an observation for a moderator (report resolution).
+
+    Locks the row ``FOR UPDATE`` and soft-deletes it (recording
+    ``observation.deleted``). Returns the owner's id, or ``None`` when the
+    observation is unknown or already deleted. After the commit the caller
+    runs :func:`sync_media_visibility`.
+    """
+    observation: Observation | None = await session.scalar(
+        sa.select(Observation)
+        .where(Observation.id == observation_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if observation is None or not soft_delete(session, observation, now=now):
+        return None
+    # Written now: a later read in this transaction (sessions do not autoflush,
+    # and the lock above re-reads with populate_existing) sees the deletion.
+    await session.flush()
+    logger.info("observation_removed_by_moderator", observation_id=str(observation_id))
+    return observation.user_id
+
+
+def desired_media_visibility(
+    *, status: ObservationStatus, visibility: ContentVisibility, deleted: bool
+) -> ContentVisibility:
+    """PUBLIC only for verified, public, non-deleted observations; PRIVATE otherwise."""
+    if status is ObservationStatus.VERIFIED and visibility is ContentVisibility.PUBLIC:
+        return ContentVisibility.PRIVATE if deleted else ContentVisibility.PUBLIC
+    return ContentVisibility.PRIVATE
+
+
+async def sync_media_visibility(
+    session_factory: async_sessionmaker[AsyncSession], observation_id: uuid.UUID
+) -> bool:
+    """Put the observation's photo derivatives where its committed state says.
+
+    Delegates to
+    :func:`app.modules.observations.verification.pipeline.sync_media_visibility`
+    (imported here at call time: the pipeline module imports this one).
+    Call it after the change was committed; returns whether derivatives moved.
+    """
+    from app.modules.observations.verification import pipeline  # noqa: PLC0415
+
+    return await pipeline.sync_media_visibility(session_factory, observation_id)
 
 
 def soft_delete(session: AsyncSession, observation: Observation, *, now: datetime) -> bool:
@@ -551,7 +711,13 @@ class ProjectionFacts:
 @dataclass(frozen=True, slots=True)
 class MapPointRow:
     """A verified, public, non-sensitive observation shown as a map point
-    (public representation of the location; ``category_code`` of the species)."""
+    (public representation of the location; ``category_code`` of the species).
+
+    ``location_visibility`` is the effective visibility (``exact`` or
+    ``generalized``; hidden locations are never map points) and ``cell`` the H3
+    cell (hex) whose centre a generalized point is (``None`` for an exact
+    point): the cell adds nothing to what the point already shows.
+    """
 
     observation_id: uuid.UUID
     species_id: uuid.UUID
@@ -560,6 +726,8 @@ class MapPointRow:
     longitude: float
     observed_at: datetime
     media_id: uuid.UUID
+    location_visibility: LocationVisibility = LocationVisibility.EXACT
+    cell: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -777,9 +945,18 @@ def _map_point_columns() -> tuple[Any, ...]:
         Observation.species_id,
         Observation.observed_at,
         Observation.media_id,
+        Observation.location_visibility,
+        Observation.generalized_grid_id,
         _public_latitude(),
         _public_longitude(),
     )
+
+
+def _map_point_cell(location_visibility: LocationVisibility, grid_id: int) -> str | None:
+    """The cell a generalized point is the centre of; ``None`` for an exact point."""
+    if location_visibility is LocationVisibility.GENERALIZED:
+        return cell_to_str(grid_id)
+    return None
 
 
 async def _map_points(
@@ -791,19 +968,25 @@ async def _map_points(
         if category_code is not None
         else await _categories_of(session, rows)
     )
-    return [
-        MapPointRow(
-            observation_id=row.id,
-            species_id=row.species_id,
-            category_code=categories[row.species_id],
-            latitude=float(row.public_latitude),
-            longitude=float(row.public_longitude),
-            observed_at=row.observed_at,
-            media_id=row.media_id,
+    points: list[MapPointRow] = []
+    for row in rows:
+        if row.species_id not in categories:
+            continue
+        location_visibility = LocationVisibility(row.location_visibility)
+        points.append(
+            MapPointRow(
+                observation_id=row.id,
+                species_id=row.species_id,
+                category_code=categories[row.species_id],
+                latitude=float(row.public_latitude),
+                longitude=float(row.public_longitude),
+                observed_at=row.observed_at,
+                media_id=row.media_id,
+                location_visibility=location_visibility,
+                cell=_map_point_cell(location_visibility, row.generalized_grid_id),
+            )
         )
-        for row in rows
-        if row.species_id in categories
-    ]
+    return points
 
 
 def _any_species(ids: list[uuid.UUID]) -> sa.ColumnElement[bool]:
@@ -925,8 +1108,8 @@ async def recent_public_near(
     return await _map_points(session, query, None)
 
 
-# Built once: every feed page and recent-nearby read runs it (public columns only).
-_OBSERVATION_CARDS: Final = sa.select(
+# The columns of an :class:`ObservationCard` (public columns only).
+_OBSERVATION_CARD_COLUMNS: Final = sa.select(
     Observation.id,
     Observation.user_id,
     Observation.species_id,
@@ -942,7 +1125,11 @@ _OBSERVATION_CARDS: Final = sa.select(
     Observation.status,
     _public_latitude(),
     _public_longitude(),
-).where(Observation.id == sa.any_(uuid_array_param("observation_ids")))
+)
+# Built once: every feed page and recent-nearby read runs it.
+_OBSERVATION_CARDS: Final = _OBSERVATION_CARD_COLUMNS.where(
+    Observation.id == sa.any_(uuid_array_param("observation_ids"))
+)
 
 
 def _observation_card(row: Any, categories: Mapping[uuid.UUID, str]) -> ObservationCard:
@@ -1009,6 +1196,117 @@ async def observation_cards_with_species(
     return {row.id: _observation_card(row, categories) for row in rows}, species
 
 
+async def cards_visible_to(
+    session: AsyncSession, viewer: ViewerRelations, ids: Iterable[uuid.UUID]
+) -> dict[uuid.UUID, ObservationCard]:
+    """:func:`observation_cards` restricted to what ``viewer`` may read
+    (the rule of :func:`viewable_observation_ids`)."""
+    cards = await observation_cards(session, ids)
+    active = await _active_followed_owners(
+        session, viewer, ((card.user_id, card.visibility) for card in cards.values())
+    )
+    return {
+        observation_id: card
+        for observation_id, card in cards.items()
+        if _may_view(
+            viewer=viewer,
+            owner_id=card.user_id,
+            status=card.status,
+            visibility=card.visibility,
+            deleted=card.is_deleted,
+            owner_active=active.__contains__,
+        )
+    }
+
+
+def _readable_by(viewer: ViewerRelations) -> sa.ColumnElement[bool]:
+    """SQL form of the content part of :func:`_may_view` for verified, live rows:
+    the viewer's own, or not block-related and public, or followers-only of an
+    accepted followee (the observer's activity is checked separately)."""
+    shared = sa.or_(
+        Observation.visibility == ContentVisibility.PUBLIC,
+        sa.and_(
+            Observation.visibility == ContentVisibility.FOLLOWERS,
+            Observation.user_id == sa.any_(_uuid_array(viewer.followee_ids)),
+        ),
+    )
+    if viewer.blocked_ids:
+        shared = sa.and_(shared, Observation.user_id != sa.all_(_uuid_array(viewer.blocked_ids)))
+    if viewer.user_id is None:
+        return shared
+    return sa.or_(Observation.user_id == viewer.user_id, shared)
+
+
+def _uuid_array(ids: Iterable[uuid.UUID]) -> sa.BindParameter[Any]:
+    return sa.bindparam(None, sorted(ids), type_=ARRAY(PG_UUID(as_uuid=True)))
+
+
+async def list_species_observations(
+    session: AsyncSession,
+    species_id: uuid.UUID,
+    *,
+    viewer: ViewerRelations,
+    limit: int,
+    codec: CursorCodec,
+    cursor: str | None = None,
+) -> tuple[list[ObservationCard], str | None]:
+    """The verified observations of ``species_id`` that ``viewer`` may read, newest
+    verification first (``verified_at DESC, id DESC``, cursor scope
+    :data:`SPECIES_CURSOR_SCOPE`).
+
+    The rule of :func:`viewable_observation_ids` in SQL (verified, live, the
+    viewer's own, or public, or followers-only of an accepted followee, never
+    block-related), and only observers whose account is active (the viewer's
+    own rows always). One query per scan round plus one for the observers'
+    status; a round only tops up rows dropped for an inactive observer, at most
+    :data:`SPECIES_SCAN_ROUNDS` rounds, so a page may be shorter than ``limit``
+    while ``next_cursor`` is set. A tampered or foreign cursor is 422
+    ``invalid_cursor``.
+    """
+    position = codec.decode_optional(
+        cursor, scope=SPECIES_CURSOR_SCOPE, types=(datetime, uuid.UUID)
+    )
+    conditions = [
+        Observation.species_id == species_id,
+        *_verified_live(),
+        Observation.verified_at.is_not(None),
+        _readable_by(viewer),
+    ]
+    key = (Observation.verified_at.expression, Observation.id.expression)
+    kept: list[Any] = []
+    more = True
+    for _ in range(SPECIES_SCAN_ROUNDS):
+        wanted = limit - len(kept)
+        query = _OBSERVATION_CARD_COLUMNS.where(*conditions)
+        if position is not None:
+            query = query.where(keyset_condition(key, position, descending=True))
+        rows = (
+            await session.execute(
+                query.order_by(Observation.verified_at.desc(), Observation.id.desc()).limit(
+                    wanted + 1
+                )
+            )
+        ).all()
+        more = len(rows) > wanted
+        taken = rows[:wanted]
+        others = {row.user_id for row in taken if not viewer.is_self(row.user_id)}
+        active = await auth_service.active_user_ids(session, others) if others else set()
+        for row in taken:
+            position = (row.verified_at, row.id)
+            if viewer.is_self(row.user_id) or row.user_id in active:
+                kept.append(row)
+        if not more or len(kept) >= limit:
+            break
+    categories = await _categories_of(session, kept)
+    cards = [_observation_card(row, categories) for row in kept]
+    next_cursor = (
+        codec.encode(SPECIES_CURSOR_SCOPE, list(position))
+        if more and position is not None
+        else None
+    )
+    return cards, next_cursor
+
+
 def _public_content() -> list[sa.ColumnElement[bool]]:
     return [*_verified_live(), Observation.visibility == ContentVisibility.PUBLIC]
 
@@ -1041,3 +1339,332 @@ async def public_observation_media_ids(
         )
     )
     return set(rows)
+
+
+@dataclass(frozen=True, slots=True)
+class PublicPhotoOwner:
+    """The verified, live, content-public observation a photo belongs to."""
+
+    observation_id: uuid.UUID
+    user_id: uuid.UUID
+
+
+async def public_photo_owners(
+    session: AsyncSession, media_ids: Iterable[uuid.UUID]
+) -> dict[uuid.UUID, PublicPhotoOwner]:
+    """For the media among ``media_ids`` that are the photo of a verified, non-deleted,
+    content-public observation: that observation and its observer (event galleries
+    credit them). Other media are absent."""
+    wanted = set(media_ids)
+    if not wanted:
+        return {}
+    rows = await session.execute(
+        sa.select(Observation.media_id, Observation.id, Observation.user_id).where(
+            uuid_in(Observation.media_id, wanted), *_public_content()
+        )
+    )
+    return {
+        row.media_id: PublicPhotoOwner(observation_id=row.id, user_id=row.user_id) for row in rows
+    }
+
+
+# --- Visibility changes (Phase 4) -----------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class VisibilityChange:
+    """Result of :func:`change_visibility`.
+
+    ``changed``: the stored visibility changed and
+    ``observation.visibility_changed`` was recorded. ``media_target_changed``:
+    the bucket the photo derivatives belong in
+    (:func:`desired_media_visibility`) changed; the caller then runs
+    :func:`sync_media_visibility` after the commit.
+    """
+
+    observation: Observation
+    changed: bool
+    media_target_changed: bool
+
+
+def _media_target(observation: Observation) -> ContentVisibility:
+    return desired_media_visibility(
+        status=ObservationStatus(observation.status),
+        visibility=ContentVisibility(observation.visibility),
+        deleted=observation.deleted_at is not None,
+    )
+
+
+def _request_location(
+    observation: Observation, requested: LocationVisibility, *, geo: GeoSettings
+) -> bool:
+    """Ask for ``requested`` and re-generalise the public location; whether it changed.
+
+    The platform may hide more than asked: a sensitive (or not yet verified,
+    fail closed) observation asked to be ``exact`` stays ``generalized``.
+    """
+    if LocationVisibility(observation.requested_location_visibility) is requested:
+        return False
+    observation.requested_location_visibility = requested
+    regeneralize(observation, sensitive=observation.is_location_sensitive, geo=geo)
+    return True
+
+
+async def change_visibility(
+    session: AsyncSession,
+    observation_id: uuid.UUID,
+    *,
+    user_id: uuid.UUID,
+    visibility: ContentVisibility | None,
+    location_visibility: LocationVisibility | None,
+    geo: GeoSettings,
+    now: datetime,
+) -> VisibilityChange:
+    """``PATCH /observations/{id}``: change the owner's content and/or location visibility.
+
+    Locks the caller's observation ``FOR UPDATE`` (the lock of deletion,
+    finalisation and expert decisions; the raw point is loaded only when the
+    location changes); another user's, unknown or deleted: 404
+    ``observation_not_found``. The location is re-generalised from the raw
+    point with the stored sensitivity. When anything changed, the ORM bumps
+    ``version_id`` (a concurrent expert decision fails with ``stale_version``)
+    and ``observation.visibility_changed`` is recorded. The caller commits.
+    """
+    observation = await lock_own_observation(
+        session, observation_id, user_id=user_id, with_location=location_visibility is not None
+    )
+    if observation.deleted_at is not None:
+        raise ObservationNotFoundError
+    target_before = _media_target(observation)
+    changed = False
+    if location_visibility is not None:
+        changed = _request_location(observation, LocationVisibility(location_visibility), geo=geo)
+    if visibility is not None and ContentVisibility(observation.visibility) is not visibility:
+        observation.visibility = visibility
+        changed = True
+    if changed:
+        record_event(
+            session,
+            ObservationVisibilityChanged(
+                observation_id=observation.id, user_id=observation.user_id, changed_at=now
+            ),
+        )
+        await session.flush()
+        logger.info(
+            "observation_visibility_changed",
+            observation_id=str(observation.id),
+            visibility=ContentVisibility(observation.visibility).value,
+            location_visibility=LocationVisibility(observation.location_visibility).value,
+        )
+    return VisibilityChange(
+        observation=observation,
+        changed=changed,
+        media_target_changed=_media_target(observation) is not target_before,
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class PreferenceBatch:
+    """One batch of :func:`apply_location_preference`.
+
+    ``changed``: observations re-generalised; ``last_id``: the last observation
+    of the batch (the next batch starts after it), ``None`` when nothing was left.
+    """
+
+    changed: int
+    last_id: uuid.UUID | None
+
+
+async def apply_location_preference(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    preference: LocationVisibility,
+    *,
+    after: uuid.UUID | None,
+    limit: int,
+    geo: GeoSettings,
+    now: datetime,
+) -> PreferenceBatch:
+    """Apply ``preference`` to the next live observations of the user (decision D50).
+
+    Locks, in id order and ``FOR UPDATE``, at most ``limit`` live observations
+    after ``after`` whose requested location visibility differs from
+    ``preference``, re-generalises each one and records one
+    ``observation.visibility_changed`` per observation. Rows that already
+    follow the preference are not touched, so a rerun is a no-op for what is
+    done. The caller commits each batch and continues after ``last_id`` until
+    it is ``None``.
+    """
+    query = (
+        sa.select(Observation)
+        .where(
+            Observation.user_id == user_id,
+            Observation.deleted_at.is_(None),
+            Observation.requested_location_visibility != preference,
+        )
+        .order_by(Observation.id)
+        .limit(limit)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if after is not None:
+        query = query.where(Observation.id > after)
+    observations: list[Observation] = list(await session.scalars(_with_raw_location(query)))
+    changed = 0
+    for observation in observations:
+        # The row lock re-checked the predicate, but the requested value may have
+        # changed to the preference while this batch waited for it.
+        if not _request_location(observation, preference, geo=geo):
+            continue
+        record_event(
+            session,
+            ObservationVisibilityChanged(
+                observation_id=observation.id, user_id=observation.user_id, changed_at=now
+            ),
+        )
+        changed += 1
+    if changed:
+        await session.flush()
+    return PreferenceBatch(changed=changed, last_id=observations[-1].id if observations else None)
+
+
+# --- Account erasure (Phase 4) ---------------------------------------------------
+
+_UNFINISHED_STATUSES: Final = (
+    ObservationStatus.PENDING,
+    ObservationStatus.PROCESSING,
+    ObservationStatus.EXPERT_REVIEW,
+)
+
+
+def _retained() -> sa.ColumnElement[bool]:
+    """What survives an account's erasure (decision D49): verified, live and content public."""
+    return sa.and_(
+        Observation.status == ObservationStatus.VERIFIED,
+        Observation.deleted_at.is_(None),
+        Observation.visibility == ContentVisibility.PUBLIC,
+    )
+
+
+async def stop_unfinished_observations(
+    session: AsyncSession, user_id: uuid.UUID, *, now: datetime
+) -> int:
+    """Account deletion, transaction 1: soft-delete the user's unfinished observations.
+
+    The live ``pending``, ``processing`` and ``expert_review`` rows are locked
+    ``FOR UPDATE`` in id order and get ``deleted_at = now`` through the ORM
+    (``version_id`` bump): the verification pipeline and the review endpoints
+    discard deleted rows. No event is recorded (no projection holds
+    unverified observations). Returns how many were stopped.
+    """
+    observations = list(
+        await session.scalars(
+            sa.select(Observation)
+            .where(
+                Observation.user_id == user_id,
+                Observation.deleted_at.is_(None),
+                Observation.status.in_(_UNFINISHED_STATUSES),
+            )
+            .order_by(Observation.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    )
+    for observation in observations:
+        observation.deleted_at = now
+    if observations:
+        await session.flush()
+    return len(observations)
+
+
+async def purgeable_observation_ids(
+    session: AsyncSession, user_id: uuid.UUID, *, limit: int
+) -> list[uuid.UUID]:
+    """At most ``limit`` observations of a deleted user that the erasure removes.
+
+    Everything except verified, live, content-public observations (decision
+    D49), soft-deleted ones included. The rows are locked ``FOR UPDATE`` in id
+    order, so projection consumers (``FOR SHARE``) finish first or see them
+    gone.
+    """
+    rows = await session.scalars(
+        sa.select(Observation.id)
+        .where(Observation.user_id == user_id, sa.not_(_retained()))
+        .order_by(Observation.id)
+        .limit(limit)
+        .with_for_update()
+    )
+    return list(rows)
+
+
+async def hard_delete_observations(
+    session: AsyncSession, user_id: uuid.UUID, ids: Sequence[uuid.UUID]
+) -> list[uuid.UUID]:
+    """Delete the user's observations among ``ids``; returns their media ids.
+
+    Verification logs, journal entries, heatmap contributions, contest
+    entries and share posts cascade; other observations' ``duplicate_of_id``
+    and direct messages' observation cards become NULL. The caller removed
+    the heatmap contributions first (counts recomputed) and discards the
+    returned media.
+    """
+    if not ids:
+        return []
+    rows = await session.scalars(
+        sa.delete(Observation)
+        .where(Observation.user_id == user_id, uuid_in(Observation.id, ids))
+        .returning(Observation.media_id)
+        .execution_options(synchronize_session=False)
+    )
+    return list(rows)
+
+
+async def anonymize_retained_observations(
+    session: AsyncSession, user_id: uuid.UUID, *, limit: int
+) -> list[uuid.UUID]:
+    """Wipe the free text of at most ``limit`` retained observations of a deleted user.
+
+    ``note`` and ``last_verification_error`` become NULL (``version_id + 1``);
+    ``user_id`` keeps pointing at the tombstone. Returns the media ids of the
+    changed rows (their originals are purged by the media step); an empty
+    list means nothing is left.
+    """
+    victims = (
+        sa.select(Observation.id)
+        .where(
+            Observation.user_id == user_id,
+            _retained(),
+            sa.or_(Observation.note.is_not(None), Observation.last_verification_error.is_not(None)),
+        )
+        .order_by(Observation.id)
+        .limit(limit)
+        .with_for_update()
+        .scalar_subquery()
+    )
+    rows = await session.scalars(
+        sa.update(Observation)
+        .where(Observation.id.in_(victims))
+        .values(
+            note=None,
+            last_verification_error=None,
+            version_id=Observation.version_id + 1,
+            updated_at=sa.func.now(),
+        )
+        .returning(Observation.media_id)
+        .execution_options(synchronize_session=False)
+    )
+    return list(rows)
+
+
+async def observation_media_ids(
+    session: AsyncSession, media_ids: Iterable[uuid.UUID]
+) -> set[uuid.UUID]:
+    """The ids among ``media_ids`` that are the photo of an observation (deleted or not)."""
+    wanted = list(set(media_ids))
+    if not wanted:
+        return set()
+    return set(
+        await session.scalars(
+            sa.select(Observation.media_id).where(uuid_in(Observation.media_id, wanted))
+        )
+    )

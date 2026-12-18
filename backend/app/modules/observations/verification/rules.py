@@ -245,7 +245,10 @@ class MediaFacts:
     ``embedding`` is ``None`` when no embedding exists (left out of
     ``repr()``: hundreds of numbers). ``image`` is an EXIF-transposed RGB
     copy held in memory on the server only; it is excluded from ``repr()``
-    and from equality.
+    and from equality. ``exif_point`` is the photo's EXIF GPS position
+    ``(latitude, longitude)`` (``None`` without GPS or for ``(0, 0)``): the
+    only EXIF value a rule sees, server side only, never in ``repr()``, never
+    in a result.
     """
 
     media_id: uuid.UUID
@@ -257,6 +260,7 @@ class MediaFacts:
     height: int
     embedding: tuple[float, ...] | None = field(repr=False)
     image: Image.Image = field(repr=False, compare=False)
+    exif_point: tuple[float, float] | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True, slots=True)

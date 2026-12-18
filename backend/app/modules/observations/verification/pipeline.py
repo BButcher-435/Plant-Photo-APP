@@ -86,12 +86,11 @@ from typing import Any, Final, Protocol
 
 import sqlalchemy as sa
 import structlog
-from geoalchemy2.shape import to_shape
 from redis.exceptions import RedisError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import undefer
 
-from app.core.config import GeoSettings, Settings, get_settings
+from app.core.config import Settings, get_settings
 from app.core.db import db
 from app.core.enums import ContentVisibility, LocationVisibility
 from app.core.logging import redact_sensitive_text
@@ -137,8 +136,9 @@ from app.modules.observations.enums import (
     VerificationMethod,
     VerificationStep,
 )
-from app.modules.observations.geo import generalize_location, point_wkb
+from app.modules.observations.geo import _raw_point, regeneralize
 from app.modules.observations.models import Observation, VerificationLog
+from app.modules.observations.service import desired_media_visibility
 from app.modules.observations.verification.builtin_rules import (
     DUPLICATE_OF_KEY,
     MediaObservation,
@@ -173,6 +173,61 @@ from app.modules.observations.verification.rules import (
 )
 from app.modules.species.service import SpeciesBrief
 from app.workers.runtime import RetryRequested
+
+# Includes desired_media_visibility (observations.service) and regeneralize
+# (observations.geo), re-exported for the callers that import them from here.
+__all__ = [
+    "AGGREGATE_RULE",
+    "AGGREGATE_VERSION",
+    "MAX_EXPLANATION_LENGTH",
+    "MEDIA_PROCESSING_RULE",
+    "MEDIA_PROCESSING_VERSION",
+    "MEDIA_UNAVAILABLE_MESSAGE",
+    "REASON_CONFLICT",
+    "REASON_LOW_CONFIDENCE",
+    "REASON_MEDIA_UNAVAILABLE",
+    "REASON_MOCK_CLASSIFIER",
+    "REASON_NO_PREDICTION",
+    "REASON_RETRIES_EXHAUSTED",
+    "RECONCILE_BATCH_SIZE",
+    "RECONCILE_GRACE_SECONDS",
+    "TRANSIENT_ERROR_MESSAGE",
+    "VERIFICATION_CONSUMER",
+    "VISIBILITY_GRACE",
+    "VISIBILITY_LOOKBACK",
+    "VISIBILITY_MAX_PAGES",
+    "VISIBILITY_PAGE_SIZE",
+    "VISIBILITY_SWEEP_KEY",
+    "VISIBILITY_SWEEP_PAGES",
+    "AttemptRun",
+    "Contribution",
+    "Decision",
+    "DecisionKind",
+    "HandlingResult",
+    "LogEntry",
+    "ObservationSnapshot",
+    "ReconcileAction",
+    "ReconcileReport",
+    "RedisSweepCursor",
+    "SweepCursor",
+    "VerificationDeps",
+    "aggregate_score",
+    "decide",
+    "default_deps",
+    "desired_media_visibility",
+    "handle_observation_submitted",
+    "media_facts",
+    "observations_by_media",
+    "reconcile_media_visibility",
+    "reconcile_task_id",
+    "reconcile_verifications",
+    "regeneralize",
+    "retry_countdown",
+    "run_attempt",
+    "stuck_after",
+    "sync_media_visibility",
+    "uses_mock_classifier",
+]
 
 logger = structlog.get_logger(__name__)
 
@@ -560,11 +615,6 @@ def _claim_statement(observation_id: uuid.UUID) -> sa.Update:
     )
 
 
-def _raw_point(observation: Observation) -> tuple[float, float]:
-    point = to_shape(observation.raw_location)
-    return float(point.y), float(point.x)
-
-
 async def _load_snapshot(session: AsyncSession, observation_id: uuid.UUID) -> ObservationSnapshot:
     observation = (
         await session.scalars(
@@ -628,6 +678,7 @@ def media_facts(processed: ProcessedMedia) -> MediaFacts:
         height=processed.height,
         embedding=processed.embedding,
         image=processed.image,
+        exif_point=processed.exif_point,
     )
 
 
@@ -853,32 +904,6 @@ async def _next_seq(session: AsyncSession, observation_id: uuid.UUID, attempt: i
         )
     )
     return 0 if current is None else int(current) + 1
-
-
-def regeneralize(observation: Observation, *, sensitive: bool, geo: GeoSettings) -> None:
-    """Set the sensitivity snapshot and recompute the public location from the raw point.
-
-    The observation must be loaded with ``raw_location`` and ``altitude_m``
-    undeferred.
-    """
-    latitude, longitude = _raw_point(observation)
-    location = generalize_location(
-        latitude=latitude,
-        longitude=longitude,
-        altitude_m=observation.altitude_m,
-        requested=observation.requested_location_visibility,
-        is_sensitive=sensitive,
-        geo=geo,
-    )
-    observation.is_location_sensitive = sensitive
-    observation.location_visibility = location.location_visibility
-    observation.generalized_grid_id = location.grid_id
-    observation.grid_resolution = location.grid_resolution
-    if location.public_latitude is None or location.public_longitude is None:
-        observation.public_location = None
-    else:
-        observation.public_location = point_wkb(location.public_latitude, location.public_longitude)
-    observation.public_altitude_m = location.public_altitude_m
 
 
 _AGGREGATE_OUTCOMES: Final = {
@@ -1125,15 +1150,6 @@ async def _kick_relay(settings: Settings) -> None:
 class _VisibilityTarget:
     media_id: uuid.UUID
     visibility: ContentVisibility
-
-
-def desired_media_visibility(
-    *, status: ObservationStatus, visibility: ContentVisibility, deleted: bool
-) -> ContentVisibility:
-    """PUBLIC only for verified, public, non-deleted observations; PRIVATE otherwise."""
-    if status is ObservationStatus.VERIFIED and visibility is ContentVisibility.PUBLIC:
-        return ContentVisibility.PRIVATE if deleted else ContentVisibility.PUBLIC
-    return ContentVisibility.PRIVATE
 
 
 async def _visibility_target(

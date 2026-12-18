@@ -347,6 +347,21 @@ def latest_results(logs: Iterable[VerificationLog]) -> dict[VerificationStep, Ve
     return latest
 
 
+def latest_rule_result(logs: Iterable[VerificationLog], rule_name: str) -> VerificationLog | None:
+    """The last non-ERROR row of the rule ``rule_name`` by ``(attempt, seq)``.
+
+    For the summaries of one rule where several rules log under the same step
+    (``habitat_match`` and ``location_consistency`` both use the habitat step).
+    """
+    latest: VerificationLog | None = None
+    for log in logs:
+        if log.rule_name != rule_name or log.outcome is StepOutcome.ERROR:
+            continue
+        if latest is None or (log.attempt, log.seq) > (latest.attempt, latest.seq):
+            latest = log
+    return latest
+
+
 async def latest_results_of(
     session: AsyncSession,
     observation_ids: Collection[uuid.UUID],
@@ -374,6 +389,29 @@ async def latest_results_of(
     for log in rows:
         result[log.observation_id][log.step] = log
     return dict(result)
+
+
+async def latest_rule_results_of(
+    session: AsyncSession, observation_ids: Collection[uuid.UUID], rule_name: str
+) -> dict[uuid.UUID, VerificationLog]:
+    """:func:`latest_rule_result` of ``rule_name`` for many observations (one query)."""
+    if not observation_ids:
+        return {}
+    rows = await session.scalars(
+        sa.select(VerificationLog)
+        .where(
+            VerificationLog.observation_id.in_(set(observation_ids)),
+            VerificationLog.rule_name == rule_name,
+            VerificationLog.outcome != StepOutcome.ERROR,
+        )
+        .ext(distinct_on(VerificationLog.observation_id))
+        .order_by(
+            VerificationLog.observation_id,
+            VerificationLog.attempt.desc(),
+            VerificationLog.seq.desc(),
+        )
+    )
+    return {log.observation_id: log for log in rows}
 
 
 def _mentions_original(text: str) -> bool:
@@ -530,22 +568,29 @@ def habitat_of(log: VerificationLog | None) -> HabitatView | None:
     if log is None:
         return None
     details = log.details
-    distance = details.get("distance_km")
     return HabitatView(
         outcome=log.outcome,
         score=log.score,
         explanation=sanitize_text(log.explanation),
         species_id=_uuid(details.get("species_id")),
         inside=_optional_bool(details.get("inside")),
-        distance_km=(
-            round(distance)
-            if isinstance(distance, int | float)
-            and not isinstance(distance, bool)
-            and math.isfinite(distance)
-            else None
-        ),
+        distance_km=_whole_km(details.get("distance_km")),
         in_season=_optional_bool(details.get("in_season")),
     )
+
+
+def _whole_km(value: Any) -> int | None:
+    if isinstance(value, int | float) and not isinstance(value, bool) and math.isfinite(value):
+        return round(value)
+    return None
+
+
+def exif_distance_of(log: VerificationLog | None) -> int | None:
+    """The rounded distance (km) a ``location_consistency`` row measured between the
+    photo's EXIF GPS position and the submitted point; ``None`` when it measured none."""
+    if log is None or log.outcome not in {StepOutcome.PASSED, StepOutcome.FAILED}:
+        return None
+    return _whole_km(log.details.get("distance_km"))
 
 
 def external_reference_of(log: VerificationLog | None) -> ExternalReferenceView | None:
