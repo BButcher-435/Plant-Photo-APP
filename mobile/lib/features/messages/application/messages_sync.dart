@@ -1,12 +1,16 @@
-/// Live message updates by polling `GET /messages/sync`
-/// (API_NOTES_PHASE4.md 6; no WebSocket in the demo).
+/// Live message updates: the WebSocket `/messages/ws` while it is up,
+/// polling `GET /messages/sync` whenever it is not (API_NOTES_PHASE4.md 6,
+/// docs/api.md 17.5 and 18).
 library;
 
 import 'dart:async';
 
 import 'package:circuif/app/unread_badges.dart';
+import 'package:circuif/core/api/access_token_gate.dart';
 import 'package:circuif/core/api/api_exception.dart';
 import 'package:circuif/core/auth/session_controller.dart';
+import 'package:circuif/features/messages/application/messages_socket_link.dart';
+import 'package:circuif/features/messages/data/messages_socket_protocol.dart';
 import 'package:circuif/features/messages/domain/message_models.dart';
 import 'package:circuif/features/messages/domain/messages_repository.dart';
 import 'package:circuif/features/messages/messages_providers.dart';
@@ -34,22 +38,45 @@ final class MessagesSyncReset extends MessagesSyncEvent {
   const MessagesSyncReset();
 }
 
-/// Polls `GET /messages/sync` while a messages screen holds it and the app
-/// is in the foreground: every [fastInterval] while a chat is open, every
-/// [slowInterval] otherwise, never in the background.
+/// Follows the sync log while a messages screen (or the shell) holds it
+/// and the app is in the foreground; nothing in the background.
+///
+/// With a [socket] connector, a [MessagesSocketLink] keeps the WebSocket
+/// open and its `events` go through the same path as polled pages
+/// ([events]); whenever the socket is not live, `GET /messages/sync` is
+/// polled every [fastInterval] while a chat is open and every
+/// [slowInterval] otherwise. Both channels share one cursor: the socket
+/// starts (`hello`) from the last applied cursor and polling resumes from
+/// the last acknowledged one. Items can arrive twice around a switch; the
+/// inbox and the chat apply them by id.
 ///
 /// The cursor is opaque and kept in memory only. It is taken before the
 /// first REST load: from the inbox page (`sync_cursor`, see [adoptCursor])
 /// or from `GET /messages/sync` without a cursor ([ensureCursor]).
 final class MessagesSyncController {
   /// Creates the controller. [onUnread] receives the unread message total
-  /// for the tab badge.
+  /// for the tab badge. [socket] and [socketToken] enable the WebSocket;
+  /// [link] replaces the link built from them (tests).
   MessagesSyncController({
     required MessagesRepository repository,
     required this.onUnread,
+    MessagesSocketConnector? socket,
+    SocketTokenSource? socketToken,
+    MessagesSocketLink Function(MessagesSocketDelegate delegate)? link,
     this.fastInterval = const Duration(seconds: 5),
     this.slowInterval = const Duration(seconds: 30),
-  }) : _repo = repository;
+  }) : _repo = repository {
+    final delegate = _SyncSocketDelegate(this);
+    if (link != null) {
+      _link = link(delegate);
+    } else if (socket != null && socketToken != null) {
+      _link = MessagesSocketLink(
+        connector: socket,
+        token: socketToken,
+        delegate: delegate,
+      );
+    }
+  }
 
   final MessagesRepository _repo;
 
@@ -71,6 +98,7 @@ final class MessagesSyncController {
   bool _foreground = true;
   Future<void>? _running;
   bool _disposed = false;
+  MessagesSocketLink? _link;
 
   /// The last poll failure, cleared by a successful poll.
   Object? lastError;
@@ -83,6 +111,13 @@ final class MessagesSyncController {
 
   /// The current poll interval, or `null` when not polling.
   Duration? get currentInterval => _timerPeriod;
+
+  /// The WebSocket state ([MessagesSocketState.idle] without a socket).
+  MessagesSocketState get socketState =>
+      _link?.state ?? MessagesSocketState.idle;
+
+  /// Whether the WebSocket delivers events (polling is paused then).
+  bool get socketLive => _link?.isLive ?? false;
 
   /// Uses [cursor] (the inbox page's `sync_cursor`) unless one is held.
   void adoptCursor(String cursor) {
@@ -127,7 +162,13 @@ final class MessagesSyncController {
     if (_disposed) {
       return;
     }
-    final Duration? period = (!_foreground || _holders.isEmpty)
+    final active = _foreground && _holders.isNotEmpty;
+    if (active) {
+      _link?.start();
+    } else {
+      _link?.stop();
+    }
+    final Duration? period = (!active || socketLive)
         ? null
         : (_holders.values.any((fast) => fast) ? fastInterval : slowInterval);
     if (period == _timerPeriod && (_timer != null) == (period != null)) {
@@ -171,7 +212,7 @@ final class MessagesSyncController {
         _cursor = page.cursor;
         if (page.items.isNotEmpty) {
           changed = true;
-          _events.add(MessagesSyncItems(page.items));
+          _deliver(page.items);
         }
         if (!page.hasMore) {
           break;
@@ -194,8 +235,17 @@ final class MessagesSyncController {
     }
   }
 
-  /// Stops polling and closes the event stream.
+  /// The one path of polled pages and socket `events` to the inbox and the
+  /// chat.
+  void _deliver(List<SyncItem> items) {
+    if (!_disposed) {
+      _events.add(MessagesSyncItems(items));
+    }
+  }
+
+  /// Stops polling and the socket and closes the event stream.
   void dispose() {
+    _link?.dispose();
     _disposed = true;
     _timer?.cancel();
     _timer = null;
@@ -204,6 +254,77 @@ final class MessagesSyncController {
   }
 }
 
+/// The socket side of [MessagesSyncController].
+final class _SyncSocketDelegate implements MessagesSocketDelegate {
+  _SyncSocketDelegate(this._sync);
+
+  final MessagesSyncController _sync;
+
+  @override
+  Future<String?> helloCursor() async {
+    final running = _sync._running;
+    if (running != null) {
+      await running;
+    }
+    if (_sync._cursor == null) {
+      await _sync.ensureCursor();
+    }
+    return _sync._cursor;
+  }
+
+  @override
+  void socketLive(String cursor, UnreadTotalsOut unread) {
+    _sync
+      .._cursor = cursor
+      ..lastError = null
+      .._reschedule();
+    if (!_sync._disposed) {
+      _sync.onUnread(unread.messages);
+    }
+  }
+
+  @override
+  void socketItems(List<SyncItem> items, String cursor) {
+    _sync._cursor = cursor;
+    if (items.isNotEmpty) {
+      _sync._deliver(items);
+      unawaited(_sync.refreshUnread());
+    }
+  }
+
+  @override
+  void socketDown({required bool wasLive}) {
+    _sync._reschedule();
+    if (wasLive && _sync._foreground && _sync._holders.isNotEmpty) {
+      unawaited(_sync.pollNow());
+    }
+  }
+
+  @override
+  Future<void> socketCursorInvalid() async {
+    _sync._cursor = null;
+    try {
+      await _sync.ensureCursor();
+    } on ApiException catch (e) {
+      _sync.lastError = e;
+    }
+    if (!_sync._disposed) {
+      _sync._events.add(const MessagesSyncReset());
+    }
+  }
+}
+
+/// A [SocketTokenSource] on the session: a valid token, or a refreshed one
+/// when the socket refused [rejected] (the gate refreshes once on a 401;
+/// a session that cannot be refreshed ends as for any other call).
+SocketTokenSource socketTokenSource(AccessTokenGate gate) =>
+    ({String? rejected}) => gate.authorized((token) async {
+      if (rejected != null && token == rejected) {
+        throw const ProblemException(status: 401, code: 'invalid_token');
+      }
+      return token;
+    });
+
 /// The session's sync controller (rebuilt at every sign-in and sign-out).
 final messagesSyncProvider = Provider<MessagesSyncController>((ref) {
   ref.watch(sessionGenerationProvider);
@@ -211,6 +332,8 @@ final messagesSyncProvider = Provider<MessagesSyncController>((ref) {
     repository: ref.watch(messagesRepositoryProvider),
     onUnread: (count) =>
         ref.read(messagesUnreadCountProvider.notifier).set(count),
+    socket: ref.watch(messagesSocketConnectorProvider),
+    socketToken: socketTokenSource(ref.read(accessTokenGateProvider)),
   );
   final lifecycle = AppLifecycleListener(
     onStateChange: (state) =>
@@ -223,8 +346,8 @@ final messagesSyncProvider = Provider<MessagesSyncController>((ref) {
   return controller;
 });
 
-/// Keeps the unread badge current from the shell (30 s polling while the
-/// app is in the foreground). Watch it once from a widget that lives as
+/// Keeps the unread badge current from the shell (the socket, or 30 s
+/// polling while it is down; only while the app is in the foreground). Watch it once from a widget that lives as
 /// long as the shell: `ref.watch(messagesShellSyncProvider)`.
 final messagesShellSyncProvider = Provider<void>((ref) {
   final controller = ref.watch(messagesSyncProvider);

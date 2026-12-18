@@ -85,6 +85,11 @@ abstract final class MessagesOperations {
   /// `GET /messages/sync`.
   static const sync = ApiOperation('messages.sync', 'GET', '/messages/sync');
 
+  /// Path of the receive-only WebSocket below the API root
+  /// (docs/api.md section 18). It is not an openapi operation, so it is not
+  /// an [ApiOperation]; `messagesSocketUri` turns it into a `ws` address.
+  static const socketPath = '/messages/ws';
+
   /// `GET /users/lookup`.
   static const lookupUser = ApiOperation(
     'messages.users.lookup',

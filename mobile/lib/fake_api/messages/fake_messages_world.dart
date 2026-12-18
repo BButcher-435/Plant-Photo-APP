@@ -23,7 +23,10 @@ import 'package:circuif/features/messages/domain/message_models.dart';
 final class FakeMessagesWorld {
   /// Creates the world on [backend] and seeds it.
   FakeMessagesWorld(this.backend) {
-    backend.addResetListener(_seed);
+    backend.addResetListener(() {
+      _seed();
+      _notifyLog();
+    });
     _seed();
   }
 
@@ -34,6 +37,7 @@ final class FakeMessagesWorld {
   final Map<String, FakeConversation> conversations = {};
 
   final List<_LogEntry> _log = [];
+  final List<void Function()> _logListeners = [];
   final List<_ScheduledReply> _replies = [];
   final Map<String, _SentRecord> _sent = {};
   int _replyCounter = 0;
@@ -206,7 +210,7 @@ final class FakeMessagesWorld {
     c.messages.add(message);
     c.sideOf(senderId).lastReadSeq = message.seq;
     for (final userId in c.userIds) {
-      _log.add(_LogEntry(userId, 'message', c.id, messageId: message.id));
+      _record(_LogEntry(userId, 'message', c.id, messageId: message.id));
     }
     return message;
   }
@@ -597,7 +601,7 @@ final class FakeMessagesWorld {
     }
     m.deleted = true;
     for (final id in c.userIds) {
-      _log.add(_LogEntry(id, 'message', c.id, messageId: m.id));
+      _record(_LogEntry(id, 'message', c.id, messageId: m.id));
     }
   }
 
@@ -626,7 +630,7 @@ final class FakeMessagesWorld {
     }
     side.lastReadSeq = target;
     for (final id in c.userIds) {
-      _log.add(_LogEntry(id, 'read', c.id));
+      _record(_LogEntry(id, 'read', c.id));
     }
   }
 
@@ -644,7 +648,7 @@ final class FakeMessagesWorld {
     side
       ..muted = update.isMuted ?? side.muted
       ..archived = update.isArchived ?? side.archived;
-    _log.add(_LogEntry(userId, 'conversation', c.id));
+    _record(_LogEntry(userId, 'conversation', c.id));
     return conversationFor(c, userId);
   }
 
@@ -655,10 +659,29 @@ final class FakeMessagesWorld {
     if (side.lastReadSeq < c.lastSeq) {
       side.lastReadSeq = c.lastSeq;
     }
-    _log.add(_LogEntry(userId, 'conversation', c.id));
+    _record(_LogEntry(userId, 'conversation', c.id));
   }
 
   // ---------------------------------------------------------------- sync
+
+  /// Calls [listener] after every new sync log entry and after a reseed
+  /// (the fake WebSocket delivers from there).
+  void addLogListener(void Function() listener) => _logListeners.add(listener);
+
+  /// Removes a listener added with [addLogListener].
+  void removeLogListener(void Function() listener) =>
+      _logListeners.remove(listener);
+
+  void _record(_LogEntry entry) {
+    _log.add(entry);
+    _notifyLog();
+  }
+
+  void _notifyLog() {
+    for (final listener in List.of(_logListeners)) {
+      listener();
+    }
+  }
 
   String _syncScope(String userId) => 'messages-sync|$userId';
 
