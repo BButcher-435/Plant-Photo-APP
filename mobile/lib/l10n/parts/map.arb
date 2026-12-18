@@ -1,0 +1,176 @@
+{
+  "mapLayerPoints": "Gözlemler",
+  "@mapLayerPoints": {
+    "description": "Toggle chip of the points and clusters layer"
+  },
+  "mapLayerHeatmap": "Yoğunluk",
+  "@mapLayerHeatmap": {
+    "description": "Toggle chip of the heatmap layer"
+  },
+  "mapFilterAllCategories": "Tümü",
+  "@mapFilterAllCategories": {
+    "description": "Category chip that clears the category filter"
+  },
+  "mapFilterAllMonths": "Tüm aylar",
+  "@mapFilterAllMonths": {
+    "description": "Month selector value without a month filter"
+  },
+  "mapFilterMonthLabel": "Ay: {month}",
+  "@mapFilterMonthLabel": {
+    "description": "Month selector with a chosen month",
+    "placeholders": {
+      "month": {
+        "type": "String"
+      }
+    }
+  },
+  "mapFilterSpecies": "Tür seç",
+  "@mapFilterSpecies": {
+    "description": "Button that opens the species picker for the map filter"
+  },
+  "mapFilterSpeciesClear": "Tür filtresini kaldır",
+  "@mapFilterSpeciesClear": {
+    "description": "Tooltip of the button that clears the species filter"
+  },
+  "mapSensitiveInfo": "Bu tür hassas olduğu için yalnızca yoğunluk haritasında gösterilir.",
+  "@mapSensitiveInfo": {
+    "description": "Info line when the species filter is a location-sensitive species"
+  },
+  "mapZoomIn": "Daha fazla yakınlaştır",
+  "@mapZoomIn": {
+    "description": "Hint when the viewport is too large to load"
+  },
+  "mapEmpty": "Bu alanda henüz doğrulanmış gözlem yok.",
+  "@mapEmpty": {
+    "description": "Empty viewport"
+  },
+  "mapCellTooltip": "Bu bölgede {count} doğrulanmış gözlem",
+  "@mapCellTooltip": {
+    "description": "Tooltip of a tapped heatmap cell",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mapClusterSemantics": "{count} gözlemden oluşan küme",
+  "@mapClusterSemantics": {
+    "description": "Semantics label of a cluster marker",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mapPointSemantics": "{species} gözlemi",
+  "@mapPointSemantics": {
+    "description": "Semantics label of a point marker",
+    "placeholders": {
+      "species": {
+        "type": "String"
+      }
+    }
+  },
+  "mapPointDetail": "Detay",
+  "@mapPointDetail": {
+    "description": "Button of the point card that opens the observation detail"
+  },
+  "mapPointObservedOn": "Gözlem: {date}",
+  "@mapPointObservedOn": {
+    "description": "Observation date on the point card",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "mapApproximateArea": "Yaklaşık konum",
+  "@mapApproximateArea": {
+    "description": "Caption of an observation drawn as an area"
+  },
+  "mapAttributionDefault": "© OpenStreetMap katkıcıları",
+  "@mapAttributionDefault": {
+    "description": "Default tile attribution"
+  },
+  "mapLegendButton": "Harita açıklaması",
+  "@mapLegendButton": {
+    "description": "Tooltip of the legend button"
+  },
+  "mapLegendTitle": "Harita açıklaması",
+  "@mapLegendTitle": {
+    "description": "Title of the legend sheet"
+  },
+  "mapLegendHeatmap": "Yoğunluk katmanı: bölgedeki doğrulanmış gözlem sayısı",
+  "@mapLegendHeatmap": {
+    "description": "Legend row of the heatmap gradient"
+  },
+  "mapLegendLow": "Az",
+  "@mapLegendLow": {
+    "description": "Low end of the heatmap gradient"
+  },
+  "mapLegendHigh": "Çok",
+  "@mapLegendHigh": {
+    "description": "High end of the heatmap gradient"
+  },
+  "mapLegendPoint": "Fotoğraflı daire: tam konumu paylaşılmış gözlem",
+  "@mapLegendPoint": {
+    "description": "Legend row of a point marker"
+  },
+  "mapLegendArea": "Yarı saydam alan: yaklaşık konumlu gözlem",
+  "@mapLegendArea": {
+    "description": "Legend row of a generalized observation area"
+  },
+  "mapLegendCluster": "Sayılı daire: gözlem kümesi, dokununca yakınlaşır",
+  "@mapLegendCluster": {
+    "description": "Legend row of a cluster"
+  },
+  "mapLegendSensitive": "Endemik, korunan ve hassas türler hiçbir zaman nokta olarak gösterilmez; yalnızca yoğunluk katmanında yer alır.",
+  "@mapLegendSensitive": {
+    "description": "Legend note about sensitive species"
+  },
+  "mapLegendCells": "Bölgeler, merkezleri çevresinde yaklaşık büyüklükte daireler olarak çizilir.",
+  "@mapLegendCells": {
+    "description": "Legend note about cell drawing"
+  },
+  "mapListShow": "Liste görünümü",
+  "@mapListShow": {
+    "description": "App bar action that shows the list alternative"
+  },
+  "mapMapShow": "Harita görünümü",
+  "@mapMapShow": {
+    "description": "App bar action that shows the map again"
+  },
+  "mapListPoints": "Gözlemler",
+  "@mapListPoints": {
+    "description": "List section of points"
+  },
+  "mapListClusters": "Kümeler",
+  "@mapListClusters": {
+    "description": "List section of clusters"
+  },
+  "mapListCells": "En yoğun bölgeler",
+  "@mapListCells": {
+    "description": "List section of the busiest heatmap cells"
+  },
+  "mapListHeatmapSummary": "{cells} bölgede toplam {count} gözlem",
+  "@mapListHeatmapSummary": {
+    "description": "Heatmap summary row of the list view",
+    "placeholders": {
+      "cells": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mapListCount": "{count} gözlem",
+  "@mapListCount": {
+    "description": "Row of a cluster or heatmap cell in the list view",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
+}

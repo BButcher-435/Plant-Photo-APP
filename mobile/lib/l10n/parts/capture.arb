@@ -1,0 +1,393 @@
+{
+  "captureTitle": "Gözlem ekle",
+  "@captureTitle": {
+    "description": "Title of the capture tab (S07)"
+  },
+  "captureMyObservations": "Gözlemlerim",
+  "@captureMyObservations": {
+    "description": "Action opening the own observations list"
+  },
+  "captureShutter": "Fotoğraf çek",
+  "@captureShutter": {
+    "description": "Shutter button semantics"
+  },
+  "captureGallery": "Galeriden seç",
+  "@captureGallery": {
+    "description": "Gallery button"
+  },
+  "captureCameraOpening": "Kamera açılıyor…",
+  "@captureCameraOpening": {
+    "description": "Shown while the camera starts"
+  },
+  "captureCameraFallback": "Kamera kullanılamıyor. Galeriden bir fotoğraf seçebilirsin.",
+  "@captureCameraFallback": {
+    "description": "Camera unavailable hint"
+  },
+  "captureIntro": "Doğada gördüğün bir canlıyı, kayacı ya da yer şeklini fotoğrafla.",
+  "@captureIntro": {
+    "description": "Hint above the shutter"
+  },
+  "captureReviewTitle": "Gözlemi gözden geçir",
+  "@captureReviewTitle": {
+    "description": "Title of the review step"
+  },
+  "captureLocating": "Konum alınıyor…",
+  "@captureLocating": {
+    "description": "Location status while the device position is requested"
+  },
+  "captureLocationDevice": "Konum alındı (±{meters} m)",
+  "@captureLocationDevice": {
+    "description": "Location status with accuracy",
+    "placeholders": {
+      "meters": {
+        "type": "int"
+      }
+    }
+  },
+  "captureLocationDeviceNoAccuracy": "Konum alındı",
+  "@captureLocationDeviceNoAccuracy": {
+    "description": "Location status without accuracy"
+  },
+  "captureLocationExif": "Fotoğraftaki konum kullanılacak",
+  "@captureLocationExif": {
+    "description": "Location status for EXIF GPS"
+  },
+  "captureLocationManual": "Haritadan seçtiğin konum kullanılacak",
+  "@captureLocationManual": {
+    "description": "Location status for a manual pin"
+  },
+  "captureLocationMissing": "Konum seçilmedi",
+  "@captureLocationMissing": {
+    "description": "Location status without a location"
+  },
+  "captureLocationDenied": "Konum izni verilmedi. Konumu haritadan seçebilirsin.",
+  "@captureLocationDenied": {
+    "description": "Location permission denied"
+  },
+  "captureLocationRationaleTitle": "Neden konum?",
+  "@captureLocationRationaleTitle": {
+    "description": "Title of the sheet shown before the system location permission prompt (TASK.md P11)"
+  },
+  "captureLocationRationaleBody": "Gözlemini doğrulamak ve doğru bölgede göstermek için fotoğrafı çektiğin yerin konumu gerekir. Konum yalnızca bu gözlemle gönderilir; başkalarına ne kadarının gösterileceğini sen seçersin. İzin vermezsen konumu haritadan elle seçebilirsin.",
+  "@captureLocationRationaleBody": {
+    "description": "Why the capture flow needs the device location"
+  },
+  "captureLocationRationaleContinue": "Devam",
+  "@captureLocationRationaleContinue": {
+    "description": "Continue to the system location permission prompt"
+  },
+  "captureLocationRationaleNotNow": "Şimdi değil",
+  "@captureLocationRationaleNotNow": {
+    "description": "Skip the location permission; the location is picked on the map"
+  },
+  "captureLocationServiceOff": "Konum servisi kapalı. Konumu haritadan seçebilirsin.",
+  "@captureLocationServiceOff": {
+    "description": "Location service disabled"
+  },
+  "captureLocationUnavailable": "Konum alınamadı. Konumu haritadan seçebilirsin.",
+  "@captureLocationUnavailable": {
+    "description": "Location could not be determined"
+  },
+  "capturePickLocation": "Konum seç",
+  "@capturePickLocation": {
+    "description": "Opens the manual location picker"
+  },
+  "captureChangeLocation": "Konumu haritadan değiştir",
+  "@captureChangeLocation": {
+    "description": "Opens the manual location picker to replace the location"
+  },
+  "captureObservedAtLabel": "Gözlem zamanı",
+  "@captureObservedAtLabel": {
+    "description": "Label of the observation time"
+  },
+  "captureObservedAtFuture": "Tarih gelecekte olamaz.",
+  "@captureObservedAtFuture": {
+    "description": "Observation time in the future"
+  },
+  "captureObservedAtCheck": "Fotoğrafta çekim zamanı yok; zamanı kontrol et.",
+  "@captureObservedAtCheck": {
+    "description": "Hint when the time came from the file date"
+  },
+  "captureExtrasTitle": "Ek bilgiler",
+  "@captureExtrasTitle": {
+    "description": "Collapsed extras section"
+  },
+  "captureCategoryLabel": "Kategori",
+  "@captureCategoryLabel": {
+    "description": "Category label"
+  },
+  "captureSpeciesQuestion": "Türü biliyor musun?",
+  "@captureSpeciesQuestion": {
+    "description": "Opens the species picker"
+  },
+  "captureSpeciesClear": "Türü kaldır",
+  "@captureSpeciesClear": {
+    "description": "Removes the chosen species"
+  },
+  "captureNoteLabel": "Not",
+  "@captureNoteLabel": {
+    "description": "Note field label"
+  },
+  "captureNoteCounter": "{count}/2000",
+  "@captureNoteCounter": {
+    "description": "Note character counter",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "captureVisibilityLabel": "Kimler görebilir?",
+  "@captureVisibilityLabel": {
+    "description": "Content visibility control label"
+  },
+  "captureLocationVisibilityLabel": "Konum hassasiyeti",
+  "@captureLocationVisibilityLabel": {
+    "description": "Location precision control label"
+  },
+  "captureLocationVisibilityHelper": "Nadir ve endemik türlerde konum her durumda genelleştirilir.",
+  "@captureLocationVisibilityHelper": {
+    "description": "Helper below the location precision control"
+  },
+  "captureSubmit": "Gönder",
+  "@captureSubmit": {
+    "description": "Submit the observation"
+  },
+  "captureDiscard": "Vazgeç",
+  "@captureDiscard": {
+    "description": "Discard the draft"
+  },
+  "captureDiscardConfirm": "Bu gözlem taslağı silinsin mi?",
+  "@captureDiscardConfirm": {
+    "description": "Confirmation before discarding the draft"
+  },
+  "captureStagePreparing": "Hazırlanıyor",
+  "@captureStagePreparing": {
+    "description": "Upload step 1"
+  },
+  "captureStageRequesting": "Yükleme izni alınıyor",
+  "@captureStageRequesting": {
+    "description": "Upload step 2"
+  },
+  "captureStageUploading": "Fotoğraf yükleniyor %{percent}",
+  "@captureStageUploading": {
+    "description": "Upload step 3 with progress",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "captureStageSaving": "Gözlem kaydediliyor",
+  "@captureStageSaving": {
+    "description": "Upload step 4"
+  },
+  "captureDone": "Gözlemin alındı, doğrulanıyor.",
+  "@captureDone": {
+    "description": "Snackbar after a successful submission"
+  },
+  "captureUnsupportedPhoto": "Bu fotoğraf yüklenemiyor (JPEG, PNG, WebP veya HEIC, en fazla 15 MB).",
+  "@captureUnsupportedPhoto": {
+    "description": "Photo cannot be uploaded"
+  },
+  "captureInvalidSpecies": "Seçilen kategori veya tür geçersiz.",
+  "@captureInvalidSpecies": {
+    "description": "Category or species rejected"
+  },
+  "captureLocationPickerTitle": "Konumu seç",
+  "@captureLocationPickerTitle": {
+    "description": "Title of the manual location picker (S07a)"
+  },
+  "captureLocationPickerConfirm": "Bu konumu kullan",
+  "@captureLocationPickerConfirm": {
+    "description": "Confirms the map centre as location"
+  },
+  "captureLocationPickerZoomHint": "Konumu seçmek için yakınlaştır",
+  "@captureLocationPickerZoomHint": {
+    "description": "Shown while the zoom is too low"
+  },
+  "captureLocationPickerHelp": "Haritayı kaydırarak işareti gözlem yerine getir.",
+  "@captureLocationPickerHelp": {
+    "description": "Help text of the picker"
+  },
+  "captureZoomIn": "Yakınlaştır",
+  "@captureZoomIn": {
+    "description": "Zoom in button"
+  },
+  "captureZoomOut": "Uzaklaştır",
+  "@captureZoomOut": {
+    "description": "Zoom out button"
+  },
+  "captureMapAttribution": "© OpenStreetMap katkıcıları",
+  "@captureMapAttribution": {
+    "description": "Default map tile attribution"
+  },
+  "captureSpeciesPickerTitle": "Tür seç",
+  "@captureSpeciesPickerTitle": {
+    "description": "Title of the species picker (S26)"
+  },
+  "captureSpeciesPickerSearchHint": "Tür adı ara",
+  "@captureSpeciesPickerSearchHint": {
+    "description": "Search field hint"
+  },
+  "captureSpeciesPickerAll": "Tümü",
+  "@captureSpeciesPickerAll": {
+    "description": "All categories chip"
+  },
+  "captureSpeciesPickerEmpty": "Sonuç bulunamadı.",
+  "@captureSpeciesPickerEmpty": {
+    "description": "No species found"
+  },
+  "captureSpeciesInfo": "Tür bilgisi",
+  "@captureSpeciesInfo": {
+    "description": "Opens the species page"
+  },
+  "captureMyObsTitle": "Gözlemlerim",
+  "@captureMyObsTitle": {
+    "description": "Title of S08"
+  },
+  "captureMyObsAll": "Tümü",
+  "@captureMyObsAll": {
+    "description": "Filter chip without status"
+  },
+  "captureMyObsEmpty": "Henüz gözlemin yok. İlk gözlemini ekle!",
+  "@captureMyObsEmpty": {
+    "description": "Empty own observations"
+  },
+  "captureMyObsEmptyFilter": "Bu durumda gözlem yok.",
+  "@captureMyObsEmptyFilter": {
+    "description": "Empty list for a status filter"
+  },
+  "captureSuggestedName": "{name} (önerin)",
+  "@captureSuggestedName": {
+    "description": "Species name suggested by the owner",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "captureSpeciesUnknown": "Tür belirlenmedi",
+  "@captureSpeciesUnknown": {
+    "description": "No species known"
+  },
+  "captureDeleteConfirm": "Bu gözlemi silmek istiyor musun? Bu işlem geri alınamaz.",
+  "@captureDeleteConfirm": {
+    "description": "Delete confirmation"
+  },
+  "captureDeleted": "Gözlem silindi.",
+  "@captureDeleted": {
+    "description": "Snackbar after deletion"
+  },
+  "captureNotPublic": "Herkese açık değil",
+  "@captureNotPublic": {
+    "description": "Semantics of the non-public icon"
+  },
+  "captureDetailTitle": "Gözlem",
+  "@captureDetailTitle": {
+    "description": "Title of S09"
+  },
+  "captureDetailNotFound": "Bu gözlem bulunamadı ya da görüntüleme iznin yok.",
+  "@captureDetailNotFound": {
+    "description": "Observation not visible"
+  },
+  "captureConfidence": "Güven: %{percent}",
+  "@captureConfidence": {
+    "description": "Automatic verification confidence",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "captureCreatedAt": "Gönderilme zamanı",
+  "@captureCreatedAt": {
+    "description": "Created at label"
+  },
+  "captureVerifiedAt": "Doğrulanma zamanı",
+  "@captureVerifiedAt": {
+    "description": "Verified at label"
+  },
+  "captureVisibilityTitle": "Görünürlük",
+  "@captureVisibilityTitle": {
+    "description": "Visibility label"
+  },
+  "captureLocationTitle": "Konum",
+  "@captureLocationTitle": {
+    "description": "Location section title"
+  },
+  "captureApproximateLocation": "Yaklaşık konum",
+  "@captureApproximateLocation": {
+    "description": "Caption under a generalized location"
+  },
+  "captureRequestedLocation": "İstediğin: {requested}; uygulanan: {applied} (hassas tür veya tür henüz belirlenmedi)",
+  "@captureRequestedLocation": {
+    "description": "Requested vs applied location precision",
+    "placeholders": {
+      "requested": {
+        "type": "String"
+      },
+      "applied": {
+        "type": "String"
+      }
+    }
+  },
+  "captureTimelineSubmitted": "Gönderildi",
+  "@captureTimelineSubmitted": {
+    "description": "First timeline step"
+  },
+  "captureStatusPendingText": "Gözlemin doğrulama sırasında.",
+  "@captureStatusPendingText": {
+    "description": "Owner text for pending"
+  },
+  "captureStatusProcessingText": "Fotoğrafın inceleniyor: kopya kontrolü, tür tanıma, bölge uyumu ve dış referans.",
+  "@captureStatusProcessingText": {
+    "description": "Owner text for processing"
+  },
+  "captureStatusExpertReviewText": "Otomatik doğrulama kesin karar veremedi; bir uzman inceleyecek. Sonuç bildirim olarak gelecek.",
+  "@captureStatusExpertReviewText": {
+    "description": "Owner text for expert review"
+  },
+  "captureStatusVerifiedText": "Doğrulandı! Keşif ajandana eklendi.",
+  "@captureStatusVerifiedText": {
+    "description": "Owner text for verified"
+  },
+  "captureStatusRejectedText": "Gözlemin reddedildi: {reason}.",
+  "@captureStatusRejectedText": {
+    "description": "Owner text for rejected",
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "captureStatusSlow": "Doğrulama beklenenden uzun sürüyor; sonuç bildirim olarak gelecek.",
+  "@captureStatusSlow": {
+    "description": "Polling stopped after 10 minutes"
+  },
+  "captureChangeVisibility": "Görünürlüğü değiştir",
+  "@captureChangeVisibility": {
+    "description": "Opens the visibility sheet"
+  },
+  "captureVisibilityUpdated": "Görünürlük güncellendi.",
+  "@captureVisibilityUpdated": {
+    "description": "Snackbar after a visibility change"
+  },
+  "captureMoreActions": "Diğer işlemler",
+  "@captureMoreActions": {
+    "description": "Overflow menu tooltip"
+  },
+  "capturePreselectedSpecies": "Tür: {name}",
+  "@capturePreselectedSpecies": {
+    "description": "Step A chip of the species chosen on the species page before the photo",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "captureReportObservation": "Şikayet et",
+  "@captureReportObservation": {
+    "description": "Menu item reporting another user's observation (S09)"
+  }
+}

@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- INTERNET is needed by the Flutter tool in development (hot reload,
+         breakpoints). Cleartext HTTP is allowed in debug builds only, and only
+         for the local development hosts of network_security_config.xml. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <application android:networkSecurityConfig="@xml/network_security_config"/>
+</manifest>

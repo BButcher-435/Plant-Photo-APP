@@ -1,0 +1,812 @@
+{
+  "panelHelpAutoVerify": "Otomatik doğrulama eşiği",
+  "@panelHelpAutoVerify": {
+    "description": "Auto verify threshold title"
+  },
+  "panelHelpAutoVerifyText": "Toplam güven puanı {value} ve üzerindeyse gözlem otomatik doğrulanır.",
+  "@panelHelpAutoVerifyText": {
+    "description": "Auto verify threshold text",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "panelHelpGuideTab": "Kullanım kılavuzu",
+  "@panelHelpGuideTab": {
+    "description": "Guide tab"
+  },
+  "panelHelpHabitatDistance": "Yayılış alanı mesafesi",
+  "@panelHelpHabitatDistance": {
+    "description": "Habitat distance title"
+  },
+  "panelHelpHabitatDistanceText": "Yayılış alanından {km} km uzaktaki gözlemler habitat puanı almaz.",
+  "@panelHelpHabitatDistanceText": {
+    "description": "Habitat distance text",
+    "placeholders": {
+      "km": {
+        "type": "String"
+      }
+    }
+  },
+  "panelHelpMinConfidence": "En düşük tahmin güveni",
+  "@panelHelpMinConfidence": {
+    "description": "Min prediction confidence title"
+  },
+  "panelHelpMinConfidenceText": "Model tahmini {value} güvenin altındaysa tür belirlenmez.",
+  "@panelHelpMinConfidenceText": {
+    "description": "Min confidence text",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "panelHelpOutcomes": "Gözlem durumları",
+  "@panelHelpOutcomes": {
+    "description": "Outcomes section"
+  },
+  "panelHelpRejectionReasons": "Ret nedenleri",
+  "@panelHelpRejectionReasons": {
+    "description": "Rejection reasons section"
+  },
+  "panelHelpRuleGate": "Ön koşul",
+  "@panelHelpRuleGate": {
+    "description": "Rule without score"
+  },
+  "panelHelpRuleWeight": "Ağırlık {weight}",
+  "@panelHelpRuleWeight": {
+    "description": "Rule weight",
+    "placeholders": {
+      "weight": {
+        "type": "String"
+      }
+    }
+  },
+  "panelHelpRulesSteps": "Doğrulama adımları",
+  "@panelHelpRulesSteps": {
+    "description": "Rules section title"
+  },
+  "panelHelpRulesTab": "Doğrulama kuralları",
+  "@panelHelpRulesTab": {
+    "description": "Verification rules tab"
+  },
+  "panelHelpSupport": "Destek",
+  "@panelHelpSupport": {
+    "description": "Help action to support tickets"
+  },
+  "panelHelpThresholds": "Eşikler",
+  "@panelHelpThresholds": {
+    "description": "Thresholds section"
+  },
+  "panelHelpTitle": "Yardım",
+  "@panelHelpTitle": {
+    "description": "Help title"
+  },
+  "panelNotificationAnnouncement": "Yeni duyuru: {title}",
+  "@panelNotificationAnnouncement": {
+    "description": "Announcement",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "panelNotificationAnnouncementPlain": "Yeni duyuru",
+  "@panelNotificationAnnouncementPlain": {
+    "description": "Announcement without title"
+  },
+  "panelNotificationBadge": "Yeni rozet kazandın: {badge}",
+  "@panelNotificationBadge": {
+    "description": "Badge awarded",
+    "placeholders": {
+      "badge": {
+        "type": "String"
+      }
+    }
+  },
+  "panelNotificationBadgePlain": "Yeni rozet kazandın",
+  "@panelNotificationBadgePlain": {
+    "description": "Badge awarded without name"
+  },
+  "panelNotificationCommentReplied": "{name} yorumuna yanıt verdi",
+  "@panelNotificationCommentReplied": {
+    "description": "Comment replied",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelNotificationCommentRepliedPlain": "Yorumuna yanıt verildi",
+  "@panelNotificationCommentRepliedPlain": {
+    "description": "Comment replied without name"
+  },
+  "panelNotificationContestEnded": "Yarışma sona erdi",
+  "@panelNotificationContestEnded": {
+    "description": "Contest finished without rank"
+  },
+  "panelNotificationContestResult": "Yarışma sona erdi: {rank}. sıra, {score} puan",
+  "@panelNotificationContestResult": {
+    "description": "Contest result",
+    "placeholders": {
+      "rank": {
+        "type": "int"
+      },
+      "score": {
+        "type": "String"
+      }
+    }
+  },
+  "panelNotificationContestWinner": "Tebrikler! Yarışmayı {rank}. sırada bitirdin.",
+  "@panelNotificationContestWinner": {
+    "description": "Contest winner",
+    "placeholders": {
+      "rank": {
+        "type": "int"
+      }
+    }
+  },
+  "panelNotificationFollowAccepted": "{name} takip isteğini kabul etti",
+  "@panelNotificationFollowAccepted": {
+    "description": "Follow accepted",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelNotificationFollowAcceptedPlain": "Takip isteğin kabul edildi",
+  "@panelNotificationFollowAcceptedPlain": {
+    "description": "Follow accepted without name"
+  },
+  "panelNotificationFollowRequest": "{name} seni takip etmek istiyor",
+  "@panelNotificationFollowRequest": {
+    "description": "Follow request",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelNotificationFollowRequestPlain": "Yeni bir takip isteğin var",
+  "@panelNotificationFollowRequestPlain": {
+    "description": "Follow request without name"
+  },
+  "panelNotificationGeneric": "Yeni bildirim",
+  "@panelNotificationGeneric": {
+    "description": "Unknown notification kind"
+  },
+  "panelNotificationInReview": "Gözlemin uzman incelemesine gönderildi",
+  "@panelNotificationInReview": {
+    "description": "Observation in expert review"
+  },
+  "panelNotificationMessage": "{name} sana mesaj gönderdi",
+  "@panelNotificationMessage": {
+    "description": "Message received",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelNotificationMessagePlain": "Yeni bir mesajın var",
+  "@panelNotificationMessagePlain": {
+    "description": "Message received without name"
+  },
+  "panelNotificationNewFollower": "{name} seni takip etmeye başladı",
+  "@panelNotificationNewFollower": {
+    "description": "New follower",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelNotificationNewFollowerPlain": "Yeni bir takipçin var",
+  "@panelNotificationNewFollowerPlain": {
+    "description": "New follower without name"
+  },
+  "panelNotificationPostCommented": "{name} gönderine yorum yaptı",
+  "@panelNotificationPostCommented": {
+    "description": "Post commented",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelNotificationPostCommentedPlain": "Gönderine yorum yapıldı",
+  "@panelNotificationPostCommentedPlain": {
+    "description": "Post commented without name"
+  },
+  "panelNotificationPostLiked": "{name} gönderini beğendi",
+  "@panelNotificationPostLiked": {
+    "description": "Post liked",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelNotificationPostLikedPlain": "Gönderin beğenildi",
+  "@panelNotificationPostLikedPlain": {
+    "description": "Post liked without name"
+  },
+  "panelNotificationRejected": "Gözlemin reddedildi: {reason}",
+  "@panelNotificationRejected": {
+    "description": "Observation rejected",
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "panelNotificationRevoked": "Gözleminin doğrulaması kaldırıldı: kopya fotoğraf",
+  "@panelNotificationRevoked": {
+    "description": "Verification revoked as duplicate"
+  },
+  "panelNotificationTicketAnswered": "Destek talebin yanıtlandı",
+  "@panelNotificationTicketAnswered": {
+    "description": "Support ticket answered"
+  },
+  "panelNotificationVerified": "Gözlemin doğrulandı: {species}",
+  "@panelNotificationVerified": {
+    "description": "Observation verified",
+    "placeholders": {
+      "species": {
+        "type": "String"
+      }
+    }
+  },
+  "panelNotificationVerifiedPlain": "Gözlemin doğrulandı",
+  "@panelNotificationVerifiedPlain": {
+    "description": "Observation verified without species"
+  },
+  "panelNotificationsEmpty": "Henüz bildirimin yok.",
+  "@panelNotificationsEmpty": {
+    "description": "S22 empty state"
+  },
+  "panelNotificationsReadAll": "Tümünü okundu işaretle",
+  "@panelNotificationsReadAll": {
+    "description": "S22 read-all action"
+  },
+  "panelNotificationsTitle": "Bildirimler",
+  "@panelNotificationsTitle": {
+    "description": "S22 title"
+  },
+  "panelNotificationsUnreadOnly": "Yalnızca okunmamışlar",
+  "@panelNotificationsUnreadOnly": {
+    "description": "S22 unread filter"
+  },
+  "panelOutcomeError": "Hata",
+  "@panelOutcomeError": {
+    "description": "Step outcome error"
+  },
+  "panelOutcomeFailed": "Başarısız",
+  "@panelOutcomeFailed": {
+    "description": "Step outcome failed"
+  },
+  "panelOutcomeInconclusive": "Belirsiz",
+  "@panelOutcomeInconclusive": {
+    "description": "Step outcome inconclusive"
+  },
+  "panelOutcomePassed": "Geçti",
+  "@panelOutcomePassed": {
+    "description": "Step outcome passed"
+  },
+  "panelOutcomeSkipped": "Atlandı",
+  "@panelOutcomeSkipped": {
+    "description": "Step outcome skipped"
+  },
+  "panelReasonConflict": "Tahmin ile kullanıcı önerisi çelişiyor",
+  "@panelReasonConflict": {
+    "description": "Reason conflict"
+  },
+  "panelReasonDuplicateConflict": "Olası kopya fotoğraf",
+  "@panelReasonDuplicateConflict": {
+    "description": "Reason duplicate_conflict"
+  },
+  "panelReasonExifMismatch": "Fotoğraf konumu uyuşmuyor",
+  "@panelReasonExifMismatch": {
+    "description": "Reason exif_location_mismatch"
+  },
+  "panelReasonLowConfidence": "Düşük güven skoru",
+  "@panelReasonLowConfidence": {
+    "description": "Reason low_confidence"
+  },
+  "panelReasonMediaUnavailable": "Fotoğraf okunamadı",
+  "@panelReasonMediaUnavailable": {
+    "description": "Reason media_unavailable"
+  },
+  "panelReasonMockClassifier": "Test sınıflandırıcısı",
+  "@panelReasonMockClassifier": {
+    "description": "Reason mock_classifier"
+  },
+  "panelReasonNoPrediction": "Model tahmini yok",
+  "@panelReasonNoPrediction": {
+    "description": "Reason no_prediction"
+  },
+  "panelReasonRetriesExhausted": "Otomatik doğrulama tamamlanamadı",
+  "@panelReasonRetriesExhausted": {
+    "description": "Reason retries_exhausted"
+  },
+  "panelReviewAll": "Tümü",
+  "@panelReviewAll": {
+    "description": "All categories chip"
+  },
+  "panelReviewApprove": "Onayla",
+  "@panelReviewApprove": {
+    "description": "Approve button"
+  },
+  "panelReviewApproveConfirm": "Gözlem \"{species}\" olarak onaylanacak.",
+  "@panelReviewApproveConfirm": {
+    "description": "Approve confirm",
+    "placeholders": {
+      "species": {
+        "type": "String"
+      }
+    }
+  },
+  "panelReviewApproveDisabled": "Onaylanacak tür yok; türü düzelt",
+  "@panelReviewApproveDisabled": {
+    "description": "Approve disabled hint"
+  },
+  "panelReviewComment": "Not (isteğe bağlı)",
+  "@panelReviewComment": {
+    "description": "Comment field"
+  },
+  "panelReviewConfirm": "Kararı gönder",
+  "@panelReviewConfirm": {
+    "description": "Confirm dialog button"
+  },
+  "panelReviewConfirmTitle": "Kararı onayla",
+  "@panelReviewConfirmTitle": {
+    "description": "Confirm dialog title"
+  },
+  "panelReviewCorrect": "Türü düzelt",
+  "@panelReviewCorrect": {
+    "description": "Correct button"
+  },
+  "panelReviewCorrectConfirm": "Gözlem \"{species}\" olarak düzeltilip onaylanacak.",
+  "@panelReviewCorrectConfirm": {
+    "description": "Correct confirm",
+    "placeholders": {
+      "species": {
+        "type": "String"
+      }
+    }
+  },
+  "panelReviewCreatedAt": "Yüklenme zamanı: {date}",
+  "@panelReviewCreatedAt": {
+    "description": "Created at",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "panelReviewDecisionSaved": "Karar kaydedildi",
+  "@panelReviewDecisionSaved": {
+    "description": "Decision saved"
+  },
+  "panelReviewDeleted": "silinmiş",
+  "@panelReviewDeleted": {
+    "description": "Deleted observation"
+  },
+  "panelReviewDetailTitle": "Gözlem incelemesi",
+  "@panelReviewDetailTitle": {
+    "description": "S24 title"
+  },
+  "panelReviewDuplicateCopies": "{count} kopya gözlem de reddedildi",
+  "@panelReviewDuplicateCopies": {
+    "description": "Duplicate copies settled",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelReviewDuration": "{ms} ms",
+  "@panelReviewDuration": {
+    "description": "Step duration",
+    "placeholders": {
+      "ms": {
+        "type": "int"
+      }
+    }
+  },
+  "panelReviewEmpty": "İnceleme bekleyen gözlem yok.",
+  "@panelReviewEmpty": {
+    "description": "S23 empty"
+  },
+  "panelReviewExifDistance": "Fotoğraf konumu farkı: {km} km",
+  "@panelReviewExifDistance": {
+    "description": "EXIF distance",
+    "placeholders": {
+      "km": {
+        "type": "int"
+      }
+    }
+  },
+  "panelReviewExternal": "Dış referans",
+  "@panelReviewExternal": {
+    "description": "External reference section"
+  },
+  "panelReviewGone": "Bu gözlem artık incelemede değil.",
+  "@panelReviewGone": {
+    "description": "observation_not_found"
+  },
+  "panelReviewHabitat": "Habitat",
+  "@panelReviewHabitat": {
+    "description": "Habitat section"
+  },
+  "panelReviewInSeason": "Mevsime uygun",
+  "@panelReviewInSeason": {
+    "description": "In season"
+  },
+  "panelReviewInsideRange": "Yayılış alanı içinde",
+  "@panelReviewInsideRange": {
+    "description": "Inside range"
+  },
+  "panelReviewLocation": "Konum",
+  "@panelReviewLocation": {
+    "description": "Location section"
+  },
+  "panelReviewMatched": "Eşleşti",
+  "@panelReviewMatched": {
+    "description": "External matched"
+  },
+  "panelReviewMeta": "Bilgiler",
+  "@panelReviewMeta": {
+    "description": "Meta section"
+  },
+  "panelReviewNoPrediction": "Model tahmini yok",
+  "@panelReviewNoPrediction": {
+    "description": "No predicted species"
+  },
+  "panelReviewNoSpecialties": "Uzmanlık alanın tanımlı değil; yalnızca kategorisiz gözlemleri görürsün.",
+  "@panelReviewNoSpecialties": {
+    "description": "Expert without specialties"
+  },
+  "panelReviewNotMatched": "Eşleşmedi",
+  "@panelReviewNotMatched": {
+    "description": "External not matched"
+  },
+  "panelReviewObservedAt": "Gözlem zamanı: {date}",
+  "@panelReviewObservedAt": {
+    "description": "Observed at",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "panelReviewOutOfSeason": "Mevsim dışı",
+  "@panelReviewOutOfSeason": {
+    "description": "Out of season"
+  },
+  "panelReviewOutsideSpecialty": "Bu tür uzmanlık alanının dışında.",
+  "@panelReviewOutsideSpecialty": {
+    "description": "species_outside_specialty"
+  },
+  "panelReviewOwn": "Kendi gözlemini inceleyemezsin.",
+  "@panelReviewOwn": {
+    "description": "own_observation"
+  },
+  "panelReviewPrediction": "Tahmin",
+  "@panelReviewPrediction": {
+    "description": "Prediction section"
+  },
+  "panelReviewRangeDistance": "Yayılış alanına {km} km",
+  "@panelReviewRangeDistance": {
+    "description": "Distance to range",
+    "placeholders": {
+      "km": {
+        "type": "int"
+      }
+    }
+  },
+  "panelReviewReferenceImage": "Ansiklopedi referans görseli",
+  "@panelReviewReferenceImage": {
+    "description": "Species reference image"
+  },
+  "panelReviewRegion": "Konum bölgesi",
+  "@panelReviewRegion": {
+    "description": "Region caption"
+  },
+  "panelReviewRegionArea": "Konum bölgesi (yaklaşık {area} km²)",
+  "@panelReviewRegionArea": {
+    "description": "Region caption with area",
+    "placeholders": {
+      "area": {
+        "type": "String"
+      }
+    }
+  },
+  "panelReviewReject": "Reddet",
+  "@panelReviewReject": {
+    "description": "Reject button"
+  },
+  "panelReviewRejectConfirm": "Gözlem \"{reason}\" nedeniyle reddedilecek.",
+  "@panelReviewRejectConfirm": {
+    "description": "Reject confirm",
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "panelReviewRejectTitle": "Ret nedeni",
+  "@panelReviewRejectTitle": {
+    "description": "Reject reason sheet title"
+  },
+  "panelReviewSensitive": "Hassas",
+  "@panelReviewSensitive": {
+    "description": "Sensitive chip"
+  },
+  "panelReviewSimilar": "Benzer görseller ({count})",
+  "@panelReviewSimilar": {
+    "description": "Similar images section",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelReviewSimilarUnknown": "Benzerlik bilinmiyor",
+  "@panelReviewSimilarUnknown": {
+    "description": "Similarity unknown"
+  },
+  "panelReviewSimilarity": "Benzerlik {value}",
+  "@panelReviewSimilarity": {
+    "description": "Similarity",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "panelReviewSpeciesRequired": "Onaylanacak tür yok; türü düzelterek onayla.",
+  "@panelReviewSpeciesRequired": {
+    "description": "species_required"
+  },
+  "panelReviewStale": "Gözlem bu sırada değişti; güncel hali yüklendi.",
+  "@panelReviewStale": {
+    "description": "stale_version"
+  },
+  "panelReviewSuggestion": "Kullanıcı önerisi: {species}",
+  "@panelReviewSuggestion": {
+    "description": "User suggestion",
+    "placeholders": {
+      "species": {
+        "type": "String"
+      }
+    }
+  },
+  "panelReviewTaken": "Bu gözlem için başka bir uzman karar verdi.",
+  "@panelReviewTaken": {
+    "description": "not_reviewable"
+  },
+  "panelReviewTitle": "Uzman paneli",
+  "@panelReviewTitle": {
+    "description": "S23 title"
+  },
+  "panelReviewTotalScore": "Toplam skor: {value}",
+  "@panelReviewTotalScore": {
+    "description": "Confidence score",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "panelReviewTrail": "Doğrulama geçmişi",
+  "@panelReviewTrail": {
+    "description": "Trail section"
+  },
+  "panelReviewUndecided": "Belirsiz",
+  "@panelReviewUndecided": {
+    "description": "External undecided"
+  },
+  "panelReviewUnknownSpecies": "Seçilen tür artık geçerli değil.",
+  "@panelReviewUnknownSpecies": {
+    "description": "unknown_species"
+  },
+  "panelReviewWaitingDays": "{count} gündür bekliyor",
+  "@panelReviewWaitingDays": {
+    "description": "Waiting days",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelReviewWaitingHours": "{count} saattir bekliyor",
+  "@panelReviewWaitingHours": {
+    "description": "Waiting hours",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelReviewWaitingMinutes": "{count} dakikadır bekliyor",
+  "@panelReviewWaitingMinutes": {
+    "description": "Waiting minutes",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelStepAggregate": "Toplam skor",
+  "@panelStepAggregate": {
+    "description": "Step aggregate"
+  },
+  "panelStepDuplicate": "Kopya kontrolü",
+  "@panelStepDuplicate": {
+    "description": "Step duplicate_check"
+  },
+  "panelStepExpert": "Uzman kararı",
+  "@panelStepExpert": {
+    "description": "Step expert_decision"
+  },
+  "panelStepExternal": "Dış referans",
+  "@panelStepExternal": {
+    "description": "Step external_reference"
+  },
+  "panelStepHabitat": "Habitat uyumu",
+  "@panelStepHabitat": {
+    "description": "Step habitat_match"
+  },
+  "panelStepModeration": "İçerik denetimi",
+  "@panelStepModeration": {
+    "description": "Step content_moderation"
+  },
+  "panelStepVisual": "Görsel tanıma",
+  "@panelStepVisual": {
+    "description": "Step visual_recognition"
+  },
+  "panelSupportAlreadyClosed": "Bu talep zaten kapatılmış.",
+  "@panelSupportAlreadyClosed": {
+    "description": "ticket_closed"
+  },
+  "panelSupportAnswered": "Yanıt geldi",
+  "@panelSupportAnswered": {
+    "description": "Ticket has a staff answer"
+  },
+  "panelSupportBodyInvalid": "Açıklama 10 ile 5000 karakter arasında olmalı.",
+  "@panelSupportBodyInvalid": {
+    "description": "Body invalid"
+  },
+  "panelSupportBodyLabel": "Açıklama",
+  "@panelSupportBodyLabel": {
+    "description": "Body field"
+  },
+  "panelSupportCategoryAbuse": "Kötüye kullanım",
+  "@panelSupportCategoryAbuse": {
+    "description": "Category abuse"
+  },
+  "panelSupportCategoryAccount": "Hesap",
+  "@panelSupportCategoryAccount": {
+    "description": "Category account"
+  },
+  "panelSupportCategoryBug": "Hata bildirimi",
+  "@panelSupportCategoryBug": {
+    "description": "Category bug"
+  },
+  "panelSupportCategoryLabel": "Konu",
+  "@panelSupportCategoryLabel": {
+    "description": "Category picker label"
+  },
+  "panelSupportCategoryOther": "Diğer",
+  "@panelSupportCategoryOther": {
+    "description": "Category other"
+  },
+  "panelSupportCategoryRequired": "Bir konu seç.",
+  "@panelSupportCategoryRequired": {
+    "description": "Category missing"
+  },
+  "panelSupportCategoryVerification": "Doğrulama",
+  "@panelSupportCategoryVerification": {
+    "description": "Category verification"
+  },
+  "panelSupportClose": "Talebi kapat",
+  "@panelSupportClose": {
+    "description": "Close ticket button"
+  },
+  "panelSupportCloseMessage": "Kapatılan talep yeniden açılamaz.",
+  "@panelSupportCloseMessage": {
+    "description": "Close ticket dialog text"
+  },
+  "panelSupportCloseTitle": "Talep kapatılsın mı?",
+  "@panelSupportCloseTitle": {
+    "description": "Close ticket dialog title"
+  },
+  "panelSupportClosed": "Talep kapatıldı.",
+  "@panelSupportClosed": {
+    "description": "Ticket closed snackbar"
+  },
+  "panelSupportCreated": "Destek talebin gönderildi.",
+  "@panelSupportCreated": {
+    "description": "Ticket created snackbar"
+  },
+  "panelSupportCreatedAt": "Oluşturulma: {date}",
+  "@panelSupportCreatedAt": {
+    "description": "Ticket created date",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "panelSupportEmptyMessage": "Bir sorun yaşarsan buradan bize yazabilirsin.",
+  "@panelSupportEmptyMessage": {
+    "description": "Empty support hint"
+  },
+  "panelSupportEmptyTitle": "Henüz destek talebin yok",
+  "@panelSupportEmptyTitle": {
+    "description": "Empty support list"
+  },
+  "panelSupportNew": "Yeni talep",
+  "@panelSupportNew": {
+    "description": "New ticket button"
+  },
+  "panelSupportNewTitle": "Yeni destek talebi",
+  "@panelSupportNewTitle": {
+    "description": "New ticket title"
+  },
+  "panelSupportNoResponse": "Henüz yanıt yok. Ekibimiz en kısa sürede dönecek.",
+  "@panelSupportNoResponse": {
+    "description": "No response yet"
+  },
+  "panelSupportNotFound": "Bu talep bulunamadı.",
+  "@panelSupportNotFound": {
+    "description": "ticket_not_found"
+  },
+  "panelSupportResponseTitle": "Yanıt",
+  "@panelSupportResponseTitle": {
+    "description": "Response heading"
+  },
+  "panelSupportStatusClosed": "Kapatıldı",
+  "@panelSupportStatusClosed": {
+    "description": "Ticket closed"
+  },
+  "panelSupportStatusInProgress": "İşlemde",
+  "@panelSupportStatusInProgress": {
+    "description": "Ticket in progress"
+  },
+  "panelSupportStatusOpen": "Açık",
+  "@panelSupportStatusOpen": {
+    "description": "Ticket open"
+  },
+  "panelSupportStatusResolved": "Çözüldü",
+  "@panelSupportStatusResolved": {
+    "description": "Ticket resolved"
+  },
+  "panelSupportSubjectInvalid": "Başlık 3 ile 200 karakter arasında olmalı.",
+  "@panelSupportSubjectInvalid": {
+    "description": "Subject invalid"
+  },
+  "panelSupportSubjectLabel": "Başlık",
+  "@panelSupportSubjectLabel": {
+    "description": "Subject field"
+  },
+  "panelSupportSubmit": "Gönder",
+  "@panelSupportSubmit": {
+    "description": "Submit ticket"
+  },
+  "panelSupportTicketTitle": "Destek talebi",
+  "@panelSupportTicketTitle": {
+    "description": "Ticket detail title"
+  },
+  "panelSupportTitle": "Destek talepleri",
+  "@panelSupportTitle": {
+    "description": "Support list title"
+  },
+  "panelSupportTooManyOpen": "Çok fazla açık talebin var. Önce birini kapat ya da yanıt bekle.",
+  "@panelSupportTooManyOpen": {
+    "description": "too_many_open_tickets"
+  }
+}

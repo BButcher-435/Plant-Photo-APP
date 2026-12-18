@@ -1,0 +1,162 @@
+import 'dart:async';
+
+import 'package:circuif/core/l10n/problem_messages.dart';
+import 'package:circuif/design_system/components/cursor_pager.dart';
+import 'package:circuif/design_system/components/states.dart';
+import 'package:circuif/design_system/tokens.dart';
+import 'package:circuif/l10n/generated/app_localizations.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// Turns a load error into a Turkish message for the list's error states.
+typedef ErrorMessageBuilder = String Function(
+  BuildContext context,
+  Object error,
+);
+
+/// Infinite list bound to a [CursorPager] provider (TASK.md 6.3,
+/// DESIGN_SYSTEM.md 7.12).
+///
+/// - first load: [LoadingView] keyed `'<keyPrefix>.loading'`,
+/// - first-load error: [ErrorView] keyed `'<keyPrefix>.error'` with retry
+///   `'<keyPrefix>.error.retry'`,
+/// - empty: [empty] (pull to refresh still works),
+/// - next page when an item within 3 of the end is built; footer spinner
+///   `'<keyPrefix>.loadingMore'` or [InlineErrorRow] with retry
+///   `'<keyPrefix>.loadMore.retry'`,
+/// - pull to refresh; a failed refresh keeps the items and shows
+///   [OfflineBanner].
+///
+/// [header] is shown above the items (also in the empty state).
+class PagedListView<T> extends ConsumerWidget {
+  /// Creates the list.
+  const PagedListView({
+    super.key,
+    required this.provider,
+    required this.itemBuilder,
+    required this.keyPrefix,
+    this.empty,
+    this.header,
+    this.separator = const SizedBox(height: CircuifSpacing.md),
+    this.padding = const EdgeInsets.symmetric(vertical: CircuifSpacing.md),
+    this.errorMessage,
+    this.reverse = false,
+  });
+
+  /// The pager provider of this list.
+  final NotifierProvider<CursorPager<T>, PagedState<T>> provider;
+
+  /// Builds one item.
+  final Widget Function(BuildContext context, T item) itemBuilder;
+
+  /// Screen prefix for widget keys (SCREENS.md 0.3), e.g. `'feed'`.
+  final String keyPrefix;
+
+  /// Shown when the loaded list is empty; defaults to [EmptyView].
+  final Widget? empty;
+
+  /// Optional widget above the items.
+  final Widget? header;
+
+  /// Space between items.
+  final Widget separator;
+
+  /// List padding.
+  final EdgeInsetsGeometry padding;
+
+  /// Error text; defaults to `problemMessage` of the core layer for the
+  /// first load and to "Devamı yüklenemedi." for the next-page row.
+  final ErrorMessageBuilder? errorMessage;
+
+  /// Builds from the bottom (chat history, newest first).
+  final bool reverse;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(provider);
+    final pager = ref.read(provider.notifier);
+    final l10n = AppLocalizations.of(context);
+    String messageFor(Object error) =>
+        errorMessage?.call(context, error) ?? problemMessage(l10n, error);
+
+    if (!state.hasLoaded && state.firstError == null) {
+      return LoadingView(key: ValueKey('$keyPrefix.loading'));
+    }
+    if (!state.hasLoaded) {
+      return ErrorView(
+        key: ValueKey('$keyPrefix.error'),
+        retryKey: ValueKey('$keyPrefix.error.retry'),
+        message: messageFor(state.firstError!),
+        onRetry: pager.retry,
+      );
+    }
+
+    final items = state.items;
+    final hasHeader = header != null;
+    final footerCount = state.isLoadingMore || state.moreError != null ? 1 : 0;
+    final emptyCount = items.isEmpty ? 1 : 0;
+    final count = (hasHeader ? 1 : 0) + items.length + emptyCount + footerCount;
+
+    final list = ListView.separated(
+      key: ValueKey('$keyPrefix.list'),
+      reverse: reverse,
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: padding,
+      itemCount: count,
+      separatorBuilder: (context, index) => separator,
+      itemBuilder: (context, index) {
+        var i = index;
+        if (hasHeader) {
+          if (i == 0) {
+            return header!;
+          }
+          i -= 1;
+        }
+        if (items.isEmpty && i == 0) {
+          return empty ?? const EmptyView();
+        }
+        if (i < items.length) {
+          if (i >= items.length - 3 && state.hasMore && !state.isLoadingMore) {
+            SchedulerBinding.instance.addPostFrameCallback((_) {
+              if (context.mounted) {
+                unawaited(pager.loadMore());
+              }
+            });
+          }
+          return itemBuilder(context, items[i]);
+        }
+        if (state.moreError != null) {
+          return InlineErrorRow(
+            retryKey: ValueKey('$keyPrefix.loadMore.retry'),
+            message:
+                errorMessage?.call(context, state.moreError!) ??
+                l10n.commonErrorLoadMore,
+            onRetry: pager.retry,
+          );
+        }
+        return Padding(
+          key: ValueKey('$keyPrefix.loadingMore'),
+          padding: const EdgeInsets.all(CircuifSpacing.lg),
+          child: Center(
+            child: Semantics(
+              label: l10n.commonLoadingMore,
+              child: const CircularProgressIndicator(),
+            ),
+          ),
+        );
+      },
+    );
+
+    final refreshable = RefreshIndicator(onRefresh: pager.refresh, child: list);
+    if (state.refreshError == null) {
+      return refreshable;
+    }
+    return Column(
+      children: [
+        const OfflineBanner(),
+        Expanded(child: refreshable),
+      ],
+    );
+  }
+}

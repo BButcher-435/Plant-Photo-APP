@@ -1,0 +1,313 @@
+{
+  "coreErrorNetwork": "Bağlantı kurulamadı. İnternet bağlantını kontrol edip tekrar dene.",
+  "@coreErrorNetwork": {
+    "description": "No connection"
+  },
+  "coreErrorTimeout": "Sunucu yanıt vermedi. Lütfen tekrar dene.",
+  "@coreErrorTimeout": {
+    "description": "Timeout"
+  },
+  "coreErrorServer": "Beklenmeyen bir sorun oluştu. Lütfen biraz sonra tekrar dene.",
+  "@coreErrorServer": {
+    "description": "500/502/503/504"
+  },
+  "coreErrorRateLimited": "Çok fazla istek gönderildi. {seconds} saniye sonra tekrar dene.",
+  "@coreErrorRateLimited": {
+    "description": "429 with countdown",
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "coreErrorRateLimitedMinutes": "Çok fazla istek gönderildi. {minutes} dakika sonra tekrar dene.",
+  "@coreErrorRateLimitedMinutes": {
+    "description": "429 with a wait of 2 minutes up to 2 hours",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "coreErrorRateLimitedHours": "Çok fazla istek gönderildi. {hours} saat sonra tekrar dene.",
+  "@coreErrorRateLimitedHours": {
+    "description": "429 with a wait of 2 hours or more (daily limits)",
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "coreErrorForbidden": "Bu işlem için yetkin yok.",
+  "@coreErrorForbidden": {
+    "description": "403 permission_denied"
+  },
+  "coreErrorInvalidInput": "Gönderilen bilgiler geçersiz.",
+  "@coreErrorInvalidInput": {
+    "description": "422 request_validation_failed"
+  },
+  "coreErrorNotFound": "Aradığın içerik bulunamadı.",
+  "@coreErrorNotFound": {
+    "description": "404"
+  },
+  "coreErrorGeneric": "İşlem tamamlanamadı.",
+  "@coreErrorGeneric": {
+    "description": "Any other code"
+  },
+  "coreErrorCancelled": "İşlem iptal edildi.",
+  "@coreErrorCancelled": {
+    "description": "Request cancelled"
+  },
+  "coreSessionEnded": "Oturumun sona erdi. Lütfen tekrar giriş yap.",
+  "@coreSessionEnded": {
+    "description": "Shown on login after a forced logout"
+  },
+  "coreSessionEndedSecurity": "Güvenlik nedeniyle oturumun kapatıldı. Lütfen tekrar giriş yap.",
+  "@coreSessionEndedSecurity": {
+    "description": "Shown on login after refresh token reuse"
+  },
+  "coreAccountClosed": "Hesabın bu cihazda kapatıldı.",
+  "@coreAccountClosed": {
+    "description": "Shown on login after freeze or delete"
+  },
+  "coreErrorInvalidCredentials": "E-posta veya şifre hatalı.",
+  "@coreErrorInvalidCredentials": {
+    "description": "401 invalid_credentials"
+  },
+  "coreErrorAccountFrozen": "Hesabın dondurulmuş. Yeniden etkinleştirerek giriş yapabilirsin.",
+  "@coreErrorAccountFrozen": {
+    "description": "403 account_frozen"
+  },
+  "coreErrorAccountBanned": "Hesabın topluluk kurallarını ihlal ettiği için kapatıldı.",
+  "@coreErrorAccountBanned": {
+    "description": "403 account_banned"
+  },
+  "coreErrorEmailTaken": "Bu e-posta adresiyle zaten bir hesap var. Giriş yapmayı dene.",
+  "@coreErrorEmailTaken": {
+    "description": "409 email_taken"
+  },
+  "coreErrorUsernameTaken": "Bu kullanıcı adı alınmış.",
+  "@coreErrorUsernameTaken": {
+    "description": "409 username_taken"
+  },
+  "coreErrorInvalidEmail": "Geçerli bir e-posta adresi gir.",
+  "@coreErrorInvalidEmail": {
+    "description": "422 invalid_email"
+  },
+  "coreErrorWeakPassword": "Şifre yeterince güçlü değil.",
+  "@coreErrorWeakPassword": {
+    "description": "422 weak_password"
+  },
+  "coreWeakPasswordTooShort": "Şifre en az 10 karakter olmalı.",
+  "@coreWeakPasswordTooShort": {
+    "description": "weak_password issue too_short"
+  },
+  "coreWeakPasswordTooLong": "Şifre en fazla 256 karakter olabilir.",
+  "@coreWeakPasswordTooLong": {
+    "description": "weak_password issue too_long"
+  },
+  "coreWeakPasswordTooCommon": "Bu şifre çok yaygın; daha özgün bir şifre seç.",
+  "@coreWeakPasswordTooCommon": {
+    "description": "weak_password issue too_common"
+  },
+  "coreWeakPasswordRepetitive": "Şifre aynı karakterin tekrarından oluşamaz.",
+  "@coreWeakPasswordRepetitive": {
+    "description": "weak_password issue repetitive"
+  },
+  "coreWeakPasswordSequential": "Şifre ardışık karakterlerden oluşamaz.",
+  "@coreWeakPasswordSequential": {
+    "description": "weak_password issue sequential"
+  },
+  "coreWeakPasswordContainsEmail": "Şifre e-posta adresinin bir bölümünü içeremez.",
+  "@coreWeakPasswordContainsEmail": {
+    "description": "weak_password issue contains_email"
+  },
+  "coreErrorInvalidPassword": "Şifre yanlış.",
+  "@coreErrorInvalidPassword": {
+    "description": "403 invalid_password"
+  },
+  "coreErrorContentRejected": "Bu içerik topluluk kurallarına uymuyor.",
+  "@coreErrorContentRejected": {
+    "description": "422 content_rejected"
+  },
+  "coreErrorStaleList": "Liste değişti; baştan yükleniyor.",
+  "@coreErrorStaleList": {
+    "description": "invalid_cursor or feed_expired"
+  },
+  "coreErrorInvalidSearchQuery": "Aramak için en az 2 harf veya rakam yaz.",
+  "@coreErrorInvalidSearchQuery": {
+    "description": "422 invalid_search_query"
+  },
+  "coreErrorUploadTooLarge": "Fotoğraf çok büyük.",
+  "@coreErrorUploadTooLarge": {
+    "description": "422 upload_too_large"
+  },
+  "coreErrorUnsupportedImage": "Bu fotoğraf biçimi desteklenmiyor.",
+  "@coreErrorUnsupportedImage": {
+    "description": "422 unsupported_content_type or invalid_image"
+  },
+  "coreErrorUploadFailed": "Fotoğraf yüklenemedi. Lütfen tekrar dene.",
+  "@coreErrorUploadFailed": {
+    "description": "Storage POST failed"
+  },
+  "coreErrorMediaAlreadyUsed": "Bu fotoğraf zaten kullanıldı; yeniden yükleniyor.",
+  "@coreErrorMediaAlreadyUsed": {
+    "description": "409 media_already_used"
+  },
+  "coreErrorInvalidObservedAt": "Gözlem zamanı geçersiz.",
+  "@coreErrorInvalidObservedAt": {
+    "description": "422 invalid_observed_at"
+  },
+  "coreErrorObservationNotFound": "Gözlem bulunamadı veya artık görünmüyor.",
+  "@coreErrorObservationNotFound": {
+    "description": "404 observation_not_found"
+  },
+  "coreErrorSpeciesNotFound": "Tür bulunamadı.",
+  "@coreErrorSpeciesNotFound": {
+    "description": "404 species_not_found"
+  },
+  "coreErrorUserNotFound": "Kullanıcı bulunamadı.",
+  "@coreErrorUserNotFound": {
+    "description": "404 user_not_found"
+  },
+  "coreErrorUnknownSpecies": "Seçilen tür artık kullanılamıyor.",
+  "@coreErrorUnknownSpecies": {
+    "description": "422 unknown_species or species_category_mismatch"
+  },
+  "coreErrorCameraUnavailable": "Kamera açılamadı.",
+  "@coreErrorCameraUnavailable": {
+    "description": "Camera could not be opened"
+  },
+  "coreErrorCameraPermission": "Kamera izni verilmedi. Ayarlardan izin verebilirsin.",
+  "@coreErrorCameraPermission": {
+    "description": "Camera permission denied"
+  },
+  "coreConfigMissingBaseUrl": "Sunucu adresi ayarlanmamış. Uygulamayı CIRCUIF_API_BASE_URL ile yeniden derle.",
+  "@coreConfigMissingBaseUrl": {
+    "description": "Configuration error"
+  },
+  "coreConfigMalformedBaseUrl": "Sunucu adresi geçersiz. Adres yalnızca şema, alan adı ve bağlantı noktasından oluşmalı.",
+  "@coreConfigMalformedBaseUrl": {
+    "description": "Configuration error"
+  },
+  "coreConfigInsecureBaseUrl": "Yayın sürümünde yalnızca https sunucu adresi kullanılabilir.",
+  "@coreConfigInsecureBaseUrl": {
+    "description": "Configuration error"
+  },
+  "coreStatusPending": "Sırada",
+  "@coreStatusPending": {
+    "description": "ObservationStatus pending"
+  },
+  "coreStatusProcessing": "İnceleniyor",
+  "@coreStatusProcessing": {
+    "description": "ObservationStatus processing"
+  },
+  "coreStatusExpertReview": "Uzman incelemesinde",
+  "@coreStatusExpertReview": {
+    "description": "ObservationStatus expert_review"
+  },
+  "coreStatusVerified": "Doğrulandı",
+  "@coreStatusVerified": {
+    "description": "ObservationStatus verified"
+  },
+  "coreStatusRejected": "Reddedildi",
+  "@coreStatusRejected": {
+    "description": "ObservationStatus rejected"
+  },
+  "coreUnknownValue": "Bilinmiyor",
+  "@coreUnknownValue": {
+    "description": "Unknown enum value"
+  },
+  "coreRejectionDuplicate": "Kopya fotoğraf",
+  "@coreRejectionDuplicate": {
+    "description": "RejectionReason duplicate"
+  },
+  "coreRejectionNotNature": "Doğa gözlemi değil",
+  "@coreRejectionNotNature": {
+    "description": "RejectionReason not_nature"
+  },
+  "coreRejectionLowQuality": "Düşük fotoğraf kalitesi",
+  "@coreRejectionLowQuality": {
+    "description": "RejectionReason low_quality"
+  },
+  "coreRejectionMisidentified": "Yanlış tanımlama",
+  "@coreRejectionMisidentified": {
+    "description": "RejectionReason misidentified"
+  },
+  "coreRejectionOutOfRange": "Türün yayılış alanı dışında",
+  "@coreRejectionOutOfRange": {
+    "description": "RejectionReason out_of_range"
+  },
+  "coreRejectionInappropriate": "Uygunsuz içerik",
+  "@coreRejectionInappropriate": {
+    "description": "RejectionReason inappropriate"
+  },
+  "coreRejectionOther": "Diğer",
+  "@coreRejectionOther": {
+    "description": "RejectionReason other"
+  },
+  "coreVerificationAutomatic": "Otomatik doğrulama",
+  "@coreVerificationAutomatic": {
+    "description": "VerificationMethod automatic"
+  },
+  "coreVerificationExpert": "Uzman onayı",
+  "@coreVerificationExpert": {
+    "description": "VerificationMethod expert"
+  },
+  "coreVerificationCommunity": "Topluluk onayı",
+  "@coreVerificationCommunity": {
+    "description": "VerificationMethod community"
+  },
+  "coreVisibilityPublic": "Herkese açık",
+  "@coreVisibilityPublic": {
+    "description": "ContentVisibility public"
+  },
+  "coreVisibilityFollowers": "Takipçiler",
+  "@coreVisibilityFollowers": {
+    "description": "ContentVisibility followers"
+  },
+  "coreVisibilityPrivate": "Yalnızca ben",
+  "@coreVisibilityPrivate": {
+    "description": "ContentVisibility private"
+  },
+  "coreLocationExact": "Tam konum",
+  "@coreLocationExact": {
+    "description": "LocationVisibility exact"
+  },
+  "coreLocationGeneralized": "Yaklaşık konum",
+  "@coreLocationGeneralized": {
+    "description": "LocationVisibility generalized"
+  },
+  "coreLocationHide": "Konumu gizle",
+  "@coreLocationHide": {
+    "description": "LocationVisibility hidden as a choice"
+  },
+  "coreLocationHidden": "Konum gizli",
+  "@coreLocationHidden": {
+    "description": "Shown instead of a map for hidden locations"
+  },
+  "coreLocationSourceExif": "Fotoğraftan",
+  "@coreLocationSourceExif": {
+    "description": "LocationSource exif"
+  },
+  "coreLocationSourceDevice": "Cihaz konumundan",
+  "@coreLocationSourceDevice": {
+    "description": "LocationSource device_gps"
+  },
+  "coreLocationSourceManual": "Haritadan seçildi",
+  "@coreLocationSourceManual": {
+    "description": "LocationSource manual"
+  },
+  "coreRoleExpert": "Uzman",
+  "@coreRoleExpert": {
+    "description": "UserRole expert chip"
+  },
+  "coreRoleModerator": "Moderatör",
+  "@coreRoleModerator": {
+    "description": "UserRole moderator chip"
+  },
+  "coreDeletedUser": "Kullanıcı",
+  "@coreDeletedUser": {
+    "description": "Neutral chip for a null user"
+  }
+}

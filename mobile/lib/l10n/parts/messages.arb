@@ -1,0 +1,257 @@
+{
+  "messagesTabInbox": "Gelen kutusu",
+  "@messagesTabInbox": {
+    "description": "Inbox segment of the messages tab"
+  },
+  "messagesTabArchive": "Arşiv",
+  "@messagesTabArchive": {
+    "description": "Archive segment of the messages tab"
+  },
+  "messagesInboxEmptyTitle": "Henüz mesajın yok",
+  "@messagesInboxEmptyTitle": {
+    "description": "Empty inbox title"
+  },
+  "messagesInboxEmptyMessage": "Bir profilden ya da Yeni mesaj düğmesiyle sohbet başlatabilirsin.",
+  "@messagesInboxEmptyMessage": {
+    "description": "Empty inbox hint"
+  },
+  "messagesArchiveEmptyTitle": "Arşivde sohbet yok",
+  "@messagesArchiveEmptyTitle": {
+    "description": "Empty archive title"
+  },
+  "messagesArchiveEmptyMessage": "Arşivlediğin sohbetler burada görünür.",
+  "@messagesArchiveEmptyMessage": {
+    "description": "Empty archive hint"
+  },
+  "messagesNewMessage": "Yeni mesaj",
+  "@messagesNewMessage": {
+    "description": "Button that starts a conversation by username"
+  },
+  "messagesNewMessageTitle": "Kime yazmak istiyorsun?",
+  "@messagesNewMessageTitle": {
+    "description": "Title of the new message dialog"
+  },
+  "messagesUsernameLabel": "Kullanıcı adı",
+  "@messagesUsernameLabel": {
+    "description": "Username field of the new message dialog"
+  },
+  "messagesStartChat": "Sohbeti başlat",
+  "@messagesStartChat": {
+    "description": "Confirm button of the new message dialog"
+  },
+  "messagesUserNotFound": "Bu kullanıcı adıyla bir hesap bulunamadı.",
+  "@messagesUserNotFound": {
+    "description": "Username lookup found nobody"
+  },
+  "messagesUnknownUser": "Kullanıcı",
+  "@messagesUnknownUser": {
+    "description": "Name shown when the counterpart is not visible (deleted, frozen, blocked)"
+  },
+  "messagesPreviewYou": "Sen: {text}",
+  "@messagesPreviewYou": {
+    "description": "Inbox preview of an own last message",
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "messagesPreviewPhoto": "Fotoğraf",
+  "@messagesPreviewPhoto": {
+    "description": "Inbox preview of a photo message"
+  },
+  "messagesPreviewObservation": "Gözlem paylaşıldı",
+  "@messagesPreviewObservation": {
+    "description": "Inbox preview of a shared observation"
+  },
+  "messagesPreviewDeleted": "Bu mesaj silindi",
+  "@messagesPreviewDeleted": {
+    "description": "Inbox preview of a deleted message"
+  },
+  "messagesPreviewEmpty": "Henüz mesaj yok",
+  "@messagesPreviewEmpty": {
+    "description": "Inbox preview of a conversation without messages"
+  },
+  "messagesMutedSemantics": "Sessize alındı",
+  "@messagesMutedSemantics": {
+    "description": "Accessibility label of the muted icon"
+  },
+  "messagesActionMute": "Sessize al",
+  "@messagesActionMute": {
+    "description": "Mute a conversation"
+  },
+  "messagesActionUnmute": "Sesi aç",
+  "@messagesActionUnmute": {
+    "description": "Unmute a conversation"
+  },
+  "messagesActionArchive": "Arşivle",
+  "@messagesActionArchive": {
+    "description": "Archive a conversation"
+  },
+  "messagesActionUnarchive": "Arşivden çıkar",
+  "@messagesActionUnarchive": {
+    "description": "Move a conversation back to the inbox"
+  },
+  "messagesActionClear": "Sohbeti temizle",
+  "@messagesActionClear": {
+    "description": "Clear the conversation history for the viewer"
+  },
+  "messagesActionOpenProfile": "Profili görüntüle",
+  "@messagesActionOpenProfile": {
+    "description": "Open the counterpart's profile"
+  },
+  "messagesMoreActions": "Sohbet seçenekleri",
+  "@messagesMoreActions": {
+    "description": "Tooltip of the chat menu"
+  },
+  "messagesClearConfirm": "Bu sohbetteki mesajlar yalnızca senin için silinecek. Karşı taraf mesajları görmeye devam eder.",
+  "@messagesClearConfirm": {
+    "description": "Confirmation text before clearing a conversation"
+  },
+  "messagesArchivedDone": "Sohbet arşivlendi.",
+  "@messagesArchivedDone": {
+    "description": "Snackbar after archiving"
+  },
+  "messagesUnarchivedDone": "Sohbet gelen kutusuna taşındı.",
+  "@messagesUnarchivedDone": {
+    "description": "Snackbar after unarchiving"
+  },
+  "messagesMutedDone": "Sohbet sessize alındı.",
+  "@messagesMutedDone": {
+    "description": "Snackbar after muting"
+  },
+  "messagesUnmutedDone": "Sohbetin sesi açıldı.",
+  "@messagesUnmutedDone": {
+    "description": "Snackbar after unmuting"
+  },
+  "messagesClearedDone": "Sohbet temizlendi.",
+  "@messagesClearedDone": {
+    "description": "Snackbar after clearing"
+  },
+  "messagesComposerHint": "Mesaj yaz",
+  "@messagesComposerHint": {
+    "description": "Hint of the message composer"
+  },
+  "messagesAttach": "Fotoğraf veya gözlem ekle",
+  "@messagesAttach": {
+    "description": "Tooltip of the attach button"
+  },
+  "messagesAttachPhoto": "Fotoğraf gönder",
+  "@messagesAttachPhoto": {
+    "description": "Attach sheet: send a photo from the gallery"
+  },
+  "messagesAttachObservation": "Gözlem paylaş",
+  "@messagesAttachObservation": {
+    "description": "Attach sheet: share an own observation"
+  },
+  "messagesCannotSend": "Bu kişiye mesaj gönderemezsin.",
+  "@messagesCannotSend": {
+    "description": "Shown instead of the composer when can_send is false"
+  },
+  "messagesSending": "Gönderiliyor…",
+  "@messagesSending": {
+    "description": "Status of an outgoing message in flight"
+  },
+  "messagesSendFailed": "Gönderilemedi. Tekrar denemek için dokun.",
+  "@messagesSendFailed": {
+    "description": "Status of an outgoing message that failed"
+  },
+  "messagesDiscard": "Vazgeç",
+  "@messagesDiscard": {
+    "description": "Drop a failed outgoing message"
+  },
+  "messagesSent": "Gönderildi",
+  "@messagesSent": {
+    "description": "Read receipt: delivered"
+  },
+  "messagesSeen": "Görüldü",
+  "@messagesSeen": {
+    "description": "Read receipt: the counterpart read it"
+  },
+  "messagesDeletedBody": "Bu mesaj silindi",
+  "@messagesDeletedBody": {
+    "description": "Body of a deleted message"
+  },
+  "messagesDeleteMessage": "Mesajı sil",
+  "@messagesDeleteMessage": {
+    "description": "Delete an own message"
+  },
+  "messagesDeleteConfirm": "Mesaj sohbetten kaldırılacak; yerinde “Bu mesaj silindi” yazacak.",
+  "@messagesDeleteConfirm": {
+    "description": "Confirmation before deleting an own message"
+  },
+  "messagesAttachmentUnavailable": "Bu içerik artık görüntülenemiyor.",
+  "@messagesAttachmentUnavailable": {
+    "description": "Neutral box for an unavailable attachment"
+  },
+  "messagesObservationCard": "Paylaşılan gözlem",
+  "@messagesObservationCard": {
+    "description": "Label of an observation card in a chat"
+  },
+  "messagesObservedOn": "Gözlem tarihi: {date}",
+  "@messagesObservedOn": {
+    "description": "Date line of a shared observation",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "messagesUnknownSpecies": "Tür belirlenmedi",
+  "@messagesUnknownSpecies": {
+    "description": "Species line when a shared observation has no species"
+  },
+  "messagesConversationGone": "Bu sohbet artık mevcut değil.",
+  "@messagesConversationGone": {
+    "description": "The conversation is gone"
+  },
+  "messagesNotAllowed": "Bu kişi şu anda mesaj kabul etmiyor.",
+  "@messagesNotAllowed": {
+    "description": "403 messaging_not_allowed"
+  },
+  "messagesCannotMessageSelf": "Kendine mesaj gönderemezsin.",
+  "@messagesCannotMessageSelf": {
+    "description": "422 cannot_message_self"
+  },
+  "messagesNotSender": "Yalnızca kendi mesajlarını silebilirsin.",
+  "@messagesNotSender": {
+    "description": "403 not_message_sender"
+  },
+  "messagesSendConflict": "Bu mesaj gönderilemedi. Lütfen yeniden yaz.",
+  "@messagesSendConflict": {
+    "description": "409 client_message_id_conflict"
+  },
+  "messagesTooLong": "Mesaj en fazla 4000 karakter olabilir.",
+  "@messagesTooLong": {
+    "description": "Composer text is too long"
+  },
+  "messagesShareTitle": "Paylaşmak istediğin gözlemi seç",
+  "@messagesShareTitle": {
+    "description": "Title of the observation picker"
+  },
+  "messagesShareEmpty": "Paylaşılabilecek doğrulanmış bir gözlemin yok.",
+  "@messagesShareEmpty": {
+    "description": "Observation picker is empty"
+  },
+  "messagesPhotoSemantics": "Mesajdaki fotoğraf",
+  "@messagesPhotoSemantics": {
+    "description": "Accessibility label of a message photo"
+  },
+  "messagesOpening": "Sohbet açılıyor…",
+  "@messagesOpening": {
+    "description": "Loading text while a conversation is opened"
+  },
+  "messagesUnreadCount": "{count} okunmamış mesaj",
+  "@messagesUnreadCount": {
+    "description": "Accessibility label of an inbox row's unread count",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "messagesReportMessage": "Mesajı şikayet et",
+  "@messagesReportMessage": {
+    "description": "Action of the long-press sheet of another user's message"
+  }
+}
