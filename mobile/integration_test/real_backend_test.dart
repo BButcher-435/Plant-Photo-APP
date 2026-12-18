@@ -20,7 +20,8 @@
 /// creates is removed again (post, comment, messages, observation, the
 /// registered account with its closed support ticket; likes, follows and
 /// settings are toggled back, the run's notifications are marked read), so
-/// the seed stays usable.
+/// the seed stays usable. The moderator panel is only looked at: no report
+/// is resolved and nothing is removed or banned.
 ///
 /// PNG screenshots at 412x915 logical pixels go to the folder of
 /// `--dart-define=CIRCUIF_SCREENS_DIR=<absolute path>` (or the environment
@@ -89,6 +90,7 @@ final String? _skipReason = !_enabled
 const String _userEmail = 'ayse.yilmaz@example.org';
 const String _expertEmail = 'elif.kaya@example.org';
 const String _frozenEmail = 'burak.celik@example.org';
+const String _moderatorEmail = 'deniz.sahin@example.org';
 
 /// A followed public account of the seed user (follow toggles back; it
 /// gets the run's message, deleted again).
@@ -790,6 +792,59 @@ void main() {
       expect(_key('review.item.$id'), findsNothing);
       _rejected = true;
     });
+
+    testWidgets('moderator: the report queue and a report detail, read-only '
+        '(no decision), then sign out', (tester) async {
+      await startApp(tester);
+      await _loginAndWaitForFeed(tester, _moderatorEmail);
+      await _tap(tester, _key('nav.profile'));
+      await _waitFor(tester, _key('profile.screen'));
+      await _tap(tester, _key('profile.menu'));
+      await _tap(tester, _key('profile.menu.moderationPanel'));
+      await _waitUntil(tester, () => _location(tester) == AppRoutes.moderation);
+      final item = find.byWidgetPredicate((widget) {
+        final key = widget.key;
+        return key is ValueKey<String> &&
+            key.value.startsWith('moderation.item.') &&
+            !key.value.endsWith('.priority');
+      });
+      await _waitUntil(
+        tester,
+        () =>
+            item.evaluate().isNotEmpty ||
+            _key('moderation.empty').evaluate().isNotEmpty,
+        what: 'the report queue',
+      );
+      expect(_keySuffix('.error'), findsNothing);
+      await _shot(tester, '30_moderation_queue');
+      if (item.evaluate().isNotEmpty) {
+        await _tap(tester, item);
+        await _waitFor(tester, _key('moderationReport.summary'));
+        await _waitFor(
+          tester,
+          find.byWidgetPredicate((widget) {
+            final key = widget.key;
+            return key is ValueKey<String> &&
+                (key.value == 'moderationReport.target' ||
+                    key.value == 'moderationReport.target.gone');
+          }),
+        );
+        expect(_key('moderationReport.error'), findsNothing);
+        await _shot(tester, '31_moderation_detail');
+        await _back(tester);
+        await _waitUntil(
+          tester,
+          () => _location(tester) == AppRoutes.moderation,
+        );
+      }
+      await _back(tester);
+      await _waitFor(tester, _key('profile.screen'));
+      // Sign out: the server revokes the session this run opened.
+      await _tap(tester, _key('profile.menu'));
+      await _tap(tester, _key('profile.logout'));
+      await _waitFor(tester, _key('login.submit'));
+      expect(_session(tester), isA<SessionSignedOut>());
+    });
   });
 }
 
@@ -1013,6 +1068,16 @@ Future<ProviderContainer> _signedIn(String email, {String? password}) async {
   return container;
 }
 
+/// Signs [container] out (the server revokes the session the clean-up
+/// opened), then disposes it.
+Future<void> _signOutAndDispose(ProviderContainer container) async {
+  try {
+    await container.read(sessionControllerProvider.notifier).signOut();
+  } finally {
+    container.dispose();
+  }
+}
+
 Future<void> _quietly(Future<void> Function() action) async {
   try {
     await action();
@@ -1067,7 +1132,7 @@ Future<void> _cleanUp() async {
   try {
     await _readRunNotifications(other);
   } finally {
-    other.dispose();
+    await _signOutAndDispose(other);
   }
   final container = await _signedIn(_userEmail);
   try {
@@ -1120,6 +1185,6 @@ Future<void> _cleanUp() async {
       waitFor: _rejected ? NotificationKind.observationRejected : null,
     );
   } finally {
-    container.dispose();
+    await _signOutAndDispose(container);
   }
 }

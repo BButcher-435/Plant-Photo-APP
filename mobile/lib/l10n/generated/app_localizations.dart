@@ -3775,6 +3775,522 @@ abstract class AppLocalizations {
   /// **'Kullanıcı adı'**
   String get messagesUsernameLabel;
 
+  /// Resolve with ban_user
+  ///
+  /// In tr, this message translates to:
+  /// **'Kaldır ve hesabı yasakla'**
+  String get moderationActionBan;
+
+  /// Handled action ban_user
+  ///
+  /// In tr, this message translates to:
+  /// **'İçerik kaldırıldı, hesap yasaklandı'**
+  String get moderationActionBanned;
+
+  /// Resolve with dismiss
+  ///
+  /// In tr, this message translates to:
+  /// **'Yok say'**
+  String get moderationActionDismiss;
+
+  /// Handled action dismiss
+  ///
+  /// In tr, this message translates to:
+  /// **'Yok sayıldı'**
+  String get moderationActionDismissed;
+
+  /// Resolve with remove_content
+  ///
+  /// In tr, this message translates to:
+  /// **'İçeriği kaldır'**
+  String get moderationActionRemove;
+
+  /// Handled action remove_content
+  ///
+  /// In tr, this message translates to:
+  /// **'İçerik kaldırıldı'**
+  String get moderationActionRemoved;
+
+  /// Direct comment removal
+  ///
+  /// In tr, this message translates to:
+  /// **'Yorumu kaldır'**
+  String get moderationCommentRemove;
+
+  /// Direct comment restore
+  ///
+  /// In tr, this message translates to:
+  /// **'Yorumu yeniden yayımla'**
+  String get moderationCommentRestore;
+
+  /// Ban resolution confirmation
+  ///
+  /// In tr, this message translates to:
+  /// **'İçerik kaldırılacak ve @{username} hesabı yasaklanacak; hesabın bütün oturumları hemen kapanır.'**
+  String moderationConfirmBan(String username);
+
+  /// Direct removal confirmation
+  ///
+  /// In tr, this message translates to:
+  /// **'İçerik kaldırılacak; açık şikâyetleri işlem yapıldı olarak kapanır.'**
+  String get moderationConfirmContentRemove;
+
+  /// Direct restore confirmation
+  ///
+  /// In tr, this message translates to:
+  /// **'İçerik yeniden yayımlanacak; açık şikâyetleri yok sayılır.'**
+  String get moderationConfirmContentRestore;
+
+  /// Dismiss confirmation
+  ///
+  /// In tr, this message translates to:
+  /// **'Bu içeriğin bütün açık şikâyetleri yok sayılacak. Beklemedeki içerik yayımlanır.'**
+  String get moderationConfirmDismiss;
+
+  /// Remove confirmation
+  ///
+  /// In tr, this message translates to:
+  /// **'İçerik kaldırılacak ve bütün açık şikâyetleri kapanacak.'**
+  String get moderationConfirmRemove;
+
+  /// Remove confirmation for targets without restore
+  ///
+  /// In tr, this message translates to:
+  /// **'İçerik kaldırılacak ve bütün açık şikâyetleri kapanacak. Bu işlem geri alınamaz.'**
+  String get moderationConfirmRemovePermanent;
+
+  /// Direct ban confirmation
+  ///
+  /// In tr, this message translates to:
+  /// **'@{username} hesabı yasaklanacak; bütün oturumları hemen kapanır. Doğrudan yasakta gerekçe saklanmaz: gerekçeyi şikâyet kararının notuna yaz.'**
+  String moderationConfirmUserBan(String username);
+
+  /// Unban confirmation
+  ///
+  /// In tr, this message translates to:
+  /// **'@{username} hesabının yasağı kaldırılacak.'**
+  String moderationConfirmUserUnban(String username);
+
+  /// Content status held
+  ///
+  /// In tr, this message translates to:
+  /// **'Beklemede'**
+  String get moderationContentHeld;
+
+  /// Content status published
+  ///
+  /// In tr, this message translates to:
+  /// **'Yayında'**
+  String get moderationContentPublished;
+
+  /// Content status removed
+  ///
+  /// In tr, this message translates to:
+  /// **'Kaldırıldı'**
+  String get moderationContentRemoved;
+
+  /// Report time
+  ///
+  /// In tr, this message translates to:
+  /// **'Şikâyet tarihi: {date}'**
+  String moderationCreatedAt(String date);
+
+  /// Decision hint
+  ///
+  /// In tr, this message translates to:
+  /// **'Karar, bu içeriğin bütün açık şikâyetlerini birlikte kapatır.'**
+  String get moderationDecisionHint;
+
+  /// Message or observation deleted (by its owner or by a moderator)
+  ///
+  /// In tr, this message translates to:
+  /// **'Silinmiş'**
+  String get moderationDeleted;
+
+  /// Content deleted by its author
+  ///
+  /// In tr, this message translates to:
+  /// **'Sahibi sildi'**
+  String get moderationDeletedByAuthor;
+
+  /// Direct action success
+  ///
+  /// In tr, this message translates to:
+  /// **'İşlem tamamlandı.'**
+  String get moderationDone;
+
+  /// Empty handled history
+  ///
+  /// In tr, this message translates to:
+  /// **'Bu süzgece uyan karar yok.'**
+  String get moderationEmptyHandled;
+
+  /// Empty open queue
+  ///
+  /// In tr, this message translates to:
+  /// **'Bekleyen şikâyet yok.'**
+  String get moderationEmptyOpen;
+
+  /// 409 report_already_resolved
+  ///
+  /// In tr, this message translates to:
+  /// **'Bu şikâyet zaten karara bağlanmış.'**
+  String get moderationErrorAlreadyResolved;
+
+  /// 409 not_banned
+  ///
+  /// In tr, this message translates to:
+  /// **'Bu hesap yasaklı değil.'**
+  String get moderationErrorNotBanned;
+
+  /// 404 report_not_found
+  ///
+  /// In tr, this message translates to:
+  /// **'Şikâyet bulunamadı.'**
+  String get moderationErrorReportNotFound;
+
+  /// 422 cannot_moderate_self
+  ///
+  /// In tr, this message translates to:
+  /// **'Kendi içeriğin hakkında karar veremezsin.'**
+  String get moderationErrorSelf;
+
+  /// 403 cannot_target_staff
+  ///
+  /// In tr, this message translates to:
+  /// **'Moderatör hesapları yasaklanamaz.'**
+  String get moderationErrorStaff;
+
+  /// 404 on a target
+  ///
+  /// In tr, this message translates to:
+  /// **'İçerik ya da hesap artık yok.'**
+  String get moderationErrorTargetGone;
+
+  /// Filter value: no filter
+  ///
+  /// In tr, this message translates to:
+  /// **'Tümü'**
+  String get moderationFilterAll;
+
+  /// Reason filter label
+  ///
+  /// In tr, this message translates to:
+  /// **'Neden'**
+  String get moderationFilterReason;
+
+  /// Source filter label
+  ///
+  /// In tr, this message translates to:
+  /// **'Kaynak'**
+  String get moderationFilterSource;
+
+  /// Target type filter label
+  ///
+  /// In tr, this message translates to:
+  /// **'Hedef'**
+  String get moderationFilterType;
+
+  /// Handled time
+  ///
+  /// In tr, this message translates to:
+  /// **'Karar tarihi: {date}'**
+  String moderationHandledAt(String date);
+
+  /// Handling moderator
+  ///
+  /// In tr, this message translates to:
+  /// **'Karar veren: @{username}'**
+  String moderationHandledBy(String username);
+
+  /// Observation location hidden
+  ///
+  /// In tr, this message translates to:
+  /// **'Konum gizli'**
+  String get moderationLocationHidden;
+
+  /// Observation public location kind
+  ///
+  /// In tr, this message translates to:
+  /// **'Herkese açık konum: {kind}'**
+  String moderationLocationShown(String kind);
+
+  /// User created at
+  ///
+  /// In tr, this message translates to:
+  /// **'Üyelik: {date}'**
+  String moderationMemberSince(String date);
+
+  /// Profile menu entry of the moderator panel
+  ///
+  /// In tr, this message translates to:
+  /// **'Moderatör paneli'**
+  String get moderationMenuEntry;
+
+  /// Message kind observation card
+  ///
+  /// In tr, this message translates to:
+  /// **'Gözlem kartı'**
+  String get moderationMessageCard;
+
+  /// Message kind image
+  ///
+  /// In tr, this message translates to:
+  /// **'Fotoğraflı mesaj'**
+  String get moderationMessageImage;
+
+  /// Message preview note
+  ///
+  /// In tr, this message translates to:
+  /// **'Yalnız şikâyet edilen mesaj gösterilir.'**
+  String get moderationMessageOnly;
+
+  /// Message sender
+  ///
+  /// In tr, this message translates to:
+  /// **'Gönderen: @{username}'**
+  String moderationMessageSender(String username);
+
+  /// Message kind text
+  ///
+  /// In tr, this message translates to:
+  /// **'Mesaj'**
+  String get moderationMessageText;
+
+  /// Observation without species
+  ///
+  /// In tr, this message translates to:
+  /// **'Tür belirlenmemiş'**
+  String get moderationNoSpecies;
+
+  /// Empty body
+  ///
+  /// In tr, this message translates to:
+  /// **'Metin yok'**
+  String get moderationNoText;
+
+  /// Note field helper
+  ///
+  /// In tr, this message translates to:
+  /// **'Notu yalnız moderatörler görür.'**
+  String get moderationNoteHelper;
+
+  /// Note field label
+  ///
+  /// In tr, this message translates to:
+  /// **'Gerekçe notu (isteğe bağlı)'**
+  String get moderationNoteLabel;
+
+  /// Observation date
+  ///
+  /// In tr, this message translates to:
+  /// **'Gözlem tarihi: {date}'**
+  String moderationObservedAt(String date);
+
+  /// Open reports on the target
+  ///
+  /// In tr, this message translates to:
+  /// **'{count, plural, =1{Bu içerik için 1 açık şikâyet} other{Bu içerik için {count} açık şikâyet}}'**
+  String moderationOpenCount(int count);
+
+  /// Target owner line
+  ///
+  /// In tr, this message translates to:
+  /// **'İçerik sahibi: @{username}'**
+  String moderationOwner(String username);
+
+  /// Target owner erased
+  ///
+  /// In tr, this message translates to:
+  /// **'İçerik sahibi: silinmiş hesap'**
+  String get moderationOwnerGone;
+
+  /// Post kind note
+  ///
+  /// In tr, this message translates to:
+  /// **'Not gönderisi'**
+  String get moderationPostKindNote;
+
+  /// Post kind observation
+  ///
+  /// In tr, this message translates to:
+  /// **'Gözlem gönderisi'**
+  String get moderationPostKindObservation;
+
+  /// Post kind photo
+  ///
+  /// In tr, this message translates to:
+  /// **'Fotoğraf gönderisi'**
+  String get moderationPostKindPhoto;
+
+  /// Direct post removal
+  ///
+  /// In tr, this message translates to:
+  /// **'Gönderiyi kaldır'**
+  String get moderationPostRemove;
+
+  /// Direct post restore
+  ///
+  /// In tr, this message translates to:
+  /// **'Gönderiyi yeniden yayımla'**
+  String get moderationPostRestore;
+
+  /// Priority chip
+  ///
+  /// In tr, this message translates to:
+  /// **'Öncelik {value}'**
+  String moderationPriority(int value);
+
+  /// Priority 0 chip
+  ///
+  /// In tr, this message translates to:
+  /// **'Acil'**
+  String get moderationPriorityUrgent;
+
+  /// Comment is a reply
+  ///
+  /// In tr, this message translates to:
+  /// **'Yanıt'**
+  String get moderationReply;
+
+  /// Report detail title
+  ///
+  /// In tr, this message translates to:
+  /// **'Şikâyet ayrıntısı'**
+  String get moderationReportTitle;
+
+  /// Reporter line
+  ///
+  /// In tr, this message translates to:
+  /// **'Şikâyet eden: @{username}'**
+  String moderationReporter(String username);
+
+  /// Reporter erased
+  ///
+  /// In tr, this message translates to:
+  /// **'Şikâyet eden: silinmiş hesap'**
+  String get moderationReporterGone;
+
+  /// Resolution note
+  ///
+  /// In tr, this message translates to:
+  /// **'Moderatör notu: {note}'**
+  String moderationResolutionNote(String note);
+
+  /// Resolution success
+  ///
+  /// In tr, this message translates to:
+  /// **'{count, plural, =1{Karar kaydedildi, 1 şikâyet kapandı.} other{Karar kaydedildi, {count} şikâyet kapandı.}}'**
+  String moderationResolved(int count);
+
+  /// Role user
+  ///
+  /// In tr, this message translates to:
+  /// **'Kullanıcı'**
+  String get moderationRoleUser;
+
+  /// Decision section
+  ///
+  /// In tr, this message translates to:
+  /// **'Karar'**
+  String get moderationSectionDecision;
+
+  /// Direct actions section
+  ///
+  /// In tr, this message translates to:
+  /// **'Doğrudan işlemler'**
+  String get moderationSectionDirect;
+
+  /// Target preview section
+  ///
+  /// In tr, this message translates to:
+  /// **'Şikâyet edilen içerik'**
+  String get moderationSectionTarget;
+
+  /// Report source system
+  ///
+  /// In tr, this message translates to:
+  /// **'Otomatik denetim'**
+  String get moderationSourceSystem;
+
+  /// Report source user
+  ///
+  /// In tr, this message translates to:
+  /// **'Kullanıcı şikâyeti'**
+  String get moderationSourceUser;
+
+  /// Actioned history chip
+  ///
+  /// In tr, this message translates to:
+  /// **'İşlem yapılanlar'**
+  String get moderationStatusActioned;
+
+  /// Dismissed history chip
+  ///
+  /// In tr, this message translates to:
+  /// **'Yok sayılanlar'**
+  String get moderationStatusDismissed;
+
+  /// Open queue chip
+  ///
+  /// In tr, this message translates to:
+  /// **'Bekleyenler'**
+  String get moderationStatusOpen;
+
+  /// System rule line
+  ///
+  /// In tr, this message translates to:
+  /// **'Otomatik denetim kuralı: {rule}'**
+  String moderationSystemRule(String rule);
+
+  /// Target no longer exists
+  ///
+  /// In tr, this message translates to:
+  /// **'Bu içerik artık yok.'**
+  String get moderationTargetGone;
+
+  /// Moderator panel title
+  ///
+  /// In tr, this message translates to:
+  /// **'Moderatör paneli'**
+  String get moderationTitle;
+
+  /// User status active
+  ///
+  /// In tr, this message translates to:
+  /// **'Etkin'**
+  String get moderationUserActive;
+
+  /// Direct ban
+  ///
+  /// In tr, this message translates to:
+  /// **'Hesabı yasakla'**
+  String get moderationUserBan;
+
+  /// User status banned
+  ///
+  /// In tr, this message translates to:
+  /// **'Yasaklı'**
+  String get moderationUserBanned;
+
+  /// User status deleted
+  ///
+  /// In tr, this message translates to:
+  /// **'Silinmiş'**
+  String get moderationUserDeleted;
+
+  /// User status frozen
+  ///
+  /// In tr, this message translates to:
+  /// **'Dondurulmuş'**
+  String get moderationUserFrozen;
+
+  /// Direct unban
+  ///
+  /// In tr, this message translates to:
+  /// **'Yasağı kaldır'**
+  String get moderationUserUnban;
+
   /// The location permission was refused
   ///
   /// In tr, this message translates to:
@@ -5250,6 +5766,12 @@ abstract class AppLocalizations {
   /// In tr, this message translates to:
   /// **'Henüz gönderi yok.'**
   String get socialPostsEmpty;
+
+  /// 404 user_not_found on another user's posts; the reason is not guessed
+  ///
+  /// In tr, this message translates to:
+  /// **'Bu kullanıcının gönderileri görüntülenemiyor.'**
+  String get socialPostsUnavailable;
 
   /// Private profile notice
   ///

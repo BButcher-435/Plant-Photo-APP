@@ -60,6 +60,19 @@ Demoda çalışan başlıca akışlar:
   kullanım kılavuzu ve doğrulama kuralları, destek talepleri, uzmanlar için
   inceleme kuyruğu (onayla, türü düzelt, reddet). Ayrıca yarışmalar,
   duyurular ve etkinlikler (salt okunur).
+- **Moderatör paneli** (yalnız `moderator` rolü; Profil menüsü >
+  "Moderatör paneli"): şikâyet kuyruğu (bekleyenler önceliğe göre, işlem
+  yapılanlar ve yok sayılanlar; hedef, neden ve kaynak süzgeçleri), şikâyet
+  ayrıntısı ve hedefin güvenli önizlemesi (gönderi, yorum, kullanıcı, gözlem
+  yalnız herkese açık konum türüyle, mesaj yalnız şikâyet edilen mesajla),
+  karar (yok say, içeriği kaldır, kaldır ve hesabı yasakla; isteğe bağlı
+  not) ve doğrudan işlemler (gönderi/yorum kaldırma ve yeniden yayımlama,
+  hesabı yasaklama ve yasağı kaldırma), hepsi onay penceresiyle. Silinmiş
+  bir mesaj ya da gözlem "Silinmiş" olarak gösterilir (kimin sildiği
+  söylenmez); silinmiş gözlem için "İçeriği kaldır" kararı sunulmaz.
+  Moderatör yetkisi bu sırada kalkarsa (sunucu 403 `permission_denied`
+  döner) ilk yüklemede, sonraki sayfada ya da yenilemede liste ekrandan
+  kalkar ve panel kapanır.
 
 Görünüm: açılış, giriş ve kayıt ekranlarının zemininde tasarım sisteminin
 "Prism & Caustics" ışık deseni (`CausticBackground`) hareket eder; boş
@@ -88,10 +101,10 @@ Android 8.0 / API 26):
 
 | Dosya | Derleme | Mod | Nereye | Boyut |
 | --- | --- | --- | --- | --- |
-| `circuif-demo-sahte-x86_64-release.apk` | release, yalnız x86_64 | Sahte mod: sunucu gerekmez, tüm veriler uygulamanın içinde | Emülatör (x86_64 sistem görüntüsü) | ~27 MB |
-| `circuif-demo-sahte-arm64-release.apk` | release, yalnız arm64-v8a | Sahte mod | Telefon (64 bit ARM, ör. Pixel 8) | ~26 MB |
-| `circuif-demo-gercek.apk` | debug, tüm işlemci mimarileri | Gerçek sunucu modu: `http://10.0.2.2:8000` adresindeki sunucuya bağlanır | Yalnız emülatör | ~220 MB |
-| `circuif-demo-sahte.apk` | debug, tüm işlemci mimarileri | Sahte mod | Emülatör ya da telefon (yedek) | ~220 MB |
+| `circuif-demo-sahte-x86_64-release.apk` | release, yalnız x86_64 | Sahte mod: sunucu gerekmez, tüm veriler uygulamanın içinde | Emülatör (x86_64 sistem görüntüsü) | ~28 MB |
+| `circuif-demo-sahte-arm64-release.apk` | release, yalnız arm64-v8a | Sahte mod | Telefon (64 bit ARM, ör. Pixel 8) | ~27 MB |
+| `circuif-demo-gercek.apk` | debug, tüm işlemci mimarileri | Gerçek sunucu modu: `http://10.0.2.2:8000` adresindeki sunucuya bağlanır | Yalnız emülatör | ~188 MB |
+| `circuif-demo-sahte.apk` | debug, tüm işlemci mimarileri | Sahte mod | Emülatör ya da telefon (yedek) | ~188 MB |
 
 Hangisini kurmalı:
 
@@ -172,8 +185,15 @@ bir metin** kabul edilir, örneğin `dogaseverim1`):
 | --- | --- |
 | `demo@example.com` | Kullanıcı; örnek içeriğin (gözlemler, gönderiler, sohbetler, bildirimler) sahibi |
 | `uzman@example.com` | Uzman; "Uzman Paneli" ve inceleme kuyruğu |
+| `moderator@example.com` | Moderatör; "Moderatör paneli" ve örnek şikâyetler (girişte açılır) |
 | `elif.yildiz@example.com` | Kullanıcı |
 | `can.demir@example.com` | Kullanıcı, gizli profil |
+
+Sahte modda şikâyetler tek bir depodadır: uygulamada (ör. `demo` hesabıyla)
+gönderilen bir şikâyet `moderator@example.com` hesabının kuyruğuna düşer,
+moderatörün kararı da şikâyet edenin "Şikayetlerim" listesinde durum ve
+karar tarihi olarak görünür. Örnek şikâyetlerin üçünü `demo` hesabı
+göndermiştir (biri "İnceleniyor" durumunda).
 
 Ek kurallar: bilinmeyen bir e-postayla giriş boş bir hesap açar (`uzman`
 ile başlayan e-postalar uzman, `moderator` ile başlayanlar moderatör olur);
@@ -229,7 +249,21 @@ flutter build apk --debug --dart-define=CIRCUIF_API_BASE_URL=http://192.168.1.20
   belgelerine bak).
 - Gerçek sunucu modunda yenileme jetonu Android'de güvenli depolamada
   (Keystore) tutulur; hiçbir istek veya yanıt gövdesi, jeton ya da konum
-  günlüğe yazılmaz.
+  günlüğe yazılmaz. Uygulama verisi buluta yedeklenmez ve Android 12+
+  cihazdan cihaza aktarımda da taşınmaz (`data_extraction_rules.xml`).
+- Aynı anda 401 alan istekler jetonu bir kez yeniler; yenileme sürerken ya
+  da yeni jeton kaydedilirken oturum kapanırsa yeni jeton ne bellekte ne
+  depoda kalır, bekleyen istek de gönderilmez (çıkıştan sonra oturum geri
+  gelmez). Güvenli depolamaya yazma ve silme işlemleri sırayla yapılır.
+- Akış, profil ve kaydedilenlerdeki bir gönderinin görseli yüklenemezse
+  (süresi dolmuş ön imzalı adres) gönderi bir kez yeniden istenir ve yeni
+  adres gösterilir; liste yeniden yüklenene kadar ikinci deneme yapılmaz.
+  Gönderi ayrıntısının ya da düzenlemenin yanıtı en yeni adresleri taşır:
+  daha önce yeniden istenmiş kartın yerine geçer ve yeni bir deneme hakkı
+  verir.
+- Başka bir kullanıcının profili, gönderileri veya ajandası yenilemede 404
+  dönerse eski veri ekrandan kalkar ve yalnız nötr "görüntülenemiyor"
+  metni kalır (neden tahmin edilmez).
 
 ## Geliştirme
 
@@ -282,6 +316,11 @@ xvfb-run -a flutter test integration_test/h3_service_test.dart -d linux
 dart run tool/check_forbidden.dart
 ```
 
+Gerçek sunucu testi moderatör panelini (`deniz.sahin@example.org`) yalnız
+okur: kuyruğu ve bir şikâyetin ayrıntısını açar, karar vermez, sonunda
+oturumu kapatır. Ekran görüntüleri `CIRCUIF_SCREENS_DIR` klasörüne yazılır
+(`30_moderation_queue`, `31_moderation_detail` dahil).
+
 `integration_test/app_flow_test.dart` şu akışı arayüz üzerinden yürütür:
 giriş -> akış -> beğeni -> gönderi ayrıntısı ve yorum -> yeni gözlem (sahte
 kamera ve konum) -> harita -> mesaj gönderme -> ayarlar -> çıkış. Bir
@@ -296,7 +335,10 @@ halde atlanır. Mesaj WebSocket'i denetimi
 öteki soketten alır) ayrıca `CIRCUIF_REAL_BACKEND_PEER_EMAIL` ister (aynı
 şifre; ilk hesabın ona yazabilmesi gerekir, ör. Ayşe -> Can); gönderdiği
 mesajları siler, sohbeti gönderen için temizler ve alıcıda oluşan mesaj
-bildirimlerini okundu yapar.
+bildirimlerini okundu yapar. Moderatör panelinin salt okuma denetimi
+(`test/real_backend/moderation_test.dart`) `CIRCUIF_REAL_BACKEND_MODERATOR_EMAIL`
+ister (403 denetimi için isteğe bağlı `CIRCUIF_REAL_BACKEND_EMAIL`); açtığı
+oturumları sonunda kapatır (`POST /auth/logout`).
 
 **Canlı mesajlar.** Uygulama ön plandayken ve oturum açıkken
 `ws(s)://<sunucu>/api/v1/messages/ws` adresine bağlanır; token adreste ya
@@ -338,7 +380,8 @@ android/                   org.circuif.circuif, en düşük SDK 26, yedekleme ka
 
 Özellikler: `auth`, `account`, `settings`, `feed`, `posts`, `upload`,
 `observations`, `species`, `encyclopedia`, `map`, `messages`, `profile`,
-`social_graph`, `notifications`, `help`, `support`, `review`, `hub`.
+`social_graph`, `notifications`, `help`, `support`, `review`, `moderation`,
+`hub`.
 
 ## Gizlilik
 

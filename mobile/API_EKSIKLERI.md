@@ -229,3 +229,28 @@ Faz 4'teki `GET /announcements/{announcement_id}` kullanılıyor (API_NOTES.md
 - Önerilen sözleşme: `GET /journal/summary?category=<code>&cursor=` ile
   tek kategorinin türleri sayfalı.
 - İlk görüldüğü kilometre taşı: M6
+
+## m-moderator: moderatör paneli (2026-12-18)
+
+### Doğrudan yasaklamada gerekçe alanı yok
+- Gereken: Moderatör bir hesabı doğrudan yasaklarken ya da yasağı
+  kaldırırken gerekçesini kaydetmek istiyor.
+- Mevcut API: `POST /admin/users/{user_id}/ban` ve `/unban` gövde almıyor;
+  gerekçe yalnız şikâyet çözümünde (`ResolveRequest.note`, `ban_user`)
+  ve gönderi/yorum kaldırmada (`ModerationNoteIn.note`) saklanıyor.
+- Geçici çözüm: Doğrudan yasak onay penceresinde not alanı yok; pencere
+  gerekçenin şikâyet kararının notuna yazılmasını öneriyor ("Kaldır ve
+  hesabı yasakla" kararı notu saklar).
+- Önerilen sözleşme: iki uç noktaya isteğe bağlı `ModerationNoteIn`
+  gövdesi ve yasak kaydının moderatöre gösterilmesi.
+- İlk görüldüğü kilometre taşı: Faz 5 (moderatör paneli)
+
+### Yasaklı hesapların listesi yok
+- Gereken: Moderatör yasakladığı hesapları görüp yasağı kaldırabilmek
+  istiyor.
+- Mevcut API: Yasaklı hesap listesi yok; yasak yalnız bir şikâyetin
+  `target_owner.status` alanından görülüp kaldırılabiliyor.
+- Geçici çözüm: Yasağı kaldır düğmesi şikâyet ayrıntısında, sahibi yasaklı
+  olan şikâyetlerde (işlem yapılanlar listesinden de açılabiliyor).
+- Önerilen sözleşme: `GET /admin/users?status=banned` (imleçli).
+- İlk görüldüğü kilometre taşı: Faz 5 (moderatör paneli)

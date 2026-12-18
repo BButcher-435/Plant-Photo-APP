@@ -2053,6 +2053,317 @@ class AppLocalizationsTr extends AppLocalizations {
   String get messagesUsernameLabel => 'Kullanıcı adı';
 
   @override
+  String get moderationActionBan => 'Kaldır ve hesabı yasakla';
+
+  @override
+  String get moderationActionBanned => 'İçerik kaldırıldı, hesap yasaklandı';
+
+  @override
+  String get moderationActionDismiss => 'Yok say';
+
+  @override
+  String get moderationActionDismissed => 'Yok sayıldı';
+
+  @override
+  String get moderationActionRemove => 'İçeriği kaldır';
+
+  @override
+  String get moderationActionRemoved => 'İçerik kaldırıldı';
+
+  @override
+  String get moderationCommentRemove => 'Yorumu kaldır';
+
+  @override
+  String get moderationCommentRestore => 'Yorumu yeniden yayımla';
+
+  @override
+  String moderationConfirmBan(String username) {
+    return 'İçerik kaldırılacak ve @$username hesabı yasaklanacak; hesabın bütün oturumları hemen kapanır.';
+  }
+
+  @override
+  String get moderationConfirmContentRemove =>
+      'İçerik kaldırılacak; açık şikâyetleri işlem yapıldı olarak kapanır.';
+
+  @override
+  String get moderationConfirmContentRestore =>
+      'İçerik yeniden yayımlanacak; açık şikâyetleri yok sayılır.';
+
+  @override
+  String get moderationConfirmDismiss =>
+      'Bu içeriğin bütün açık şikâyetleri yok sayılacak. Beklemedeki içerik yayımlanır.';
+
+  @override
+  String get moderationConfirmRemove =>
+      'İçerik kaldırılacak ve bütün açık şikâyetleri kapanacak.';
+
+  @override
+  String get moderationConfirmRemovePermanent =>
+      'İçerik kaldırılacak ve bütün açık şikâyetleri kapanacak. Bu işlem geri alınamaz.';
+
+  @override
+  String moderationConfirmUserBan(String username) {
+    return '@$username hesabı yasaklanacak; bütün oturumları hemen kapanır. Doğrudan yasakta gerekçe saklanmaz: gerekçeyi şikâyet kararının notuna yaz.';
+  }
+
+  @override
+  String moderationConfirmUserUnban(String username) {
+    return '@$username hesabının yasağı kaldırılacak.';
+  }
+
+  @override
+  String get moderationContentHeld => 'Beklemede';
+
+  @override
+  String get moderationContentPublished => 'Yayında';
+
+  @override
+  String get moderationContentRemoved => 'Kaldırıldı';
+
+  @override
+  String moderationCreatedAt(String date) {
+    return 'Şikâyet tarihi: $date';
+  }
+
+  @override
+  String get moderationDecisionHint =>
+      'Karar, bu içeriğin bütün açık şikâyetlerini birlikte kapatır.';
+
+  @override
+  String get moderationDeleted => 'Silinmiş';
+
+  @override
+  String get moderationDeletedByAuthor => 'Sahibi sildi';
+
+  @override
+  String get moderationDone => 'İşlem tamamlandı.';
+
+  @override
+  String get moderationEmptyHandled => 'Bu süzgece uyan karar yok.';
+
+  @override
+  String get moderationEmptyOpen => 'Bekleyen şikâyet yok.';
+
+  @override
+  String get moderationErrorAlreadyResolved =>
+      'Bu şikâyet zaten karara bağlanmış.';
+
+  @override
+  String get moderationErrorNotBanned => 'Bu hesap yasaklı değil.';
+
+  @override
+  String get moderationErrorReportNotFound => 'Şikâyet bulunamadı.';
+
+  @override
+  String get moderationErrorSelf => 'Kendi içeriğin hakkında karar veremezsin.';
+
+  @override
+  String get moderationErrorStaff => 'Moderatör hesapları yasaklanamaz.';
+
+  @override
+  String get moderationErrorTargetGone => 'İçerik ya da hesap artık yok.';
+
+  @override
+  String get moderationFilterAll => 'Tümü';
+
+  @override
+  String get moderationFilterReason => 'Neden';
+
+  @override
+  String get moderationFilterSource => 'Kaynak';
+
+  @override
+  String get moderationFilterType => 'Hedef';
+
+  @override
+  String moderationHandledAt(String date) {
+    return 'Karar tarihi: $date';
+  }
+
+  @override
+  String moderationHandledBy(String username) {
+    return 'Karar veren: @$username';
+  }
+
+  @override
+  String get moderationLocationHidden => 'Konum gizli';
+
+  @override
+  String moderationLocationShown(String kind) {
+    return 'Herkese açık konum: $kind';
+  }
+
+  @override
+  String moderationMemberSince(String date) {
+    return 'Üyelik: $date';
+  }
+
+  @override
+  String get moderationMenuEntry => 'Moderatör paneli';
+
+  @override
+  String get moderationMessageCard => 'Gözlem kartı';
+
+  @override
+  String get moderationMessageImage => 'Fotoğraflı mesaj';
+
+  @override
+  String get moderationMessageOnly => 'Yalnız şikâyet edilen mesaj gösterilir.';
+
+  @override
+  String moderationMessageSender(String username) {
+    return 'Gönderen: @$username';
+  }
+
+  @override
+  String get moderationMessageText => 'Mesaj';
+
+  @override
+  String get moderationNoSpecies => 'Tür belirlenmemiş';
+
+  @override
+  String get moderationNoText => 'Metin yok';
+
+  @override
+  String get moderationNoteHelper => 'Notu yalnız moderatörler görür.';
+
+  @override
+  String get moderationNoteLabel => 'Gerekçe notu (isteğe bağlı)';
+
+  @override
+  String moderationObservedAt(String date) {
+    return 'Gözlem tarihi: $date';
+  }
+
+  @override
+  String moderationOpenCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Bu içerik için $count açık şikâyet',
+      one: 'Bu içerik için 1 açık şikâyet',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String moderationOwner(String username) {
+    return 'İçerik sahibi: @$username';
+  }
+
+  @override
+  String get moderationOwnerGone => 'İçerik sahibi: silinmiş hesap';
+
+  @override
+  String get moderationPostKindNote => 'Not gönderisi';
+
+  @override
+  String get moderationPostKindObservation => 'Gözlem gönderisi';
+
+  @override
+  String get moderationPostKindPhoto => 'Fotoğraf gönderisi';
+
+  @override
+  String get moderationPostRemove => 'Gönderiyi kaldır';
+
+  @override
+  String get moderationPostRestore => 'Gönderiyi yeniden yayımla';
+
+  @override
+  String moderationPriority(int value) {
+    return 'Öncelik $value';
+  }
+
+  @override
+  String get moderationPriorityUrgent => 'Acil';
+
+  @override
+  String get moderationReply => 'Yanıt';
+
+  @override
+  String get moderationReportTitle => 'Şikâyet ayrıntısı';
+
+  @override
+  String moderationReporter(String username) {
+    return 'Şikâyet eden: @$username';
+  }
+
+  @override
+  String get moderationReporterGone => 'Şikâyet eden: silinmiş hesap';
+
+  @override
+  String moderationResolutionNote(String note) {
+    return 'Moderatör notu: $note';
+  }
+
+  @override
+  String moderationResolved(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Karar kaydedildi, $count şikâyet kapandı.',
+      one: 'Karar kaydedildi, 1 şikâyet kapandı.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get moderationRoleUser => 'Kullanıcı';
+
+  @override
+  String get moderationSectionDecision => 'Karar';
+
+  @override
+  String get moderationSectionDirect => 'Doğrudan işlemler';
+
+  @override
+  String get moderationSectionTarget => 'Şikâyet edilen içerik';
+
+  @override
+  String get moderationSourceSystem => 'Otomatik denetim';
+
+  @override
+  String get moderationSourceUser => 'Kullanıcı şikâyeti';
+
+  @override
+  String get moderationStatusActioned => 'İşlem yapılanlar';
+
+  @override
+  String get moderationStatusDismissed => 'Yok sayılanlar';
+
+  @override
+  String get moderationStatusOpen => 'Bekleyenler';
+
+  @override
+  String moderationSystemRule(String rule) {
+    return 'Otomatik denetim kuralı: $rule';
+  }
+
+  @override
+  String get moderationTargetGone => 'Bu içerik artık yok.';
+
+  @override
+  String get moderationTitle => 'Moderatör paneli';
+
+  @override
+  String get moderationUserActive => 'Etkin';
+
+  @override
+  String get moderationUserBan => 'Hesabı yasakla';
+
+  @override
+  String get moderationUserBanned => 'Yasaklı';
+
+  @override
+  String get moderationUserDeleted => 'Silinmiş';
+
+  @override
+  String get moderationUserFrozen => 'Dondurulmuş';
+
+  @override
+  String get moderationUserUnban => 'Yasağı kaldır';
+
+  @override
   String get nearbyDenied =>
       'Konum izni verilmedi. Yakınındaki içerikler için konum iznini açabilirsin.';
 
@@ -2929,6 +3240,10 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get socialPostsEmpty => 'Henüz gönderi yok.';
+
+  @override
+  String get socialPostsUnavailable =>
+      'Bu kullanıcının gönderileri görüntülenemiyor.';
 
   @override
   String get socialPrivateProfile =>

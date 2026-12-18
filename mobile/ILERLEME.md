@@ -2139,3 +2139,319 @@ yeniden derlendi)
   release, emülatörde gerçek sunucuyla `circuif-demo-gercek.apk`,
   telefonda arm64 release; release APK'ların neden yalnız sahte modda
   olduğu ve dört APK'nın aynı paket adını taşıdığı yazıyor.
+
+## İyileştirme: mobil güvenlik ve sağlamlık (m-hardening, 2026-12-18)
+
+**Düzeltilenler**
+- Eski veri ve gizlilik: başka kullanıcının Ajanda ve Gönderiler sekmesi
+  yenilemede ya da sonraki sayfada 404 `user_not_found` alınca eski
+  girdileri tutup çevrimdışı bandını gösteriyordu. `CursorPager` artık
+  isteğe bağlı `isUnavailable` ile böyle bir hatada yüklü öğeleri atıp ilk
+  yükleme hatası durumuna dönüyor; `PagedListView`'ın yeni `unavailable`
+  kurucusu bunun yerine nötr durumu (`journal.unavailable`,
+  `profilePosts.unavailable`; "Bu kullanıcının ajandası/gönderileri
+  görüntülenemiyor.", tekrar dene düğmesi yok, aşağı çekince yeniden
+  soruyor) gösteriyor. Liste böyle 404'e dönünce profil de yeniden
+  isteniyor. S13 profil yeniden yüklemesi 404 alırsa eski profil yerine
+  "Bu profil görüntülenemiyor." gösteriliyor (404 kolu veri kolundan önce).
+- Süresi dolmuş ön imzalı görseller: akış, profil ve kaydedilenlerdeki
+  `PostCard` (fotoğraflar ve paylaşılan gözlem kartı) görsel hatasında
+  `GET /posts/{id}` ile gönderiyi bir kez yeniden istiyor; yanıt
+  `postCacheProvider`'da tutuluyor ve kart yeni adresleri kullanıyor. Aynı
+  gönderi liste onu yeniden yükleyene kadar bir daha istenmiyor (döngü
+  yok); 404 gönderiyi listelerden kaldırıyor, öteki hatalarda yer tutucu
+  kalıyor. Oturum değişince bu durum da sıfırlanıyor.
+- Yenileme yarışı: paralel iki istekten ikincisinin 401'i ilk yenileme
+  bittikten sonra gelirse (`token_revoked` kodunda) ikinci kez yenileme
+  yapılıyordu. Artık istek gönderildikten sonra başka bir çağrı jetonu
+  yenilediyse o yeni jetonla tekrar deneniyor; o da reddedilirse yine tek
+  yenileme yapılıyor.
+- Çıkıştan sonra oturumun geri gelmesi: yenileme sürerken oturum yerelde
+  kapanırsa (`endSessionLocally`, 401 sonrası çıkış) gelen yanıt yeni
+  yenileme jetonunu güvenli depolamaya yazıyor ve sonraki açılışta oturumu
+  geri getiriyordu; yeni girişten sonra da eski yenilemenin jetonları yeni
+  oturumun üstüne yazılabiliyordu. Oturum dönemi (`_epoch`) ile böyle bir
+  yanıt artık atılıyor; yeni çağrılar biten oturumun yenilemesine
+  katılmıyor.
+- Android 12+ cihazdan cihaza aktarım: `allowBackup="false"` aktarımı
+  durdurmuyor; `data_extraction_rules.xml` bulut yedeğini ve aktarımı her
+  alan için kapatıyor (Keystore anahtarı taşınmadığından aktarılan güvenli
+  depolama zaten çözülemezdi).
+
+**Doğrulananlar (değişiklik gerekmedi)**
+- Manifest: yalnız başlatıcı etkinlik dışa açık, derin bağlantı / VIEW
+  süzgeci, servis, alıcı veya sağlayıcı yok; release ve profile
+  derlemelerinde şifresiz HTTP yok, debug ağ yapılandırması yalnız
+  localhost, 127.0.0.1 ve 10.0.2.2.
+- `flutter_secure_storage` 11.2: varsayılan Android seçenekleri AES-GCM
+  veri şifrelemesi ve Keystore'da RSA OAEP anahtar sarmalama; ek seçenek
+  gerekmedi. Erişim jetonu yalnız bellekte.
+- Günlük: `AppLogger` release'te hiçbir şey yazmıyor; HTTP günlüğü yalnız
+  yöntem, yol şablonu, durum, süre ve istek kimliği; istisnalar yalnız tür
+  ve kodla. Jeton yalnız WebSocket'in ilk çerçevesinde, adreste değil.
+- Şifre alanları gizli, öneri ve otomatik düzeltme kapalı (gösterilince
+  de); gizliyken kopyala/kes kapalı (Flutter). Uygulama panoya bir şey
+  yazmıyor. WebView yok; dış bağlantılar yalnız `https` (duyuru metni,
+  GBIF) ya da `http(s)` (tür fotoğrafı kaynağı) ve kullanıcı dokununca
+  dış tarayıcıda açılıyor. Release derlemesi `https` olmayan sunucu
+  adresini reddediyor (`Env.validate`, testli).
+- Çıkış: kullanıcıya ait durum tutan sağlayıcılar `sessionGenerationProvider`
+  ile sıfırlanıyor (gönderi önbelleği, engellenenler, akış kilidi, listeler,
+  yakalama taslağı).
+- `flutter pub outdated`: güvenlik düzeltmesi içeren yama/küçük sürüm yok
+  (sqflite 2.4.8, sqflite_android 2.4.8, sqflite_common 2.5.19 ve
+  vector_math 2.4.4 yalnız hata düzeltmesi; geolocator 14.2.0 ve
+  cupertino_icons 2.0.0 kısıtlarla çözülemiyor ya da ana sürüm). Paket
+  sürümü değiştirilmedi.
+
+**Testler**
+- `test/design_system/paged_list_unavailable_test.dart` (4),
+  `test/features/social/profile_unavailable_test.dart` (4),
+  `test/features/posts/post_image_refetch_test.dart` (5),
+  `test/core/auth/session_refresh_race_test.dart` (4),
+  `test/core/auth/sign_out_clears_state_test.dart` (1),
+  `test/app/android_manifest_test.dart` (3),
+  `test/design_system/password_field_test.dart` (2).
+
+**Dışarıda kalanlar**
+- Görsel yeniden çekme yalnız gönderi kartlarında; gözlem ayrıntısı,
+  sohbet ve uzman paneli zaten kendi yeniden çekmesine sahip. Ajanda
+  satırlarının ve kayıtlı türlerin küçük görsellerinde bu turda yapılmadı
+  (zaman kutusu); hatada eski yer tutucu davranışı sürüyor.
+- Bellekteki çözülmüş görsel önbelleği çıkışta boşaltılmıyor (anahtarı
+  imzalı adres; yeni oturum bu adresleri bilmiyor).
+
+## İyileştirme: moderatör paneli (m-moderator, 2026-12-18)
+
+Faz 5 uzman ve moderatör paneli istiyordu; uzman paneli vardı, bu turda
+`moderator` rolü için moderatör paneli eklendi
+(`lib/features/moderation/`, sahte sunucu `lib/fake_api/moderation/`,
+metinler `lib/l10n/parts/moderation.arb`).
+
+**Çalışanlar**
+- Giriş: Profil menüsünde "Moderatör paneli" (`profile.menu.moderationPanel`),
+  yalnız `UserMe.role == moderator` iken. Rotalar `/moderation` ve
+  `/moderation/reports/:reportId`; `sessionRedirect` moderatör olmayan
+  herkesi (kullanıcı, uzman, bilinmeyen rol) akışa yönlendiriyor
+  (`AppRoutes.isModeratorOnly`). Uzman paneli rotaları da moderatöre kapalı
+  kalıyor (görev ayrılığı, docs/architecture.md RBAC).
+- Kuyruk (`GET /admin/reports`): "Bekleyenler" (durum gönderilmez: açık
+  şikâyetler önceliğe, sonra yaşa göre), "İşlem yapılanlar" ve "Yok
+  sayılanlar" (`status=actioned|dismissed`, en yeniden). Hedef türü, neden
+  ve kaynak (kullanıcı şikâyeti / otomatik denetim) süzgeçleri, imleçli
+  sayfalar (`CursorPager`, süzgeç başına ayrı liste). Satırda hedef türü ve
+  neden, "Acil"/"Öncelik n", kaynak, karar, açıklama, şikâyet eden (ya da
+  otomatik denetim kuralı), içerik sahibi, hedefteki açık şikâyet sayısı.
+  Ayrıntıdan dönünce liste yenileniyor.
+- Ayrıntı (`GET /admin/reports/{id}`): şikâyet özeti (durum, öncelik,
+  kaynak, sahibin rolü ve hesap durumu, tarihler, karar veren ve not) ve
+  hedefin önizlemesi yalnız API'nin döndürdüğüyle: gönderi (tür, durum,
+  görünürlük, sahibi sildi mi, metin, EXIF'siz küçük görseller), yorum
+  (yanıt mı, durum, metin), kullanıcı (avatar, ad, biyografi, durum, üyelik
+  tarihi), gözlem (küçük görsel, tür, durum, gözlem tarihi; konum yalnız
+  "Herkese açık konum: Genelleştirilmiş" / "Konum gizli" gibi türüyle,
+  hiçbir koordinat ya da hücre yazılmıyor), mesaj (yalnız şikâyet edilen
+  mesaj, gönderen ve görsel). `available == false` ise "Bu içerik artık
+  yok."
+- Karar (`POST /admin/reports/{id}/resolve`, yalnız açık şikâyette): "Yok
+  say", "İçeriği kaldır" (kullanıcı, gözlem ve mesaj için "geri alınamaz"
+  uyarısı), "Kaldır ve hesabı yasakla" (sahibi yoksa, moderatörse ya da
+  kendisiyse gösterilmez). Her biri onay penceresinde isteğe bağlı not
+  (en çok 2000 karakter, boşsa gönderilmez). Başarıda "Karar kaydedildi,
+  n şikâyet kapandı." ve kuyruğa dönüş.
+- Doğrudan işlemler: gönderi ve yorum için kaldır / yeniden yayımla
+  (`/admin/posts|comments/{id}/remove|restore`, isteğe bağlı not), içerik
+  sahibi için hesabı yasakla / yasağı kaldır (`/admin/users/{id}/ban|unban`,
+  onaylı; API gerekçe almadığından not alanı yok, pencere gerekçenin karar
+  notuna yazılmasını söylüyor). İşlemden sonra ayrıntı yeniden çekiliyor.
+- Hatalar Türkçe: 409 `report_already_resolved` (ayrıntı yenilenir ve
+  salt okunur olur), 422 `cannot_moderate_self` / `cannot_target_self`, 403
+  `cannot_target_staff`, 409 `not_banned`, 404 hedef yok, 404
+  `report_not_found`. 403 `permission_denied` (rol değişti) paneli kapatıp
+  profile döner ve `GET /auth/me` yeniler. Kararlar hiçbir zaman otomatik
+  yeniden gönderilmiyor.
+- Sahte mod: `moderator@example.com` (her ≥10 karakterli şifre) moderatör
+  olarak açılıyor. `FakeModerationWorld` sahte dünyanın içeriğinden
+  şikâyetler tohumluyor: hassas konumlu gözlem (öncelik 0), taciz edilen
+  kullanıcı (1), iki ayrı telif şikâyetli fotoğraf gönderisi (açık şikâyet
+  sayısı 2), spam yorum, bağlantı yüzünden bekletilen notun otomatik
+  şikâyeti ve bir yok sayılmış geçmiş kaydı. Kurallar sunucudaki gibi:
+  yalnız moderatör, çözüm hedefin bütün açık şikâyetlerini kapatır,
+  `dismiss` bekleyen gönderiyi yayımlar, kaldırma/yasak gerçekten
+  uygulanır (yasaklı hesabın oturumları biter), kendine ve moderatöre işlem
+  yok. Sadeleştirme: kaldırılan yorum herkesten gizleniyor (sahte sosyal
+  depoda yorum durumu yok) ve mesaj şikâyeti tohumlanmadı.
+
+**Testler** (`test/features/moderation/`, 29 test)
+- DTO'lar gerçek sunucu biçiminde (her önizleme türü, bilinmeyen değerler),
+  istek gövdeleri yalnız şema alanlarıyla (boş not gönderilmez, yasakta
+  gövde yok), süzgeç sorgusu.
+- HTTP deposu: yollar, yöntemler, sorgu, Bearer, gövdeler; 5xx'te karar
+  yeniden gönderilmiyor.
+- Sahte dünya: rol denetimi, sıralama, süzgeçler, süzgece bağlı imleçler,
+  gözlem önizlemesinde ham konum yok, çözüm/geri yükleme/yasak/yasak
+  kaldırma ve hata kodları.
+- Ekranlar: rol kapısı (`sessionRedirect` tablosu; menü girişi yalnız
+  moderatörde, kullanıcı ve uzmanda yok), kuyruk ve süzgeçler, not ile
+  kaldırma ve kuyruğun yenilenmesi, yasakla/yasağı kaldır onayları, zaten
+  çözülmüş şikâyet, panele giren sıradan kullanıcının geri gönderilmesi,
+  gözlem önizlemesinde koordinat yok, mesaj önizlemesi.
+- `test/real_backend/moderation_test.dart` (salt okuma; ortam değişkeni
+  `CIRCUIF_REAL_BACKEND_MODERATOR_EMAIL` olmadan atlanır): kuyruk, geçmiş,
+  her ayrıntı ve süzgeçler ayrıştırılıyor, hassas türün önizlemesi tam
+  konum vermiyor, sıradan kullanıcıya 403.
+
+**Gerçek sunucu**
+- Bu turda 127.0.0.1:8000'deki sunucu kapalıydı (API, RabbitMQ ve RustFS
+  çalışmıyordu; kurallar gereği yeniden başlatılmadı). Şemalar
+  docs/openapi.json'dan (uygulamanın sözleşme dosyasıyla bayt bayt aynı,
+  güncelleme gerekmedi) ve sunucu kodundan (`app/modules/social/
+  admin_router.py`, `reports.py`, `auth/service.py`) alındı. Gerçek
+  sunucuda karar denemesi yapılmadı: şikâyet kayıtları API ile
+  silinemediğinden yazan bir deneme tohumda kalıcı bir "yok sayıldı"
+  kaydı bırakırdı; okuma testi sunucu açıkken çalıştırılabilir.
+
+**Dışarıda kalanlar**
+- Destek talebi yönetimi (`/admin/support/tickets`, `support:handle`)
+  zaman kutusu nedeniyle yapılmadı.
+- Yasaklı hesap listesi ve doğrudan yasak gerekçesi API'de yok
+  (API_EKSIKLERI.md).
+
+## Güvenlik turu: son durum (sec-fixer-mobile, 2026-12-18)
+
+Güvenlik turunun iki mobil birimi (m-moderator: moderatör paneli,
+m-hardening: mobil güvenlik ve sağlamlık) ağaca girdikten sonra bağımsız
+inceleme mobil tarafta 6 bulgu bildirdi (MOB-SEC-1..6). Her bulgu önce kod
+okunarak ve bulguyu yeniden üreten bir testle çürütülmeye çalışıldı;
+hiçbiri çürütülemedi. Altısı da kökünden düzeltildi ve her birine
+regresyon testi eklendi; testlerin düzeltme geri alınınca kırıldığı
+denendi (MOB-SEC-6 gerçek sunucuda oturum sayılarıyla doğrulandı).
+
+**Turun getirdikleri**
+- m-moderator: yalnız `moderator` rolüne açık moderatör paneli (Profil
+  menüsü > "Moderatör paneli"): şikâyet kuyruğu, işlem yapılanlar ve yok
+  sayılanlar, süzgeçler, şikâyet ayrıntısı ve hedefin güvenli önizlemesi,
+  kararlar ve doğrudan işlemler, onay pencereleri; sahte modda
+  `moderator@example.com`.
+- m-hardening: başka kullanıcının ajanda/gönderiler sekmesi ve S13 profili
+  yenilemede 404 alınca eski veriyi atıyor; süresi dolmuş görselde
+  gönderi bir kez yeniden isteniyor; yenileme yarışı ve paralel 401'ler
+  düzeltildi; Android 12+ cihazdan cihaza aktarım kapatıldı.
+
+**Bu turda düzeltilenler**
+- MOB-SEC-1 (sahte modda iki ayrı şikâyet deposu): `POST /reports` ve
+  "Şikayetlerim" `FakeGraphWorld.reports`'u, moderatör kuyruğu kendi
+  listesini kullanıyordu; uygulamada gönderilen şikâyet kuyruğa düşmüyor,
+  moderatör kararı şikâyet edene yansımıyordu, iki tohum çelişiyordu.
+  Artık tek depo var: `lib/fake_api/graph/fake_reports.dart`
+  (`FakeReportStore`, sahte sunucuya bağlı, ilk kullanımda tohumlanır).
+  İki tohum birleşti (Demo'nun Can hakkındaki şikâyeti tek kayıt:
+  taciz, "İnceleniyor"). Sunucu gibi bir kişinin bir hedefe tek açık
+  şikâyeti olur (tekrarında açık olan döner), hedef sahibi şikâyet anında
+  kaydedilir, "Şikayetlerim" kararın durumunu ve tarihini (`handled_at`)
+  gösterir. Test: demo şikâyet eder, moderatör kuyrukta bulup karara
+  bağlar, demo "Şikayetlerim"de `actioned` ve karar tarihini görür.
+- MOB-SEC-2 (gönderi ayrıntısı eski görsel adresini gösteriyordu):
+  görsel hatasından sonra yeniden istenen kart, ayrıntının taze
+  `GET /posts/{id}` yanıtını gölgeliyordu. Ayrıntı ve düzenleme yanıtı
+  artık `PostCache.rememberFresh` ile yeniden istenmiş kartın yerine
+  geçiyor ve yeniden deneme hakkını geri veriyor. Test: listede yeniden
+  istenen adres de bozuk, ayrıntı taze adres getiriyor, kart taze adresi
+  gösteriyor.
+- MOB-SEC-3 (yenilemede 403 paneli kapatmıyordu): kuyruğun sayfalayıcısı
+  `isUnavailable: isModerationPermissionLost` ile çalışıyor; yenilemede ya
+  da sonraki sayfada 403 `permission_denied` gelince yüklenmiş şikâyetler
+  atılıyor ve panel kapanıyor. Test: kuyruk açıkken rol kalkıyor, aşağı
+  çekip yenileme profile dönüyor.
+- MOB-SEC-4 (önizlemede `deleted` yanlış okunuyordu): mesajda `deleted`
+  moderatör kaldırmasında da geliyor; "Sahibi sildi" yerine nötr
+  "Silinmiş" çipi gösteriliyor. Gözlemde de "Silinmiş" çipi var ve silinmiş
+  gözlem için "İçeriği kaldır" kararı sunulmuyor. Sahte dünya silinmiş
+  gözlemi sunucu gibi `deleted: true` ile önizliyor. Testler: iki önizleme
+  testi ve silinmiş gözlemli açık şikâyette karar düğmeleri.
+- MOB-SEC-5 (jeton yazılırken oturum kapanırsa): yenilenen jeton güvenli
+  depoya yazılırken oturum kapanırsa jetonlar belleğe geri dönüyor ve
+  bekleyen istek eski oturumla gidiyordu; depodaki sonuç platformun yazma
+  ve silme sırasına bağlıydı. Artık depo işlemleri sırayla yürüyor (çıkışın
+  silmesi bekleyen yazmadan sonra çalışır) ve yazmadan sonra oturum dönemi
+  yeniden denetleniyor: değiştiyse jeton belleğe alınmıyor, bekleyen
+  çağrı `SessionExpiredException` alıyor. Aynı koruma
+  `adoptTokens` (şifre değiştirme) için de geçerli. Test: yazması
+  bekletilen bir depo, yazma sürerken `endSessionLocally`; istek
+  gönderilmiyor, depo boş, bellekte jeton yok.
+- MOB-SEC-6 (gerçek sunucu testi oturum bırakıyordu):
+  `test/real_backend/moderation_test.dart` açtığı oturumları sonunda
+  `signOut` ile kapatıyor. Gerçek sunucuda doğrulandı: Deniz ve Ayşe'nin
+  etkin yenileme jetonu sayısı test öncesi ve sonrası aynı.
+
+**Gerçek sunucu testine eklenenler**
+- `integration_test/real_backend_test.dart`'a moderatör adımı:
+  `deniz.sahin@example.org` ile giriş, Profil menüsünden panel, kuyruk ve
+  ilk şikâyetin ayrıntısı (karar verilmez), sonra "Çıkış yap" ile oturum
+  kapatılır. Yeni ekran görüntüleri `30_moderation_queue` ve
+  `31_moderation_detail`.
+- Testin sonundaki temizlik kapsayıcıları (Ayşe, Can) da artık çıkış
+  yapıyor.
+
+**Dışarıda kalanlar**
+- Arayüzden giriş yapan eski gerçek sunucu adımları (akış, profil, uzman
+  vb.) çıkış yapmadan bitiyor; her çalıştırma Ayşe ve Elif için birer
+  etkin oturum bırakıyor (önceki turlardan kalma davranış; tohum içeriği
+  değişmiyor). Bu turun ilk çalıştırmasında moderatör adımının son
+  dokunuşu yanlış anahtar yüzünden düştü ve Deniz için bir oturum açık
+  kaldı (jetonu yalnız bellekteydi, API ile kapatılamaz); anahtar
+  düzeltildi, ikinci çalıştırma oturumunu kapattı.
+- Sahte modda mesaj şikâyetinin sahibi ve önizlemesi yok (mesaj dünyası
+  sahte sunucunun parçası değil); ayrıntıda "Bu içerik artık yok." görünür.
+- Gerçek sunucuda karar veren bir test yok: şikâyet kayıtları API ile
+  silinemediği için tohumda iz bırakırdı. Destek talebi yönetimi
+  (`/admin/support/tickets`) yapılmadı (m-moderator).
+- m-hardening'in açık bıraktığı: ajanda satırları ve kayıtlı tür
+  küçük resimlerinde görsel hatasında yeniden isteme yok; bellek içi
+  görsel önbelleği çıkışta temizlenmiyor.
+- Bekleyen (held) bir gönderinin metni moderatöre API'nin verdiği gibi
+  gösteriliyor; tohumdaki `coordinate_disclosure` gönderisinin metninde
+  kullanıcının yazdığı koordinatlı bağlantı var. Moderatörün karar
+  verebilmesi için gerekli (docs/api.md 16.2), tasarım gereği.
+
+**Kapılar**
+- `flutter analyze`: 0 sorun. `flutter test --concurrency=3`: 631 geçti,
+  23 atlandı (ortam değişkeni verilmeyen gerçek sunucu testleri), 0
+  başarısız. `dart run tool/check_forbidden.dart`: bulgu yok. `merge_arb` +
+  `gen-l10n` yeniden çalışınca fark yok (14 parça, 1054 ileti).
+- Özel kopyada (tar ile, xvfb, Linux): `integration_test/app_flow_test.dart`
+  (sahte mod) 1/1; `integration_test/real_backend_test.dart`
+  (127.0.0.1:8000, şifre yalnız `--dart-define` ile) 10/10.
+  `test/real_backend/moderation_test.dart` gerçek sunucuda 4/4.
+- Tohum denetimi (salt okuma SQL): silinmemiş gönderi, yorum, gözlem ve
+  mesaj sayıları, kullanıcı başına okunmamış bildirimler ve şikâyet
+  durumları çalıştırmalardan önce ve sonra aynı. Yalnız silinmiş satırlar
+  arttı (yeni hesap testinin sildiği hesap, testin sildiği gönderi, yorum,
+  gözlem ve mesajlar; önceki turlarda da böyleydi).
+- Ekran görüntüleri ekip karalama klasöründe `mob/screens/` altında
+  yenilendi (31 dosya; yeni: `30_moderation_queue`, `31_moderation_detail`).
+
+**APK'lar** (ekip karalama klasöründe `mob/apk/`, eskileri silinip özel
+kopyadan README'deki komutlarla yeniden derlendi)
+- `circuif-demo-sahte.apk` (debug, `--dart-define-from-file=config/fake.json`)
+  ve `circuif-demo-gercek.apk` (debug,
+  `--dart-define=CIRCUIF_API_BASE_URL=http://10.0.2.2:8000`): ikisi de
+  188.266.176 bayt (~188 MB); üç ABI (arm64-v8a, armeabi-v7a, x86_64),
+  `libh3.so` ve `shaders/caustics.frag` içeride.
+- `circuif-demo-sahte-arm64-release.apk` 26.888.315 bayt (~27 MB) ve
+  `circuif-demo-sahte-x86_64-release.apk` 28.346.486 bayt (~28 MB):
+  `flutter build apk --release --split-per-abi
+  --dart-define-from-file=config/fake.json`; Flutter'ın hata ayıklama
+  anahtarıyla imzalı (`CN=Android Debug`), `zipalign -c -P 16` dördünde de
+  geçti.
+- aapt: dördünde paket `org.circuif.circuif`, minSdk 26, targetSdk 36;
+  izinler INTERNET, CAMERA, ACCESS_COARSE_LOCATION, ACCESS_FINE_LOCATION,
+  ACCESS_MEDIA_LOCATION, ACCESS_NETWORK_STATE (ve AndroidX'in
+  `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`'ı); `allowBackup=false`,
+  `fullBackupContent=false`, `dataExtractionRules` var; release'te
+  `networkSecurityConfig` yok. Dışa açık bileşenler: `MainActivity`
+  (LAUNCHER) ve AndroidX'in `ProfileInstallReceiver`'ı (yalnız sistemin
+  `android.permission.DUMP` iznine sahip çağıranlara açık).
+- Debug APK'lardaki `kernel_blob.bin` ve release `libapp.so` içinde bu
+  turun kodu (`moderationReport.target.deleted`, `FakeReportStore`,
+  `rememberFresh`, `_storeQueue`) bulunuyor.

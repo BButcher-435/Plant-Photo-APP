@@ -2760,6 +2760,435 @@
   "@messagesUsernameLabel": {
     "description": "Username field of the new message dialog"
   },
+  "moderationActionBan": "Kaldır ve hesabı yasakla",
+  "@moderationActionBan": {
+    "description": "Resolve with ban_user"
+  },
+  "moderationActionBanned": "İçerik kaldırıldı, hesap yasaklandı",
+  "@moderationActionBanned": {
+    "description": "Handled action ban_user"
+  },
+  "moderationActionDismiss": "Yok say",
+  "@moderationActionDismiss": {
+    "description": "Resolve with dismiss"
+  },
+  "moderationActionDismissed": "Yok sayıldı",
+  "@moderationActionDismissed": {
+    "description": "Handled action dismiss"
+  },
+  "moderationActionRemove": "İçeriği kaldır",
+  "@moderationActionRemove": {
+    "description": "Resolve with remove_content"
+  },
+  "moderationActionRemoved": "İçerik kaldırıldı",
+  "@moderationActionRemoved": {
+    "description": "Handled action remove_content"
+  },
+  "moderationCommentRemove": "Yorumu kaldır",
+  "@moderationCommentRemove": {
+    "description": "Direct comment removal"
+  },
+  "moderationCommentRestore": "Yorumu yeniden yayımla",
+  "@moderationCommentRestore": {
+    "description": "Direct comment restore"
+  },
+  "moderationConfirmBan": "İçerik kaldırılacak ve @{username} hesabı yasaklanacak; hesabın bütün oturumları hemen kapanır.",
+  "@moderationConfirmBan": {
+    "description": "Ban resolution confirmation",
+    "placeholders": {
+      "username": {
+        "type": "String"
+      }
+    }
+  },
+  "moderationConfirmContentRemove": "İçerik kaldırılacak; açık şikâyetleri işlem yapıldı olarak kapanır.",
+  "@moderationConfirmContentRemove": {
+    "description": "Direct removal confirmation"
+  },
+  "moderationConfirmContentRestore": "İçerik yeniden yayımlanacak; açık şikâyetleri yok sayılır.",
+  "@moderationConfirmContentRestore": {
+    "description": "Direct restore confirmation"
+  },
+  "moderationConfirmDismiss": "Bu içeriğin bütün açık şikâyetleri yok sayılacak. Beklemedeki içerik yayımlanır.",
+  "@moderationConfirmDismiss": {
+    "description": "Dismiss confirmation"
+  },
+  "moderationConfirmRemove": "İçerik kaldırılacak ve bütün açık şikâyetleri kapanacak.",
+  "@moderationConfirmRemove": {
+    "description": "Remove confirmation"
+  },
+  "moderationConfirmRemovePermanent": "İçerik kaldırılacak ve bütün açık şikâyetleri kapanacak. Bu işlem geri alınamaz.",
+  "@moderationConfirmRemovePermanent": {
+    "description": "Remove confirmation for targets without restore"
+  },
+  "moderationConfirmUserBan": "@{username} hesabı yasaklanacak; bütün oturumları hemen kapanır. Doğrudan yasakta gerekçe saklanmaz: gerekçeyi şikâyet kararının notuna yaz.",
+  "@moderationConfirmUserBan": {
+    "description": "Direct ban confirmation",
+    "placeholders": {
+      "username": {
+        "type": "String"
+      }
+    }
+  },
+  "moderationConfirmUserUnban": "@{username} hesabının yasağı kaldırılacak.",
+  "@moderationConfirmUserUnban": {
+    "description": "Unban confirmation",
+    "placeholders": {
+      "username": {
+        "type": "String"
+      }
+    }
+  },
+  "moderationContentHeld": "Beklemede",
+  "@moderationContentHeld": {
+    "description": "Content status held"
+  },
+  "moderationContentPublished": "Yayında",
+  "@moderationContentPublished": {
+    "description": "Content status published"
+  },
+  "moderationContentRemoved": "Kaldırıldı",
+  "@moderationContentRemoved": {
+    "description": "Content status removed"
+  },
+  "moderationCreatedAt": "Şikâyet tarihi: {date}",
+  "@moderationCreatedAt": {
+    "description": "Report time",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "moderationDecisionHint": "Karar, bu içeriğin bütün açık şikâyetlerini birlikte kapatır.",
+  "@moderationDecisionHint": {
+    "description": "Decision hint"
+  },
+  "moderationDeleted": "Silinmiş",
+  "@moderationDeleted": {
+    "description": "Message or observation deleted (by its owner or by a moderator)"
+  },
+  "moderationDeletedByAuthor": "Sahibi sildi",
+  "@moderationDeletedByAuthor": {
+    "description": "Content deleted by its author"
+  },
+  "moderationDone": "İşlem tamamlandı.",
+  "@moderationDone": {
+    "description": "Direct action success"
+  },
+  "moderationEmptyHandled": "Bu süzgece uyan karar yok.",
+  "@moderationEmptyHandled": {
+    "description": "Empty handled history"
+  },
+  "moderationEmptyOpen": "Bekleyen şikâyet yok.",
+  "@moderationEmptyOpen": {
+    "description": "Empty open queue"
+  },
+  "moderationErrorAlreadyResolved": "Bu şikâyet zaten karara bağlanmış.",
+  "@moderationErrorAlreadyResolved": {
+    "description": "409 report_already_resolved"
+  },
+  "moderationErrorNotBanned": "Bu hesap yasaklı değil.",
+  "@moderationErrorNotBanned": {
+    "description": "409 not_banned"
+  },
+  "moderationErrorReportNotFound": "Şikâyet bulunamadı.",
+  "@moderationErrorReportNotFound": {
+    "description": "404 report_not_found"
+  },
+  "moderationErrorSelf": "Kendi içeriğin hakkında karar veremezsin.",
+  "@moderationErrorSelf": {
+    "description": "422 cannot_moderate_self"
+  },
+  "moderationErrorStaff": "Moderatör hesapları yasaklanamaz.",
+  "@moderationErrorStaff": {
+    "description": "403 cannot_target_staff"
+  },
+  "moderationErrorTargetGone": "İçerik ya da hesap artık yok.",
+  "@moderationErrorTargetGone": {
+    "description": "404 on a target"
+  },
+  "moderationFilterAll": "Tümü",
+  "@moderationFilterAll": {
+    "description": "Filter value: no filter"
+  },
+  "moderationFilterReason": "Neden",
+  "@moderationFilterReason": {
+    "description": "Reason filter label"
+  },
+  "moderationFilterSource": "Kaynak",
+  "@moderationFilterSource": {
+    "description": "Source filter label"
+  },
+  "moderationFilterType": "Hedef",
+  "@moderationFilterType": {
+    "description": "Target type filter label"
+  },
+  "moderationHandledAt": "Karar tarihi: {date}",
+  "@moderationHandledAt": {
+    "description": "Handled time",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "moderationHandledBy": "Karar veren: @{username}",
+  "@moderationHandledBy": {
+    "description": "Handling moderator",
+    "placeholders": {
+      "username": {
+        "type": "String"
+      }
+    }
+  },
+  "moderationLocationHidden": "Konum gizli",
+  "@moderationLocationHidden": {
+    "description": "Observation location hidden"
+  },
+  "moderationLocationShown": "Herkese açık konum: {kind}",
+  "@moderationLocationShown": {
+    "description": "Observation public location kind",
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "moderationMemberSince": "Üyelik: {date}",
+  "@moderationMemberSince": {
+    "description": "User created at",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "moderationMenuEntry": "Moderatör paneli",
+  "@moderationMenuEntry": {
+    "description": "Profile menu entry of the moderator panel"
+  },
+  "moderationMessageCard": "Gözlem kartı",
+  "@moderationMessageCard": {
+    "description": "Message kind observation card"
+  },
+  "moderationMessageImage": "Fotoğraflı mesaj",
+  "@moderationMessageImage": {
+    "description": "Message kind image"
+  },
+  "moderationMessageOnly": "Yalnız şikâyet edilen mesaj gösterilir.",
+  "@moderationMessageOnly": {
+    "description": "Message preview note"
+  },
+  "moderationMessageSender": "Gönderen: @{username}",
+  "@moderationMessageSender": {
+    "description": "Message sender",
+    "placeholders": {
+      "username": {
+        "type": "String"
+      }
+    }
+  },
+  "moderationMessageText": "Mesaj",
+  "@moderationMessageText": {
+    "description": "Message kind text"
+  },
+  "moderationNoSpecies": "Tür belirlenmemiş",
+  "@moderationNoSpecies": {
+    "description": "Observation without species"
+  },
+  "moderationNoText": "Metin yok",
+  "@moderationNoText": {
+    "description": "Empty body"
+  },
+  "moderationNoteHelper": "Notu yalnız moderatörler görür.",
+  "@moderationNoteHelper": {
+    "description": "Note field helper"
+  },
+  "moderationNoteLabel": "Gerekçe notu (isteğe bağlı)",
+  "@moderationNoteLabel": {
+    "description": "Note field label"
+  },
+  "moderationObservedAt": "Gözlem tarihi: {date}",
+  "@moderationObservedAt": {
+    "description": "Observation date",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "moderationOpenCount": "{count, plural, =1{Bu içerik için 1 açık şikâyet} other{Bu içerik için {count} açık şikâyet}}",
+  "@moderationOpenCount": {
+    "description": "Open reports on the target",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "moderationOwner": "İçerik sahibi: @{username}",
+  "@moderationOwner": {
+    "description": "Target owner line",
+    "placeholders": {
+      "username": {
+        "type": "String"
+      }
+    }
+  },
+  "moderationOwnerGone": "İçerik sahibi: silinmiş hesap",
+  "@moderationOwnerGone": {
+    "description": "Target owner erased"
+  },
+  "moderationPostKindNote": "Not gönderisi",
+  "@moderationPostKindNote": {
+    "description": "Post kind note"
+  },
+  "moderationPostKindObservation": "Gözlem gönderisi",
+  "@moderationPostKindObservation": {
+    "description": "Post kind observation"
+  },
+  "moderationPostKindPhoto": "Fotoğraf gönderisi",
+  "@moderationPostKindPhoto": {
+    "description": "Post kind photo"
+  },
+  "moderationPostRemove": "Gönderiyi kaldır",
+  "@moderationPostRemove": {
+    "description": "Direct post removal"
+  },
+  "moderationPostRestore": "Gönderiyi yeniden yayımla",
+  "@moderationPostRestore": {
+    "description": "Direct post restore"
+  },
+  "moderationPriority": "Öncelik {value}",
+  "@moderationPriority": {
+    "description": "Priority chip",
+    "placeholders": {
+      "value": {
+        "type": "int"
+      }
+    }
+  },
+  "moderationPriorityUrgent": "Acil",
+  "@moderationPriorityUrgent": {
+    "description": "Priority 0 chip"
+  },
+  "moderationReply": "Yanıt",
+  "@moderationReply": {
+    "description": "Comment is a reply"
+  },
+  "moderationReportTitle": "Şikâyet ayrıntısı",
+  "@moderationReportTitle": {
+    "description": "Report detail title"
+  },
+  "moderationReporter": "Şikâyet eden: @{username}",
+  "@moderationReporter": {
+    "description": "Reporter line",
+    "placeholders": {
+      "username": {
+        "type": "String"
+      }
+    }
+  },
+  "moderationReporterGone": "Şikâyet eden: silinmiş hesap",
+  "@moderationReporterGone": {
+    "description": "Reporter erased"
+  },
+  "moderationResolutionNote": "Moderatör notu: {note}",
+  "@moderationResolutionNote": {
+    "description": "Resolution note",
+    "placeholders": {
+      "note": {
+        "type": "String"
+      }
+    }
+  },
+  "moderationResolved": "{count, plural, =1{Karar kaydedildi, 1 şikâyet kapandı.} other{Karar kaydedildi, {count} şikâyet kapandı.}}",
+  "@moderationResolved": {
+    "description": "Resolution success",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "moderationRoleUser": "Kullanıcı",
+  "@moderationRoleUser": {
+    "description": "Role user"
+  },
+  "moderationSectionDecision": "Karar",
+  "@moderationSectionDecision": {
+    "description": "Decision section"
+  },
+  "moderationSectionDirect": "Doğrudan işlemler",
+  "@moderationSectionDirect": {
+    "description": "Direct actions section"
+  },
+  "moderationSectionTarget": "Şikâyet edilen içerik",
+  "@moderationSectionTarget": {
+    "description": "Target preview section"
+  },
+  "moderationSourceSystem": "Otomatik denetim",
+  "@moderationSourceSystem": {
+    "description": "Report source system"
+  },
+  "moderationSourceUser": "Kullanıcı şikâyeti",
+  "@moderationSourceUser": {
+    "description": "Report source user"
+  },
+  "moderationStatusActioned": "İşlem yapılanlar",
+  "@moderationStatusActioned": {
+    "description": "Actioned history chip"
+  },
+  "moderationStatusDismissed": "Yok sayılanlar",
+  "@moderationStatusDismissed": {
+    "description": "Dismissed history chip"
+  },
+  "moderationStatusOpen": "Bekleyenler",
+  "@moderationStatusOpen": {
+    "description": "Open queue chip"
+  },
+  "moderationSystemRule": "Otomatik denetim kuralı: {rule}",
+  "@moderationSystemRule": {
+    "description": "System rule line",
+    "placeholders": {
+      "rule": {
+        "type": "String"
+      }
+    }
+  },
+  "moderationTargetGone": "Bu içerik artık yok.",
+  "@moderationTargetGone": {
+    "description": "Target no longer exists"
+  },
+  "moderationTitle": "Moderatör paneli",
+  "@moderationTitle": {
+    "description": "Moderator panel title"
+  },
+  "moderationUserActive": "Etkin",
+  "@moderationUserActive": {
+    "description": "User status active"
+  },
+  "moderationUserBan": "Hesabı yasakla",
+  "@moderationUserBan": {
+    "description": "Direct ban"
+  },
+  "moderationUserBanned": "Yasaklı",
+  "@moderationUserBanned": {
+    "description": "User status banned"
+  },
+  "moderationUserDeleted": "Silinmiş",
+  "@moderationUserDeleted": {
+    "description": "User status deleted"
+  },
+  "moderationUserFrozen": "Dondurulmuş",
+  "@moderationUserFrozen": {
+    "description": "User status frozen"
+  },
+  "moderationUserUnban": "Yasağı kaldır",
+  "@moderationUserUnban": {
+    "description": "Direct unban"
+  },
   "nearbyDenied": "Konum izni verilmedi. Yakınındaki içerikler için konum iznini açabilirsin.",
   "@nearbyDenied": {
     "description": "The location permission was refused"
@@ -4012,6 +4441,10 @@
   "socialPostsEmpty": "Henüz gönderi yok.",
   "@socialPostsEmpty": {
     "description": "Empty posts tab"
+  },
+  "socialPostsUnavailable": "Bu kullanıcının gönderileri görüntülenemiyor.",
+  "@socialPostsUnavailable": {
+    "description": "404 user_not_found on another user's posts; the reason is not guessed"
   },
   "socialPrivateProfile": "Bu hesap gizli. Gönderilerini ve gözlemlerini görmek için takip et.",
   "@socialPrivateProfile": {
