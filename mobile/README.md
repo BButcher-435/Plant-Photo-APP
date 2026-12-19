@@ -210,8 +210,12 @@ karar tarihi olarak görünür. Örnek şikâyetlerin üçünü `demo` hesabı
 göndermiştir (biri "İnceleniyor" durumunda).
 
 Ek kurallar: bilinmeyen bir e-postayla giriş boş bir hesap açar (`uzman`
-ile başlayan e-postalar uzman, `moderator` ile başlayanlar moderatör olur);
-`yasakli` ile başlayan e-postalar yasaklı hesap gibi davranır. Hesabı
+ile başlayan e-postalar uzman, `moderator` ile başlayanlar moderatör olur).
+`uzman@example.com` yalnız bitki, çiçek ve ağaç gözlemlerini inceler; girişte
+açılan yeni uzman hesapları (ör. `uzman.hayvan@example.com`) bütün
+kategorileri inceler, böylece hayvan, böcek, kayaç ve dağ gözlemleri de bir
+uzman kuyruğuna düşer. `yasakli` ile başlayan e-postalar yasaklı hesap gibi
+davranır. Hesabı
 Profil menüsü > Ayarlar > "Hesabı dondur veya sil" ile dondurup yeniden
 giriş yaparak "Hesabı yeniden etkinleştir" akışı denenebilir. Profil
 menüsü > "Uygulama ayarları" altındaki sahte sunucu panelinden çevrimdışı

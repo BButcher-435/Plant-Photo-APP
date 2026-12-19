@@ -429,8 +429,11 @@ final class FakeBackend {
       displayName: displayName,
       createdAt: now,
       role: role,
+      // A demo expert opened at sign-in reviews every category, so any
+      // observation (an animal photo too) reaches an expert queue; the seeded
+      // uzman@example.com stays a botanist.
       specialties: role == UserRole.expert
-          ? const ['flower', 'plant', 'tree']
+          ? [for (final category in categories) category.code]
           : const [],
     );
     users[id] = user;

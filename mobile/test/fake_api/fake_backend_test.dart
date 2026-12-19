@@ -118,6 +118,16 @@ void main() {
       expect((created['user']! as Map)['role'], 'user');
     });
 
+    test('an expert opened at sign-in reviews every category', () {
+      backend.login('uzman.hayvan@example.com', _password);
+      final expert = backend.userByEmail('uzman.hayvan@example.com')!;
+      expect(expert.role, UserRole.expert);
+      expect(expert.specialties, [
+        for (final category in backend.categories) category.code,
+      ]);
+      expect(expert.specialties, contains('animal'));
+    });
+
     test('fixture expert and private user exist', () {
       final expert = backend.userByEmail('uzman@example.com')!;
       expect(expert.role, UserRole.expert);
