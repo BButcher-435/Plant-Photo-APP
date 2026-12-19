@@ -32,7 +32,7 @@ from app.events.publisher import (
     dispatch_task_id,
     relay_once,
 )
-from app.events.subscriptions import Subscription
+from app.events.subscriptions import SUBSCRIPTIONS, Subscription
 from app.workers.celery_app import celery_app
 from tests.integration.events.helpers import (
     RecordingDispatcher,
@@ -92,8 +92,12 @@ async def test_due_rows_are_published_in_order(
 
 
 async def test_events_without_subscribers_are_simply_marked_published(
-    session: AsyncSession, session_factory: async_sessionmaker[AsyncSession]
+    session: AsyncSession,
+    session_factory: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    # Every catalogued event has a consumer since Phase 3: take this one's away.
+    monkeypatch.delitem(SUBSCRIPTIONS, ObservationVerified.event_type)
     now = await database_now(session)
     verified = ObservationVerified(
         observation_id=uuid.uuid4(),

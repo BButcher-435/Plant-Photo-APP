@@ -31,11 +31,15 @@ _STRONG_PEPPER = "refresh-pepper-for-tests-" + "e5f6a7b8" * 4
 def _production_values(**overrides: Any) -> dict[str, Any]:
     values: dict[str, Any] = {
         "environment": "production",
+        "public_base_url": "https://api.circuif.example",
         "security": {
             "jwt_secret": _STRONG_JWT_SECRET,
             "refresh_token_pepper": _STRONG_PEPPER,
         },
-        "storage": {"secret_key": "a-production-storage-secret"},
+        "storage": {
+            "secret_key": "a-production-storage-secret",
+            "presign_endpoint_url": "https://s3.circuif.example",
+        },
     }
     values.update(overrides)
     return values

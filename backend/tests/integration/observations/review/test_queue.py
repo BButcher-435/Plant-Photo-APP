@@ -135,6 +135,7 @@ async def test_queue_items_carry_what_the_list_screen_needs(
         "suggested_species",
         "confidence_score",
         "reasons",
+        "exif_distance_km",
         "is_location_sensitive",
     }
     assert_no_raw_location(

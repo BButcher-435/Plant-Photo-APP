@@ -1,0 +1,104 @@
+{
+  "version": "1",
+  "sections": [
+    {
+      "id": "getting_started",
+      "title": {
+        "tr": "Circuif'e hoş geldin",
+        "en": "Welcome to Circuif"
+      },
+      "body": {
+        "tr": "Circuif, doğada karşılaştığın bitkileri, hayvanları, ağaçları, böcekleri, kayaçları ve dağları fotoğraflayıp doğrulanmış bir doğa kütüphanesine dönüştürdüğün bir topluluktur.\n\n- **Keşfet:** Haritada yakınındaki doğrulanmış gözlemleri ve bu mevsim görülebilecek türleri incele.\n- **Paylaş:** Bir fotoğraf yükle; doğrulanan gözlemlerin keşif ajandana eklenir ve akışta görünür.\n- **Katıl:** Yarışmalara katıl, rozet kazan, diğer doğaseverleri takip et.",
+        "en": "Circuif is a community where you photograph the plants, animals, trees, insects, rocks and mountains you meet in nature and turn them into a verified nature library.\n\n- **Explore:** see verified observations near you on the map and the species you can find this season.\n- **Share:** upload a photo; verified observations are added to your discovery journal and appear in the feed.\n- **Take part:** join contests, earn badges and follow other nature lovers."
+      }
+    },
+    {
+      "id": "upload",
+      "title": {
+        "tr": "Gözlem yükleme",
+        "en": "Uploading an observation"
+      },
+      "body": {
+        "tr": "1. Fotoğrafı çek ya da galeriden seç.\n2. Konum, fotoğrafın konum bilgisinden ya da cihazından alınır; gerekirse haritada düzeltebilirsin.\n3. İstersen kısa bir not ekle ve gönder.\n\nGözlemin önce **beklemede** görünür; doğrulama genellikle birkaç saniye sürer. Not alanına kesin koordinat, bağlantı veya kaba ifade yazma: bu tür notlar kabul edilmez.",
+        "en": "1. Take a photo or pick one from your gallery.\n2. The location comes from the photo's location data or your device; you can correct it on the map.\n3. Add a short note if you like and submit.\n\nYour observation first shows as **pending**; verification usually takes a few seconds. Do not write exact coordinates, links or abusive words in the note: such notes are not accepted."
+      }
+    },
+    {
+      "id": "location_privacy",
+      "title": {
+        "tr": "Konum gizliliği",
+        "en": "Location privacy"
+      },
+      "body": {
+        "tr": "Ham GPS konumun hiçbir zaman başka kullanıcılara gösterilmez.\n\n- **Tam konum:** Hassas olmayan türlerde nokta olarak gösterilir.\n- **Genelleştirilmiş:** Konum birkaç kilometrelik bir hücrenin merkezine yuvarlanır.\n- **Gizli:** Konum hiç gösterilmez.\n\nKoruma altındaki ve endemik türlerin konumu, senin tercihinden bağımsız olarak her zaman genelleştirilir ve haritada yalnızca ısı haritası olarak görünür. Varsayılan tercihini Ayarlar > Gizlilik bölümünden değiştirebilir, eski gözlemlerine de toplu olarak uygulayabilirsin.",
+        "en": "Your raw GPS position is never shown to other users.\n\n- **Exact:** shown as a point for species that are not sensitive.\n- **Generalized:** the position is rounded to the centre of a cell a few kilometres wide.\n- **Hidden:** no location is shown at all.\n\nThe location of protected and endemic species is always generalized, whatever you choose, and appears on the map only as a heatmap. You can change your default in Settings > Privacy and apply it to your earlier observations at once."
+      }
+    },
+    {
+      "id": "verification",
+      "title": {
+        "tr": "Tür doğrulama",
+        "en": "Species verification"
+      },
+      "body": {
+        "tr": "Her gözlem otomatik bir doğrulama hattından geçer: içerik denetimi, kopya fotoğraf kontrolü, görsel tür tanıma, habitat ve mevsim uyumu ve bir dış referans kaynağıyla karşılaştırma. Toplam güven puanı eşiği geçerse gözlem **doğrulanır**; belirsizse bir **uzman incelemesine** gider. Kuralların ayrıntıları Yardım > Doğrulama kuralları sayfasındadır.",
+        "en": "Every observation goes through an automatic verification pipeline: content checks, duplicate photo detection, visual species recognition, habitat and season match, and a comparison with an external reference source. If the overall confidence score passes the threshold the observation is **verified**; if it is unclear, it goes to an **expert review**. The rules are explained under Help > Verification rules."
+      }
+    },
+    {
+      "id": "feed_and_social",
+      "title": {
+        "tr": "Akış ve sosyal özellikler",
+        "en": "Feed and social features"
+      },
+      "body": {
+        "tr": "Akışta takip ettiğin kişilerin paylaşımları ve keşfet bölümünde topluluğun doğrulanmış gözlemleri yer alır. Fotoğraf ve yazı paylaşabilir, gözlemlerine keşif notu ekleyebilir, gönderileri beğenip yorumlayabilir ve kaydedebilirsin.\n\nProfilin gizliyse yeni takipçiler önce istek gönderir. Paylaşımlarına bağlantı, kesin koordinat veya kaba ifade eklersen gönderin reddedilebilir ya da moderatör incelemesine alınabilir.",
+        "en": "The feed shows posts of the people you follow, and explore shows the community's verified observations. You can share photos and texts, add discovery notes to your observations, and like, comment on and save posts.\n\nIf your profile is private, new followers send a request first. A post with links, exact coordinates or abusive words may be rejected or held for a moderator."
+      }
+    },
+    {
+      "id": "messages_and_safety",
+      "title": {
+        "tr": "Mesajlar ve güvenlik",
+        "en": "Messages and safety"
+      },
+      "body": {
+        "tr": "Birebir mesajlarda metin, fotoğraf ve gözlem kartı paylaşabilirsin. Kimlerin sana mesaj başlatabileceğini Ayarlar > Gizlilik bölümünden seçersin; yanıt verdiğin ya da kendin başlattığın sohbetlerde karşı taraf yazmaya devam edebilir.\n\nRahatsız edici bir kullanıcıyı **engelleyebilir**, uygunsuz bir mesajı, gönderiyi, yorumu, gözlemi veya profili **şikayet edebilirsin**. Moderatörler yalnızca şikayet edilen mesajı görür, sohbetin geri kalanını görmez.",
+        "en": "In direct messages you can share texts, photos and observation cards. You choose who may start a conversation with you in Settings > Privacy; in conversations you answered or started yourself the other person can keep writing.\n\nYou can **block** a user who bothers you and **report** an inappropriate message, post, comment, observation or profile. Moderators see only the reported message, never the rest of the conversation."
+      }
+    },
+    {
+      "id": "contests_and_badges",
+      "title": {
+        "tr": "Yarışmalar ve rozetler",
+        "en": "Contests and badges"
+      },
+      "body": {
+        "tr": "Yarışmalar bir zaman aralığında, belirli kategorilerde ve bazen belirli bir bölgede yapılır. Katıldıktan sonra kurallara uyan doğrulanmış gözlemlerin otomatik olarak puanlanır ve canlı liderlik tablosunda görünür.\n\nRozetler; topladığın benzersiz tür sayısına, kategori uzmanlığına, endemik keşiflere ve kazandığın yarışmalara göre otomatik verilir ve profilinde sergilenir.",
+        "en": "Contests run for a period, in given categories and sometimes in a given region. Once you join, your verified observations that meet the rules are scored automatically and appear on the live leaderboard.\n\nBadges are awarded automatically for the number of distinct species you collect, category expertise, endemic discoveries and contests you win, and are shown on your profile."
+      }
+    },
+    {
+      "id": "account_and_data",
+      "title": {
+        "tr": "Hesap ve verilerin",
+        "en": "Your account and data"
+      },
+      "body": {
+        "tr": "Ayarlar > Hesap bölümünden profilini ve şifreni güncelleyebilir, hesabını dondurabilir ya da silebilirsin. Dondurulan hesap gizlenir ve e-posta adresin ile şifrenle yeniden etkinleştirilebilir.\n\nHesap silindiğinde profilin, gönderilerin, yorumların, mesajlarındaki içerik, ajandan ve rozetlerin kalıcı olarak silinir. Yalnızca herkese açık, doğrulanmış gözlemlerin bilimsel envanterde anonim olarak kalır; bunların orijinal fotoğrafları ve fotoğraf bilgileri silinir.",
+        "en": "In Settings > Account you can update your profile and password, freeze your account or delete it. A frozen account is hidden and can be reactivated with your e-mail address and password.\n\nWhen you delete your account, your profile, posts, comments, message contents, journal and badges are removed permanently. Only your public verified observations stay in the scientific inventory, anonymised; their original photos and photo metadata are deleted."
+      }
+    },
+    {
+      "id": "support",
+      "title": {
+        "tr": "Destek",
+        "en": "Support"
+      },
+      "body": {
+        "tr": "Bir sorun yaşarsan Yardım > Destek bölümünden bir destek talebi aç: konuyu seç, kısa bir başlık ve açıklama yaz. Moderatör ekibinin yanıtı talebinde görünür ve sana bildirim gelir. Çözülen talepleri kendin de kapatabilirsin. Aynı anda açık tutabileceğin talep sayısı sınırlıdır.",
+        "en": "If something goes wrong, open a support ticket under Help > Support: pick a topic and write a short subject and description. The moderators' answer appears on your ticket and you get a notification. You can close tickets yourself once they are solved. The number of tickets you can keep open at a time is limited."
+      }
+    }
+  ]
+}

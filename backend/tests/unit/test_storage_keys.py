@@ -27,6 +27,7 @@ from app.core.storage import (
     build_derivative_key,
     build_upload_key,
     derivative_bucket,
+    derivative_buckets,
     ingested_key,
     normalize_content_type,
     public_read_policy,
@@ -116,11 +117,46 @@ def test_derivative_key_layout() -> None:
         media_id=_MEDIA_ID,
         variant="display_1280",
         content_type="image/webp",
+        now=_NOW,
+    )
+
+    assert key == f"derived/message/2026/03/{_MEDIA_ID}/display_1280.webp"
+
+
+@pytest.mark.parametrize("purpose", list(MediaPurpose))
+@pytest.mark.parametrize("variant", ["thumb_256", "display_1280"])
+def test_derivative_keys_never_carry_the_owner_id(purpose: MediaPurpose, variant: str) -> None:
+    """Derivatives are served: a URL must not attribute content to its author."""
+    key = build_derivative_key(
+        purpose=purpose.value,
+        media_id=_MEDIA_ID,
+        variant=variant,
+        content_type="image/webp",
+        now=_NOW,
+    )
+    upload = build_upload_key(
+        purpose=purpose.value,
+        media_id=_MEDIA_ID,
+        content_type="image/jpeg",
         owner_id=_OWNER_ID,
         now=_NOW,
     )
 
-    assert key == f"derived/message/2026/03/{_OWNER_ID}/{_MEDIA_ID}/display_1280.webp"
+    assert key == f"derived/{purpose.value}/2026/03/{_MEDIA_ID}/{variant}.webp"
+    assert str(_OWNER_ID) not in key
+    # Upload and ingested keys keep the owner segment (never served).
+    assert str(_OWNER_ID) in upload
+
+
+def test_derivative_key_cannot_take_an_owner() -> None:
+    with pytest.raises(TypeError):
+        build_derivative_key(  # type: ignore[call-arg]
+            purpose="post",
+            media_id=_MEDIA_ID,
+            variant="thumb_256",
+            content_type="image/webp",
+            owner_id=_OWNER_ID,
+        )
 
 
 def test_key_spaces_are_distinct_top_level_prefixes() -> None:
@@ -170,12 +206,15 @@ def test_public_read_policy_allows_get_object_only() -> None:
 # --- derivative placement -----------------------------------------------------
 
 
+@pytest.mark.parametrize("purpose", [MediaPurpose.MESSAGE, MediaPurpose.POST])
 @pytest.mark.parametrize("visibility", [*ContentVisibility, None])
-def test_message_derivatives_are_never_public(visibility: ContentVisibility | None) -> None:
-    assert derivative_bucket(MediaPurpose.MESSAGE, visibility) is Bucket.ORIGINALS
+def test_message_and_post_derivatives_are_never_public(
+    purpose: MediaPurpose, visibility: ContentVisibility | None
+) -> None:
+    assert derivative_bucket(purpose, visibility) is Bucket.ORIGINALS
 
 
-@pytest.mark.parametrize("purpose", [MediaPurpose.OBSERVATION, MediaPurpose.POST])
+@pytest.mark.parametrize("purpose", [MediaPurpose.OBSERVATION, MediaPurpose.AVATAR])
 @pytest.mark.parametrize(
     ("visibility", "bucket"),
     [
@@ -193,14 +232,13 @@ def test_user_content_is_public_only_when_visibility_is_public(
 @pytest.mark.parametrize(
     "purpose",
     [
-        MediaPurpose.AVATAR,
         MediaPurpose.SPECIES_REFERENCE,
         MediaPurpose.BADGE_ICON,
         MediaPurpose.CONTEST_COVER,
         MediaPurpose.EVENT_GALLERY,
     ],
 )
-def test_system_and_profile_assets_are_public(purpose: MediaPurpose) -> None:
+def test_system_assets_are_public(purpose: MediaPurpose) -> None:
     assert derivative_bucket(purpose, None) is Bucket.PUBLIC
 
 
@@ -209,14 +247,29 @@ def test_every_media_purpose_has_a_placement() -> None:
         assert derivative_bucket(purpose, ContentVisibility.PRIVATE) in set(Bucket)
 
 
-def test_visibility_is_required_for_user_content() -> None:
+@pytest.mark.parametrize("purpose", [MediaPurpose.OBSERVATION, MediaPurpose.AVATAR])
+def test_visibility_is_required_for_visibility_scoped_content(purpose: MediaPurpose) -> None:
     with pytest.raises(ValueError, match="visibility"):
-        derivative_bucket(MediaPurpose.POST, None)
+        derivative_bucket(purpose, None)
 
 
 def test_unknown_purpose_fails_closed() -> None:
     with pytest.raises(ValueError, match="unknown media purpose"):
         derivative_bucket("brand_new_purpose", ContentVisibility.PUBLIC)
+
+
+@pytest.mark.parametrize("purpose", list(MediaPurpose))
+def test_derivative_buckets_hold_every_placement_of_a_purpose(purpose: MediaPurpose) -> None:
+    placements = {derivative_bucket(purpose, visibility) for visibility in ContentVisibility}
+    assert derivative_buckets(purpose) == frozenset(placements)
+
+
+def test_only_visibility_scoped_purposes_can_have_derivatives_in_both_buckets() -> None:
+    both = {purpose for purpose in MediaPurpose if derivative_buckets(purpose) == set(Bucket)}
+    assert both == {MediaPurpose.OBSERVATION, MediaPurpose.AVATAR}
+    assert derivative_buckets(MediaPurpose.POST) == {Bucket.ORIGINALS}
+    assert derivative_buckets(MediaPurpose.MESSAGE) == {Bucket.ORIGINALS}
+    assert derivative_buckets(MediaPurpose.SPECIES_REFERENCE) == {Bucket.PUBLIC}
 
 
 # --- presigning and URLs ------------------------------------------------------

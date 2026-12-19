@@ -1,0 +1,486 @@
+{
+  "accountLoginSubtitle": "Doğada gördüklerini paylaş, birlikte doğrulayalım.",
+  "@accountLoginSubtitle": {
+    "description": "Login screen subtitle"
+  },
+  "accountLoginToRegister": "Hesabın yok mu? Kayıt ol",
+  "@accountLoginToRegister": {
+    "description": "Link from login to register"
+  },
+  "accountLoginBanned": "Bu hesap kullanıma kapatılmış. Kapatılan hesaplarla giriş yapılamaz.",
+  "@accountLoginBanned": {
+    "description": "Login 403 account_banned"
+  },
+  "accountFrozenTitle": "Hesabın dondurulmuş",
+  "@accountFrozenTitle": {
+    "description": "Frozen account dialog title"
+  },
+  "accountFrozenMessage": "Bu hesabı daha önce dondurdun. Yeniden etkinleştirirsen profilin ve içeriklerin tekrar görünür olur.",
+  "@accountFrozenMessage": {
+    "description": "Frozen account dialog body"
+  },
+  "accountFrozenReactivate": "Hesabı yeniden etkinleştir",
+  "@accountFrozenReactivate": {
+    "description": "Frozen account dialog action"
+  },
+  "accountReactivated": "Hesabın yeniden etkinleştirildi. Tekrar hoş geldin!",
+  "@accountReactivated": {
+    "description": "Snackbar after reactivation"
+  },
+  "accountRegisterSubtitle": "Circuif topluluğuna katıl.",
+  "@accountRegisterSubtitle": {
+    "description": "Register screen subtitle"
+  },
+  "accountUsernameLabel": "Kullanıcı adı",
+  "@accountUsernameLabel": {
+    "description": "Username field"
+  },
+  "accountUsernameHelp": "3-30 karakter: harf, rakam, nokta ve alt çizgi.",
+  "@accountUsernameHelp": {
+    "description": "Username helper"
+  },
+  "accountUsernameInvalid": "Kullanıcı adı 3-30 karakter olmalı; yalnızca harf, rakam, nokta ve alt çizgi kullanılabilir.",
+  "@accountUsernameInvalid": {
+    "description": "Username client validation"
+  },
+  "accountDisplayNameOptionalLabel": "Görünen ad (isteğe bağlı)",
+  "@accountDisplayNameOptionalLabel": {
+    "description": "Register display name field"
+  },
+  "accountDisplayNameTooLong": "Görünen ad en fazla 80 karakter olabilir.",
+  "@accountDisplayNameTooLong": {
+    "description": "Display name client validation"
+  },
+  "accountPasswordConfirmLabel": "Şifre (tekrar)",
+  "@accountPasswordConfirmLabel": {
+    "description": "Register password confirmation"
+  },
+  "accountPasswordHint": "En az 10 karakter; yaygın, tekrarlı veya ardışık şifreler kabul edilmez.",
+  "@accountPasswordHint": {
+    "description": "Password rules hint"
+  },
+  "accountPasswordLength": "Şifre 10-256 karakter olmalı.",
+  "@accountPasswordLength": {
+    "description": "Password length client validation"
+  },
+  "accountPasswordMismatch": "Şifreler aynı değil.",
+  "@accountPasswordMismatch": {
+    "description": "Password confirmation mismatch"
+  },
+  "accountEmailInvalid": "Geçerli bir e-posta adresi gir.",
+  "@accountEmailInvalid": {
+    "description": "E-mail client validation"
+  },
+  "accountRegisterToLogin": "Zaten hesabın var mı? Giriş yap",
+  "@accountRegisterToLogin": {
+    "description": "Link from register to login"
+  },
+  "accountSettingsTitle": "Ayarlar",
+  "@accountSettingsTitle": {
+    "description": "Settings screen title"
+  },
+  "accountSettingsSectionAccount": "Hesap",
+  "@accountSettingsSectionAccount": {
+    "description": "Settings section"
+  },
+  "accountSettingsSectionPreferences": "Tercihler",
+  "@accountSettingsSectionPreferences": {
+    "description": "Settings section"
+  },
+  "accountSettingsSectionSession": "Oturum",
+  "@accountSettingsSectionSession": {
+    "description": "Settings section"
+  },
+  "accountSignedInAs": "{name} olarak giriş yaptın",
+  "@accountSignedInAs": {
+    "description": "Settings header",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "accountEditProfileTitle": "Profili düzenle",
+  "@accountEditProfileTitle": {
+    "description": "Edit profile entry and title"
+  },
+  "accountChangePasswordTitle": "Şifreyi değiştir",
+  "@accountChangePasswordTitle": {
+    "description": "Password change entry and title"
+  },
+  "accountCloseTitle": "Hesabı dondur veya sil",
+  "@accountCloseTitle": {
+    "description": "Close account entry and title"
+  },
+  "accountPrivacyTitle": "Gizlilik",
+  "@accountPrivacyTitle": {
+    "description": "Privacy settings entry and title"
+  },
+  "accountPrivacySubtitle": "Profil, mesajlar ve konum",
+  "@accountPrivacySubtitle": {
+    "description": "Privacy entry subtitle"
+  },
+  "accountNotificationsTitle": "Bildirimler",
+  "@accountNotificationsTitle": {
+    "description": "Notification preferences entry and title"
+  },
+  "accountNotificationsSubtitle": "Hangi bildirimleri göreceğini seç",
+  "@accountNotificationsSubtitle": {
+    "description": "Notification preferences entry subtitle"
+  },
+  "accountAppSettingsTitle": "Uygulama ayarları",
+  "@accountAppSettingsTitle": {
+    "description": "App settings entry and title"
+  },
+  "accountAppSettingsSubtitle": "Tema, lisanslar ve hakkında",
+  "@accountAppSettingsSubtitle": {
+    "description": "App settings entry subtitle"
+  },
+  "accountSignOutEverywhere": "Tüm cihazlardan çıkış yap",
+  "@accountSignOutEverywhere": {
+    "description": "Logout everywhere"
+  },
+  "accountSignOutEverywhereConfirm": "Bu hesapla açık olan tüm oturumlar kapatılacak. Bu cihazda da yeniden giriş yapman gerekecek.",
+  "@accountSignOutEverywhereConfirm": {
+    "description": "Logout everywhere confirmation"
+  },
+  "accountSignOutConfirm": "Bu cihazdaki oturumun kapatılacak.",
+  "@accountSignOutConfirm": {
+    "description": "Logout confirmation"
+  },
+  "accountProfileVisibilityTitle": "Profilimi kimler görebilir",
+  "@accountProfileVisibilityTitle": {
+    "description": "Privacy: profile visibility"
+  },
+  "accountProfileVisibilityPublic": "Herkes",
+  "@accountProfileVisibilityPublic": {
+    "description": "Profile visibility public"
+  },
+  "accountProfileVisibilityFollowers": "Yalnızca takipçilerim",
+  "@accountProfileVisibilityFollowers": {
+    "description": "Profile visibility followers"
+  },
+  "accountProfileVisibilityPrivate": "Gizli profil",
+  "@accountProfileVisibilityPrivate": {
+    "description": "Profile visibility private"
+  },
+  "accountProfileVisibilityPrivateHelp": "Gizli profilde yeni takipler senin onayına düşer.",
+  "@accountProfileVisibilityPrivateHelp": {
+    "description": "Profile visibility private explanation"
+  },
+  "accountMessagesFromTitle": "Bana kimler mesaj gönderebilir",
+  "@accountMessagesFromTitle": {
+    "description": "Privacy: who may message"
+  },
+  "accountMessagesFromEveryone": "Herkes",
+  "@accountMessagesFromEveryone": {
+    "description": "Messages from everyone"
+  },
+  "accountMessagesFromFollowers": "Takipçilerim",
+  "@accountMessagesFromFollowers": {
+    "description": "Messages from followers"
+  },
+  "accountMessagesFromNobody": "Hiç kimse",
+  "@accountMessagesFromNobody": {
+    "description": "Messages from nobody"
+  },
+  "accountLocationPrecisionTitle": "Yeni gözlemlerde konum",
+  "@accountLocationPrecisionTitle": {
+    "description": "Privacy: default location precision"
+  },
+  "accountLocationPrecisionHelp": "Yeni gözlemlerinin konumu diğer kullanıcılara böyle gösterilir. Hassas ve endemik türlerin konumu her zaman yaklaşık gösterilir.",
+  "@accountLocationPrecisionHelp": {
+    "description": "Location precision explanation"
+  },
+  "accountLocationApply": "Mevcut gözlemlerime de uygula",
+  "@accountLocationApply": {
+    "description": "Apply location precision to existing observations"
+  },
+  "accountLocationApplyConfirm": "Seçili konum ayarı ({precision}) şimdiye kadarki tüm gözlemlerine uygulanacak.",
+  "@accountLocationApplyConfirm": {
+    "description": "Apply confirmation",
+    "placeholders": {
+      "precision": {
+        "type": "String"
+      }
+    }
+  },
+  "accountLocationApplyScheduled": "Konum ayarı mevcut gözlemlerine uygulanıyor. Bu birkaç dakika sürebilir.",
+  "@accountLocationApplyScheduled": {
+    "description": "Apply scheduled"
+  },
+  "accountLeaderboardsTitle": "Sıralamalarda görün",
+  "@accountLeaderboardsTitle": {
+    "description": "Privacy: leaderboards switch"
+  },
+  "accountLeaderboardsHelp": "Kapalıyken adın yarışma ve sıralama listelerinde gösterilmez.",
+  "@accountLeaderboardsHelp": {
+    "description": "Leaderboards explanation"
+  },
+  "accountJournalTitle": "Doğa günlüğüm herkese açık",
+  "@accountJournalTitle": {
+    "description": "Privacy: public journal switch"
+  },
+  "accountJournalHelp": "Kapalıyken günlüğünü yalnızca sen görürsün.",
+  "@accountJournalHelp": {
+    "description": "Journal explanation"
+  },
+  "accountSaveFailed": "Değişiklik kaydedilemedi. {message}",
+  "@accountSaveFailed": {
+    "description": "Snackbar when a setting could not be saved",
+    "placeholders": {
+      "message": {
+        "type": "String"
+      }
+    }
+  },
+  "accountNotificationsIntro": "Uygulama içinde hangi bildirimleri görmek istediğini seç.",
+  "@accountNotificationsIntro": {
+    "description": "Notification preferences intro"
+  },
+  "accountNotifObservationVerified": "Gözlemim doğrulandığında",
+  "@accountNotifObservationVerified": {
+    "description": "Notification kind"
+  },
+  "accountNotifObservationRejected": "Gözlemim reddedildiğinde",
+  "@accountNotifObservationRejected": {
+    "description": "Notification kind"
+  },
+  "accountNotifObservationInReview": "Gözlemim uzman incelemesine gittiğinde",
+  "@accountNotifObservationInReview": {
+    "description": "Notification kind"
+  },
+  "accountNotifNewFollower": "Yeni takipçi",
+  "@accountNotifNewFollower": {
+    "description": "Notification kind"
+  },
+  "accountNotifFollowRequest": "Takip isteği",
+  "@accountNotifFollowRequest": {
+    "description": "Notification kind"
+  },
+  "accountNotifFollowAccepted": "Takip isteğim kabul edildiğinde",
+  "@accountNotifFollowAccepted": {
+    "description": "Notification kind"
+  },
+  "accountNotifPostLiked": "Gönderim beğenildiğinde",
+  "@accountNotifPostLiked": {
+    "description": "Notification kind"
+  },
+  "accountNotifPostCommented": "Gönderime yorum yapıldığında",
+  "@accountNotifPostCommented": {
+    "description": "Notification kind"
+  },
+  "accountNotifCommentReplied": "Yorumuma yanıt verildiğinde",
+  "@accountNotifCommentReplied": {
+    "description": "Notification kind"
+  },
+  "accountNotifBadgeAwarded": "Rozet kazandığımda",
+  "@accountNotifBadgeAwarded": {
+    "description": "Notification kind"
+  },
+  "accountNotifContestResult": "Yarışma sonuçları",
+  "@accountNotifContestResult": {
+    "description": "Notification kind"
+  },
+  "accountNotifMessageReceived": "Yeni mesaj",
+  "@accountNotifMessageReceived": {
+    "description": "Notification kind"
+  },
+  "accountNotifAnnouncement": "Duyurular",
+  "@accountNotifAnnouncement": {
+    "description": "Notification kind"
+  },
+  "accountNotifSupportTicketAnswered": "Destek talebim yanıtlandığında",
+  "@accountNotifSupportTicketAnswered": {
+    "description": "Notification kind"
+  },
+  "accountNotifOther": "Diğer bildirimler",
+  "@accountNotifOther": {
+    "description": "Unknown notification kind"
+  },
+  "accountDisplayNameLabel": "Görünen ad",
+  "@accountDisplayNameLabel": {
+    "description": "Edit profile display name"
+  },
+  "accountBioLabel": "Hakkımda",
+  "@accountBioLabel": {
+    "description": "Edit profile bio"
+  },
+  "accountLocationLabelLabel": "Konum etiketi",
+  "@accountLocationLabelLabel": {
+    "description": "Edit profile location label"
+  },
+  "accountLocationLabelHelp": "Kendi yazdığın bir yer adı, örneğin bir şehir. Telefonunun konumundan alınmaz.",
+  "@accountLocationLabelHelp": {
+    "description": "Location label explanation"
+  },
+  "accountProfileSaved": "Profilin güncellendi.",
+  "@accountProfileSaved": {
+    "description": "Profile saved"
+  },
+  "accountAvatarChange": "Fotoğrafı değiştir",
+  "@accountAvatarChange": {
+    "description": "Avatar change"
+  },
+  "accountAvatarRemove": "Fotoğrafı kaldır",
+  "@accountAvatarRemove": {
+    "description": "Avatar remove"
+  },
+  "accountAvatarRemoveConfirm": "Profil fotoğrafın kaldırılsın mı?",
+  "@accountAvatarRemoveConfirm": {
+    "description": "Avatar remove confirmation"
+  },
+  "accountAvatarUpdated": "Profil fotoğrafın güncellendi.",
+  "@accountAvatarUpdated": {
+    "description": "Avatar updated"
+  },
+  "accountAvatarRemoved": "Profil fotoğrafın kaldırıldı.",
+  "@accountAvatarRemoved": {
+    "description": "Avatar removed"
+  },
+  "accountCurrentPasswordLabel": "Mevcut şifre",
+  "@accountCurrentPasswordLabel": {
+    "description": "Password change current"
+  },
+  "accountNewPasswordLabel": "Yeni şifre",
+  "@accountNewPasswordLabel": {
+    "description": "Password change new"
+  },
+  "accountNewPasswordConfirmLabel": "Yeni şifre (tekrar)",
+  "@accountNewPasswordConfirmLabel": {
+    "description": "Password change confirmation"
+  },
+  "accountPasswordChangeInfo": "Şifreni değiştirdiğinde diğer cihazlardaki oturumların kapanır.",
+  "@accountPasswordChangeInfo": {
+    "description": "Password change info"
+  },
+  "accountPasswordChanged": "Şifren değiştirildi. Diğer cihazlardaki oturumların kapatıldı.",
+  "@accountPasswordChanged": {
+    "description": "Password changed"
+  },
+  "accountPasswordRequired": "Şifreni gir.",
+  "@accountPasswordRequired": {
+    "description": "Empty password field"
+  },
+  "accountFreezeTitle": "Hesabı dondur",
+  "@accountFreezeTitle": {
+    "description": "Freeze section title and button"
+  },
+  "accountFreezeBody": "Hesabın dondurulduğunda profilin ve içeriklerin başkalarına görünmez. İstediğin zaman e-posta adresin ve şifrenle giriş yapıp hesabını yeniden etkinleştirebilirsin.",
+  "@accountFreezeBody": {
+    "description": "Freeze explanation"
+  },
+  "accountFreezeConfirmTitle": "Hesabı dondurmak için şifreni gir",
+  "@accountFreezeConfirmTitle": {
+    "description": "Freeze password dialog"
+  },
+  "accountDeleteTitle": "Hesabı kalıcı olarak sil",
+  "@accountDeleteTitle": {
+    "description": "Delete section title"
+  },
+  "accountDeleteBody": "Hesabın ve kişisel verilerin hemen ve kalıcı olarak silinir. Bu işlem geri alınamaz.",
+  "@accountDeleteBody": {
+    "description": "Delete explanation"
+  },
+  "accountDeleteButton": "Hesabı sil",
+  "@accountDeleteButton": {
+    "description": "Delete button"
+  },
+  "accountDeleteConfirmTitle": "Hesabı silmek için şifreni gir",
+  "@accountDeleteConfirmTitle": {
+    "description": "Delete password dialog"
+  },
+  "accountDeleteAcknowledge": "Hesabımın ve verilerimin kalıcı olarak silineceğini anlıyorum.",
+  "@accountDeleteAcknowledge": {
+    "description": "Delete acknowledgement checkbox"
+  },
+  "accountThemeTitle": "Tema",
+  "@accountThemeTitle": {
+    "description": "App settings theme"
+  },
+  "accountThemeSystem": "Sistem",
+  "@accountThemeSystem": {
+    "description": "Theme system"
+  },
+  "accountThemeLight": "Açık",
+  "@accountThemeLight": {
+    "description": "Theme light"
+  },
+  "accountThemeDark": "Koyu",
+  "@accountThemeDark": {
+    "description": "Theme dark"
+  },
+  "accountMotionTitle": "Hareketi azalt",
+  "@accountMotionTitle": {
+    "description": "App settings section title of the reduced-motion setting"
+  },
+  "accountMotionSystem": "Sistem",
+  "@accountMotionSystem": {
+    "description": "Reduced motion follows the device setting"
+  },
+  "accountMotionOn": "Açık",
+  "@accountMotionOn": {
+    "description": "Reduced motion always on"
+  },
+  "accountMotionOff": "Kapalı",
+  "@accountMotionOff": {
+    "description": "Reduced motion: the app adds no reduction of its own"
+  },
+  "accountMotionHint": "Açıkken arka plandaki ışık durur, sayfalar kısa bir geçişle açılır ve göstergeler anında değişir. Sistem, cihazın \"Animasyonları kaldır\" ayarını izler. Kapalı yalnızca uygulamanın kendi azaltmasını kapatır; cihaz ayarı açıksa hareket yine azalır.",
+  "@accountMotionHint": {
+    "description": "Explanation below the reduced-motion setting"
+  },
+  "accountAppPrivacyTitle": "Konum ve gizlilik",
+  "@accountAppPrivacyTitle": {
+    "description": "App settings privacy info"
+  },
+  "accountAppPrivacyText": "Circuif konumunu yalnızca bir gözlem gönderdiğinde kullanır. Fotoğrafın konumu (fotoğraftaki konum bilgisi, cihazının konumu ya da haritadan seçtiğin nokta) yalnızca gözlemle birlikte sunucuya gönderilir.\n\nDiğer kullanıcılar bu konumu senin seçtiğin ayara göre görür: tam konum, yaklaşık bir alan ya da hiç. Hassas ve endemik türlerin konumu her zaman yalnızca yaklaşık bir alan olarak gösterilir.\n\nHarita ekranında yalnızca baktığın harita alanı sunucuya gönderilir. Uygulama konum geçmişi tutmaz, konumunu kayıtlara yazmaz ve adres araması yapmaz.",
+  "@accountAppPrivacyText": {
+    "description": "Static privacy explanation"
+  },
+  "accountLicenses": "Lisanslar",
+  "@accountLicenses": {
+    "description": "Licences entry"
+  },
+  "accountAbout": "Hakkında",
+  "@accountAbout": {
+    "description": "About entry"
+  },
+  "accountAboutText": "Doğa gözlemlerini paylaşma ve doğrulama uygulaması.",
+  "@accountAboutText": {
+    "description": "About dialog text"
+  },
+  "accountFakePanelTitle": "Sahte sunucu",
+  "@accountFakePanelTitle": {
+    "description": "Fake server panel title"
+  },
+  "accountFakePanelHint": "Bu bölüm yalnızca sahte modda görünür.",
+  "@accountFakePanelHint": {
+    "description": "Fake server panel hint"
+  },
+  "accountFakeOffline": "Çevrimdışı simülasyonu",
+  "@accountFakeOffline": {
+    "description": "Fake offline switch"
+  },
+  "accountFakeLatency": "Gecikme",
+  "@accountFakeLatency": {
+    "description": "Fake latency choice"
+  },
+  "accountFakeLatencyValue": "{ms} ms",
+  "@accountFakeLatencyValue": {
+    "description": "Fake latency value",
+    "placeholders": {
+      "ms": {
+        "type": "int"
+      }
+    }
+  },
+  "accountFakeReset": "Örnek verileri sıfırla",
+  "@accountFakeReset": {
+    "description": "Fake reseed button"
+  },
+  "accountFakeResetConfirm": "Tüm örnek veriler baştan oluşturulacak ve oturumun kapatılacak.",
+  "@accountFakeResetConfirm": {
+    "description": "Fake reseed confirmation"
+  }
+}

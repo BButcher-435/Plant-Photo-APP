@@ -66,6 +66,63 @@ SUBSCRIPTIONS: Final[dict[str, tuple[Subscription, ...]]] = {
     "observation.submitted": (
         Subscription("verification", "circuif.verification.verify_observation"),
     ),
+    "observation.verified": (
+        Subscription("agenda", "circuif.default.agenda"),
+        Subscription("notifications", "circuif.default.notifications"),
+        Subscription("map", "circuif.default.map"),
+        Subscription("badges", "circuif.badges.award"),
+        Subscription("feed", "circuif.fanout.feed"),
+        Subscription("contests", "circuif.default.contests"),
+    ),
+    "observation.rejected": (Subscription("notifications", "circuif.default.notifications"),),
+    "observation.review_requested": (
+        Subscription("notifications", "circuif.default.notifications"),
+    ),
+    "observation.deleted": (
+        Subscription("agenda", "circuif.default.agenda"),
+        Subscription("map", "circuif.default.map"),
+        Subscription("feed", "circuif.fanout.feed"),
+        Subscription("contests", "circuif.default.contests"),
+    ),
+    "observation.verification_revoked": (
+        Subscription("agenda", "circuif.default.agenda"),
+        Subscription("notifications", "circuif.default.notifications"),
+        Subscription("map", "circuif.default.map"),
+        Subscription("feed", "circuif.fanout.feed"),
+        Subscription("contests", "circuif.default.contests"),
+    ),
+    "badge.awarded": (Subscription("notifications", "circuif.default.notifications"),),
+    "contest.finalized": (
+        Subscription("notifications", "circuif.default.notifications"),
+        Subscription("badges", "circuif.badges.award"),
+    ),
+    # Phase 4 notifications (social, messages, support and announcements).
+    "post.liked": (Subscription("notifications", "circuif.default.notifications"),),
+    "comment.published": (Subscription("notifications", "circuif.default.notifications"),),
+    "follow.created": (
+        Subscription("notifications", "circuif.default.notifications"),
+        Subscription("feed", "circuif.fanout.feed"),
+    ),
+    "follow.accepted": (
+        Subscription("notifications", "circuif.default.notifications"),
+        Subscription("feed", "circuif.fanout.feed"),
+    ),
+    "message.sent": (Subscription("notifications", "circuif.default.notifications"),),
+    "support.ticket_answered": (Subscription("notifications", "circuif.default.notifications"),),
+    "announcement.published": (Subscription("notifications", "circuif.default.notifications"),),
+    # Phase 4 feed (revision-guarded post states, observation visibility).
+    "post.state_changed": (Subscription("feed", "circuif.fanout.feed"),),
+    # Phase 4 visibility projections and account management (settings).
+    "observation.visibility_changed": (
+        Subscription("feed", "circuif.fanout.feed"),
+        Subscription("agenda", "circuif.default.agenda"),
+        Subscription("map", "circuif.default.map"),
+        Subscription("contests", "circuif.default.contests"),
+    ),
+    "user.location_preference_applied": (
+        Subscription("observation_privacy", "circuif.default.observation_privacy"),
+    ),
+    "user.deleted": (Subscription("account", "circuif.default.account_erasure"),),
 }
 validate_subscriptions(SUBSCRIPTIONS)
 

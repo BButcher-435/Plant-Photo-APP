@@ -11,14 +11,16 @@ returned, not even to the owner.
 
 from __future__ import annotations
 
-import unicodedata
 import uuid
 from typing import Final
 
 from pydantic import AwareDatetime, Field, field_validator
 
 from app.core.enums import ContentVisibility, LocationVisibility
+from app.core.request_text import normalised
 from app.core.schemas import PublicSchema, RequestSchema
+from app.core.text import normalize_optional_text
+from app.modules.auth.schemas import PublicUserOut
 from app.modules.observations.enums import (
     LocationSource,
     ObservationStatus,
@@ -27,46 +29,25 @@ from app.modules.observations.enums import (
 )
 
 NOTE_MAX_LENGTH: Final = 2000
-# Raw input bound, so an oversized note costs no normalisation work.
-NOTE_INPUT_MAX_LENGTH: Final = 4 * NOTE_MAX_LENGTH
 CATEGORY_CODE_MAX_LENGTH: Final = 32
 # Physical bounds of a GPS altitude on Earth (Challenger Deep to above Everest).
 MIN_ALTITUDE_M: Final = -11_000.0
 MAX_ALTITUDE_M: Final = 9_000.0
 MAX_COORDINATE_UNCERTAINTY_M: Final = 100_000.0
-# Line breaks and tabs are text; every other control character is rejected.
-_ALLOWED_CONTROLS: Final = frozenset("\n\t")
-# Bidirectional embedding/override/isolate controls: they let a text render
-# as a different one (spoofing) in other users' clients.
-_BIDI_CONTROLS: Final = frozenset(
-    chr(code) for code in (0x061C, 0x200E, 0x200F, *range(0x202A, 0x202F), *range(0x2066, 0x206A))
-)
 
 
 def normalize_note(value: str | None) -> str | None:
-    """NFC normalised, line endings unified to ``\\n`` and stripped; blank becomes ``None``.
+    """:func:`app.core.text.normalize_optional_text` with at most :data:`NOTE_MAX_LENGTH`
+    characters; blank becomes ``None``.
 
-    At most :data:`NOTE_MAX_LENGTH` characters. Control characters other than
-    line breaks and tabs (NUL included, which PostgreSQL cannot store) and
-    bidirectional controls are rejected: notes are shown to other users.
+    Notes are shown to every viewer of the observation, so they follow the
+    rule of every such text: NFC, line endings unified to ``\\n``, stripped,
+    more than two blank lines in a row collapsed; control characters other
+    than line breaks and tabs (NUL included, which PostgreSQL cannot store),
+    bidirectional controls, invisible operators (U+2060..U+2064), the byte
+    order mark and the interlinear annotation characters are rejected.
     """
-    if value is None:
-        return None
-    candidate = unicodedata.normalize("NFC", value.replace("\r\n", "\n").replace("\r", "\n"))
-    candidate = candidate.strip()
-    if not candidate:
-        return None
-    if len(candidate) > NOTE_MAX_LENGTH:
-        msg = f"note must be at most {NOTE_MAX_LENGTH} characters"
-        raise ValueError(msg)
-    if any(
-        char in _BIDI_CONTROLS
-        or (unicodedata.category(char) == "Cc" and char not in _ALLOWED_CONTROLS)
-        for char in candidate
-    ):
-        msg = "note must not contain control characters"
-        raise ValueError(msg)
-    return candidate
+    return normalize_optional_text(value, max_length=NOTE_MAX_LENGTH)
 
 
 class ObservationCreate(RequestSchema):
@@ -101,28 +82,59 @@ class ObservationCreate(RequestSchema):
     suggested_species_id: uuid.UUID | None = None
     note: str | None = Field(
         default=None,
-        max_length=NOTE_INPUT_MAX_LENGTH,
+        max_length=NOTE_MAX_LENGTH,
         description=f"Free text, at most {NOTE_MAX_LENGTH} characters after normalisation",
     )
     visibility: ContentVisibility = ContentVisibility.PUBLIC
     location_visibility: LocationVisibility | None = None
 
-    @field_validator("note")
+    @field_validator("note", mode="before")
     @classmethod
-    def _note(cls, value: str | None) -> str | None:
-        return normalize_note(value)
+    def _note(cls, value: object) -> object:
+        return normalised(value, normalize_note, max_length=NOTE_MAX_LENGTH)
+
+
+class ObservationVisibilityUpdate(RequestSchema):
+    """Body of ``PATCH /observations/{observation_id}``: at least one field, none null.
+
+    ``location_visibility`` is the requested exposure of the location; the
+    platform may hide more than requested (sensitive species are always
+    generalised), never less.
+    """
+
+    visibility: ContentVisibility | None = None
+    location_visibility: LocationVisibility | None = None
+
+    @field_validator("visibility", "location_visibility", mode="before")
+    @classmethod
+    def _not_null(cls, value: object) -> object:
+        if value is None:
+            msg = "the value may not be null"
+            raise ValueError(msg)
+        return value
 
 
 class ObservationUserOut(PublicSchema):
-    """The observer's public profile (``null`` for an anonymised account)."""
+    """The observer's public profile.
+
+    ``null`` unless the observer is active and the caller may view the
+    observer's profile (a private profile's username never sits next to its
+    public observations).
+    """
 
     id: uuid.UUID
     username: str
     display_name: str | None
+    avatar_url: str | None
 
 
 class ObservationSpeciesOut(PublicSchema):
-    """An encyclopedia entry referenced by an observation."""
+    """An encyclopedia entry referenced by an observation.
+
+    ``is_location_sensitive`` is the species' current flag (endemic,
+    protected or threatened): locations of such species are always
+    generalized or withheld, which clients explain with it.
+    """
 
     id: uuid.UUID
     scientific_name: str
@@ -131,6 +143,7 @@ class ObservationSpeciesOut(PublicSchema):
     category_code: str
     is_endemic: bool
     is_protected: bool
+    is_location_sensitive: bool
 
 
 class ObservationMediaOut(PublicSchema):
@@ -189,3 +202,22 @@ class ObservationOut(PublicSchema):
     media: ObservationMediaOut
     location: ObservationLocationOut
     requested_location_visibility: LocationVisibility | None
+
+
+class ObservationCardOut(PublicSchema):
+    """A verified observation in the list of a species (``GET /species/{id}/observations``).
+
+    ``observer`` is ``null`` unless the observer is active and the caller may
+    view their profile. ``location`` is the public representation of
+    ``GET /observations/{id}``, but always ``null`` for a location-sensitive
+    species (the heatmap is the only location view of such species) and for a
+    hidden location.
+    """
+
+    id: uuid.UUID
+    species: ObservationSpeciesOut
+    observed_at: AwareDatetime
+    verified_at: AwareDatetime | None
+    media: ObservationMediaOut
+    observer: PublicUserOut | None
+    location: ObservationLocationOut | None

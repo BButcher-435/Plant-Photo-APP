@@ -1,0 +1,92 @@
+{
+  "nearbyFeedChip": "Yakınımda",
+  "@nearbyFeedChip": {
+    "description": "Feed filter chip that ranks posts near the user's coarse cell"
+  },
+  "nearbyFeedActive": "Yakınındaki gözlemler öne çıkarılıyor; yalnızca yaklaşık bölgen kullanılıyor.",
+  "@nearbyFeedActive": {
+    "description": "Info line while the near-me feed option is on"
+  },
+  "nearbyDenied": "Konum izni verilmedi. Yakınındaki içerikler için konum iznini açabilirsin.",
+  "@nearbyDenied": {
+    "description": "The location permission was refused"
+  },
+  "nearbyDeniedForever": "Konum izni kapalı. İzni uygulama ayarlarından açabilirsin.",
+  "@nearbyDeniedForever": {
+    "description": "The location permission was refused for good"
+  },
+  "nearbyServiceDisabled": "Konum servisi kapalı. Cihazın konum ayarından açabilirsin.",
+  "@nearbyServiceDisabled": {
+    "description": "The device location service is off"
+  },
+  "nearbyUnavailable": "Konumun şu an alınamadı. Biraz sonra yeniden dene.",
+  "@nearbyUnavailable": {
+    "description": "No coarse position could be read"
+  },
+  "nearbyMyLocation": "Konumuma git",
+  "@nearbyMyLocation": {
+    "description": "Map button that moves the camera to the user's resolution-6 cell"
+  },
+  "nearbySheetButton": "Yakında neler var?",
+  "@nearbySheetButton": {
+    "description": "Map button that opens the discoverable and recent sheet"
+  },
+  "nearbyDiscoverableTab": "Burada keşfedilebilir",
+  "@nearbyDiscoverableTab": {
+    "description": "Sheet tab of species likely to be found here"
+  },
+  "nearbyRecentTab": "Son gözlemler",
+  "@nearbyRecentTab": {
+    "description": "Sheet tab of recently verified observations nearby"
+  },
+  "nearbyDiscoverableHeader": "{month} için öneriler",
+  "@nearbyDiscoverableHeader": {
+    "description": "Header of the discoverable list with the month name",
+    "placeholders": {
+      "month": {
+        "type": "String"
+      }
+    }
+  },
+  "nearbyNearbyObservations": "{count, plural, =1{Yakında 1 gözlem} other{Yakında {count} gözlem}}",
+  "@nearbyNearbyObservations": {
+    "description": "Number of observations near the cell for a discoverable species",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "nearbyInHabitat": "Yaşam alanı uygun",
+  "@nearbyInHabitat": {
+    "description": "Chip when the area is inside the species' habitat"
+  },
+  "nearbyUseViewport": "Bu bölge için göster",
+  "@nearbyUseViewport": {
+    "description": "Chip that recomputes near from the map centre"
+  },
+  "nearbyViewportNotice": "Konum izni olmadan harita merkezine göre gösteriliyor.",
+  "@nearbyViewportNotice": {
+    "description": "Shown when the sheet uses the map centre instead of the user's cell"
+  },
+  "nearbyDiscoverableEmpty": "Bu bölge için öneri yok.",
+  "@nearbyDiscoverableEmpty": {
+    "description": "Empty discoverable list"
+  },
+  "nearbyRecentEmpty": "Yakında son gözlem yok.",
+  "@nearbyRecentEmpty": {
+    "description": "Empty recent list"
+  },
+  "nearbyUnsupported": "Bu bölge için öneriler gösterilemiyor.",
+  "@nearbyUnsupported": {
+    "description": "No cell could be computed for the area"
+  },
+  "nearbyRationaleFeedBody": "Akışta yakınındaki gözlemleri öne çıkarmak için konumun kabaca kullanılır. Konum cihazında yaklaşık 36 km²'lik bir bölgeye çevrilir; tam konumun saklanmaz ve gönderilmez. “Yakınımda” açık kaldıkça akış ve harita isteklerinde yalnızca bu bölge gönderilir. Seçeneği istediğin an kapatabilirsin; izin vermezsen akış konumsuz devam eder.",
+  "@nearbyRationaleFeedBody": {
+    "description": "Body of the location explanation before the system prompt when the user turns on the feed's near-me option"
+  },
+  "nearbyRationaleMapBody": "Haritayı bulunduğun bölgeye götürmek için konumun kabaca kullanılır. Konum cihazında yaklaşık 36 km²'lik bir bölgeye çevrilir; tam konumun saklanmaz ve gönderilmez. Harita bu bölgenin merkezine gider ve o bölgenin gözlemlerini yükler; akıştaki “Yakınımda” seçeneği kapalı kalır.",
+  "@nearbyRationaleMapBody": {
+    "description": "Body of the location explanation before the system prompt when the user taps the map's go-to-my-location button"
+  }
+}

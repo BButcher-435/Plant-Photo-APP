@@ -16,14 +16,16 @@ pipeline itself is never edited. The adapters behind the built-in rules
 (classifier, external reference, moderation stages) are chosen the same way,
 by name or import path in ``VerificationSettings``.
 
-Plugins named by import path (``package.module:Name``; :func:`import_object`)
-are created by :func:`instantiate_plugin`: a class is instantiated with
-``Name.from_settings(settings)`` when it defines that class method (it gets
-the full :class:`~app.core.config.Settings`) or ``Name()`` otherwise; any
-other object (a module-level instance) is used as it is. Every loaded or
-registered component is validated against its protocol first
-(:class:`InvalidComponentError` otherwise), so a misconfigured worker fails
-at start-up instead of on the first observation.
+Plugins named by import path (``package.module:Name``) are loaded by
+:mod:`app.core.plugins` (:func:`~app.core.plugins.import_object`,
+:func:`~app.core.plugins.instantiate_plugin`, shared with the feed score
+features and the badge rules; the names stay importable from here): a class
+is instantiated with ``Name.from_settings(settings)`` when it defines that
+class method (it gets the full :class:`~app.core.config.Settings`) or
+``Name()`` otherwise; any other object (a module-level instance) is used as
+it is. Every loaded or registered component is validated against its
+protocol first (:class:`InvalidComponentError` otherwise), so a
+misconfigured worker fails at start-up instead of on the first observation.
 
 Inputs: :class:`RuleContext` holds everything a rule may read, built by the
 pipeline: the raw point (``latitude``/``longitude``, server side only), the
@@ -50,7 +52,6 @@ the repr of an object holding coordinates.
 
 from __future__ import annotations
 
-import importlib
 import inspect
 import math
 import re
@@ -67,9 +68,42 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings, VerificationSettings
 from app.core.enums import LocationVisibility
 from app.core.logging import redact_sensitive_text
+from app.core.plugins import PluginLoadError, import_object, instantiate_plugin, is_import_path
 from app.modules.observations.enums import RejectionReason, StepOutcome, VerificationStep
 from app.modules.observations.geo import cell_resolution, validate_coordinates
 from app.modules.species.service import SpeciesBrief
+
+__all__ = [
+    "GENERIC_ERROR_MESSAGE",
+    "MAX_DETAILS_DEPTH",
+    "MAX_ERROR_TEXT_LENGTH",
+    "NAME_MAX_LENGTH",
+    "RESERVED_STEPS",
+    "VERSION_MAX_LENGTH",
+    "DuplicateRuleError",
+    "InvalidComponentError",
+    "MediaFacts",
+    "OnError",
+    "PluginLoadError",
+    "Prediction",
+    "RuleContext",
+    "RuleRegistrationError",
+    "RuleRegistry",
+    "RuleResult",
+    "RuleUnavailableError",
+    "UnknownRuleError",
+    "VerificationRule",
+    "ensure_json_safe",
+    "error_text",
+    "import_object",
+    "instantiate_plugin",
+    "is_import_path",
+    "is_unit_interval",
+    "load_rule",
+    "require_coroutine_method",
+    "validate_identity",
+    "validate_rule",
+]
 
 # Column sizes of ``verification_logs.rule_name`` / ``rule_version``; the same
 # limits apply to the names and versions of stages and adapters, which end up
@@ -82,10 +116,6 @@ _VERSION = re.compile(rf"[A-Za-z0-9][A-Za-z0-9._+-]{{0,{VERSION_MAX_LENGTH - 1}}
 # Steps the pipeline and the expert review write themselves; a rule never
 # logs under them.
 RESERVED_STEPS: Final = frozenset({VerificationStep.AGGREGATE, VerificationStep.EXPERT_DECISION})
-
-# ``package.module:Name`` (the attribute may be a dotted path inside the module).
-_IDENTIFIER = r"[A-Za-z_][A-Za-z0-9_]*"
-_IMPORT_PATH = re.compile(rf"{_IDENTIFIER}(?:\.{_IDENTIFIER})*:{_IDENTIFIER}(?:\.{_IDENTIFIER})*")
 
 GENERIC_ERROR_MESSAGE: Final = "unexpected error"
 MAX_ERROR_TEXT_LENGTH: Final = 500
@@ -133,10 +163,6 @@ class RuleUnavailableError(Exception):
 
 class InvalidComponentError(TypeError):
     """An object does not satisfy the protocol it is used as."""
-
-
-class PluginLoadError(ValueError):
-    """An adapter, stage or rule named in the configuration cannot be loaded."""
 
 
 class RuleRegistrationError(ValueError):
@@ -219,7 +245,10 @@ class MediaFacts:
     ``embedding`` is ``None`` when no embedding exists (left out of
     ``repr()``: hundreds of numbers). ``image`` is an EXIF-transposed RGB
     copy held in memory on the server only; it is excluded from ``repr()``
-    and from equality.
+    and from equality. ``exif_point`` is the photo's EXIF GPS position
+    ``(latitude, longitude)`` (``None`` without GPS or for ``(0, 0)``): the
+    only EXIF value a rule sees, server side only, never in ``repr()``, never
+    in a result.
     """
 
     media_id: uuid.UUID
@@ -231,6 +260,7 @@ class MediaFacts:
     height: int
     embedding: tuple[float, ...] | None = field(repr=False)
     image: Image.Image = field(repr=False, compare=False)
+    exif_point: tuple[float, float] | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -473,58 +503,6 @@ def validate_rule(rule: object) -> VerificationRule:
 
 
 # --- Plugins ---------------------------------------------------------------------------------
-
-
-def is_import_path(value: str) -> bool:
-    """True if ``value`` has the form ``package.module:Name``."""
-    return bool(_IMPORT_PATH.fullmatch(value))
-
-
-def import_object(path: str) -> object:
-    """Import ``package.module:Name`` (``Name`` may be dotted) and return the object.
-
-    Raises :class:`PluginLoadError` for a malformed path, a module that
-    cannot be imported or a missing attribute. Import paths come from the
-    operator's configuration, never from requests.
-    """
-    if not is_import_path(path):
-        msg = f"invalid import path {path!r}: expected 'package.module:Name'"
-        raise PluginLoadError(msg)
-    module_name, _, qualified_name = path.partition(":")
-    try:
-        target: object = importlib.import_module(module_name)
-    except ImportError as exc:
-        msg = f"cannot import module {module_name!r} of {path!r}"
-        raise PluginLoadError(msg) from exc
-    for attribute in qualified_name.split("."):
-        try:
-            target = getattr(target, attribute)
-        except AttributeError:
-            msg = f"{path!r} does not exist: {attribute!r} not found"
-            raise PluginLoadError(msg) from None
-    return target
-
-
-def instantiate_plugin(path: str, settings: Settings) -> object:
-    """Load the object named by ``path`` and create the plugin instance.
-
-    A class is instantiated with ``cls.from_settings(settings)`` when it
-    defines that method, else with ``cls()``; any other object is returned
-    as it is (a ready instance). A failing constructor raises
-    :class:`PluginLoadError` naming only the exception class (its text may
-    quote configuration values).
-    """
-    target = import_object(path)
-    if not isinstance(target, type):
-        return target
-    factory = getattr(target, "from_settings", None)
-    try:
-        if callable(factory):
-            return factory(settings)
-        return target()
-    except Exception as exc:
-        msg = f"cannot create {path!r}: {type(exc).__name__}"
-        raise PluginLoadError(msg) from exc
 
 
 def load_rule(path: str, settings: Settings) -> VerificationRule:

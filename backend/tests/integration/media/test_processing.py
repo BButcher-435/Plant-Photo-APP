@@ -135,7 +135,6 @@ async def test_processes_an_observation_photo_privately(
             media_id=media_id,
             variant=name,
             content_type="image/webp",
-            owner_id=owner.id,
             now=asset.created_at,
         )
         assert asset.variants[name] == location.to_json()
@@ -166,7 +165,9 @@ async def test_processes_an_observation_photo_privately(
     [
         (MediaPurpose.OBSERVATION, ContentVisibility.PUBLIC, Bucket.PUBLIC),
         (MediaPurpose.POST, ContentVisibility.FOLLOWERS, Bucket.ORIGINALS),
-        (MediaPurpose.AVATAR, ContentVisibility.PRIVATE, Bucket.PUBLIC),
+        (MediaPurpose.POST, ContentVisibility.PUBLIC, Bucket.ORIGINALS),
+        (MediaPurpose.AVATAR, ContentVisibility.PRIVATE, Bucket.ORIGINALS),
+        (MediaPurpose.AVATAR, ContentVisibility.PUBLIC, Bucket.PUBLIC),
         (MediaPurpose.MESSAGE, ContentVisibility.PUBLIC, Bucket.ORIGINALS),
     ],
 )
@@ -246,7 +247,6 @@ async def test_leftovers_of_a_crashed_run_in_the_other_bucket_are_removed(
         media_id=media_id,
         variant=THUMBNAIL_VARIANT,
         content_type="image/webp",
-        owner_id=owner.id,
         now=asset.created_at,
     )
     await object_storage.put_object(Bucket.PUBLIC, leftover, b"stale", content_type="image/webp")
@@ -255,6 +255,27 @@ async def test_leftovers_of_a_crashed_run_in_the_other_bucket_are_removed(
 
     assert processed.variants[THUMBNAIL_VARIANT] == VariantLocation(Bucket.ORIGINALS, leftover)
     assert await object_storage.head_object(Bucket.PUBLIC, leftover) is None
+
+
+async def test_a_private_only_purpose_never_touches_the_public_bucket(
+    session: AsyncSession, worker_resources: Settings, owner: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Post and message derivatives can only ever be in the private bucket, so processing
+    them skips the clean-up of the other bucket (two storage requests per photo)."""
+    media_id = await create_uploaded_media(session, owner_id=owner.id, purpose=MediaPurpose.POST)
+    touched: list[Bucket] = []
+    original_delete = object_storage.delete_object
+
+    async def recording_delete(bucket: Bucket, key: str) -> None:
+        touched.append(bucket)
+        await original_delete(bucket, key)
+
+    monkeypatch.setattr(object_storage, "delete_object", recording_delete)
+
+    processed = await _process(session, media_id, worker_resources)
+
+    assert {location.bucket for location in processed.variants.values()} == {Bucket.ORIGINALS}
+    assert touched == []
 
 
 async def test_small_images_do_not_meet_the_minimum_size(

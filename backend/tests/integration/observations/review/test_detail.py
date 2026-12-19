@@ -124,6 +124,7 @@ async def test_the_detail_shows_everything_needed_to_decide(
                 "category_code": "flower",
                 "is_endemic": False,
                 "is_protected": False,
+                "is_location_sensitive": False,
             },
             "scientific_name": "Tulipa sylvestris",
             "confidence": 0.55,

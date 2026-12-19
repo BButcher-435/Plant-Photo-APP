@@ -17,8 +17,14 @@ tasks the tests publish (and the test workers the development ones). The vhost
 has to exist, with permissions for the broker user (``make test`` creates it).
 
 Everything under ``tests/integration`` is marked ``integration``; run only
-the unit tests with ``pytest -m "not integration"``. Tests that start a worker
-subprocess are also marked ``slow`` (``pytest -m "not slow"`` skips them).
+the unit tests with ``pytest -m "not integration"``. Everything under
+``tests/integration/e2e`` is also marked ``e2e`` and everything under
+``tests/integration/perf`` ``perf`` (``make test`` runs ``-m "not perf"``,
+``make perf`` the latency tests) and ``no_cover`` (pytest-cov pauses
+coverage while their bodies run, so ``--cov`` never times the tracer). Tests
+that start worker or server subprocesses, load tests and the seed test are
+marked ``slow`` explicitly (``pytest -m "not slow"`` skips them). The markers
+are registered in ``pyproject.toml`` (``--strict-markers``).
 """
 
 from __future__ import annotations
@@ -54,18 +60,21 @@ from app.core.config import Settings, get_settings  # noqa: E402 - after the env
 get_settings.cache_clear()
 
 _INTEGRATION_DIR = Path(__file__).parent / "integration"
-
-
-def pytest_configure(config: pytest.Config) -> None:
-    config.addinivalue_line(
-        "markers", "slow: runs a real worker subprocess (prefork pool), seconds per test"
-    )
+_E2E_DIR = _INTEGRATION_DIR / "e2e"
+_PERF_DIR = _INTEGRATION_DIR / "perf"
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     for item in items:
         if item.path.is_relative_to(_INTEGRATION_DIR):
             item.add_marker(pytest.mark.integration)
+        if item.path.is_relative_to(_E2E_DIR):
+            item.add_marker(pytest.mark.e2e)
+        if item.path.is_relative_to(_PERF_DIR):
+            item.add_marker(pytest.mark.perf)
+            # Latency is measured without coverage tracing (``--cov`` would
+            # time the tracer, not the application).
+            item.add_marker(pytest.mark.no_cover)
 
 
 @pytest.fixture(scope="session")

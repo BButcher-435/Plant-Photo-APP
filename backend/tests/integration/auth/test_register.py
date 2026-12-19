@@ -47,6 +47,7 @@ async def test_registration_creates_the_account_and_a_session(
         "status": "active",
         "username": username,
         "display_name": "Ayşe Y\u0131lmaz",
+        "avatar_url": None,
         "specialties": [],
     }
     tokens = body["tokens"]

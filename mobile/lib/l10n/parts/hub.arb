@@ -1,0 +1,525 @@
+{
+  "hubTitle": "Etkinlikler",
+  "@hubTitle": {
+    "description": "Title of the events hub"
+  },
+  "hubTabContests": "Yarışmalar",
+  "@hubTabContests": {
+    "description": "Hub tab: contests"
+  },
+  "hubTabAnnouncements": "Duyurular",
+  "@hubTabAnnouncements": {
+    "description": "Hub tab: announcements"
+  },
+  "hubTabEvents": "Etkinlikler",
+  "@hubTabEvents": {
+    "description": "Hub tab: community events"
+  },
+  "hubContestsActive": "Aktif",
+  "@hubContestsActive": {
+    "description": "Contests segment: active"
+  },
+  "hubContestsUpcoming": "Yakında",
+  "@hubContestsUpcoming": {
+    "description": "Contests segment: upcoming"
+  },
+  "hubContestsPast": "Geçmiş",
+  "@hubContestsPast": {
+    "description": "Contests segment: past"
+  },
+  "hubEventsUpcoming": "Yaklaşan",
+  "@hubEventsUpcoming": {
+    "description": "Events segment: upcoming"
+  },
+  "hubEventsPast": "Geçmiş",
+  "@hubEventsPast": {
+    "description": "Events segment: past"
+  },
+  "hubContestsEmptyActive": "Şu anda aktif yarışma yok.",
+  "@hubContestsEmptyActive": {
+    "description": "Empty active contests"
+  },
+  "hubContestsEmptyUpcoming": "Yakında başlayacak yarışma yok.",
+  "@hubContestsEmptyUpcoming": {
+    "description": "Empty upcoming contests"
+  },
+  "hubContestsEmptyPast": "Geçmiş yarışma yok.",
+  "@hubContestsEmptyPast": {
+    "description": "Empty past contests"
+  },
+  "hubAnnouncementsEmpty": "Henüz duyuru yok.",
+  "@hubAnnouncementsEmpty": {
+    "description": "Empty announcements"
+  },
+  "hubEventsEmptyUpcoming": "Yaklaşan etkinlik yok.",
+  "@hubEventsEmptyUpcoming": {
+    "description": "Empty upcoming events"
+  },
+  "hubEventsEmptyPast": "Geçmiş etkinlik yok.",
+  "@hubEventsEmptyPast": {
+    "description": "Empty past events"
+  },
+  "hubDaysLeft": "{count} gün kaldı",
+  "@hubDaysLeft": {
+    "description": "Coarse time left of an active contest",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "hubHoursLeft": "{count} saat kaldı",
+  "@hubHoursLeft": {
+    "description": "Coarse time left of an active contest in hours",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "hubEndsSoon": "Bitmek üzere",
+  "@hubEndsSoon": {
+    "description": "Active contest ends within an hour"
+  },
+  "hubStartsInDays": "{count} gün sonra başlıyor",
+  "@hubStartsInDays": {
+    "description": "Coarse time until an upcoming contest starts",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "hubStartsInHours": "{count} saat sonra başlıyor",
+  "@hubStartsInHours": {
+    "description": "Coarse time until an upcoming contest starts in hours",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "hubStartsSoon": "Birazdan başlıyor",
+  "@hubStartsSoon": {
+    "description": "Upcoming contest starts within an hour"
+  },
+  "hubEndedOn": "Bitiş: {date}",
+  "@hubEndedOn": {
+    "description": "End date of a past contest",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "hubParticipants": "{count} katılımcı",
+  "@hubParticipants": {
+    "description": "Number of contest participants",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "hubEndemicOnly": "Yalnızca endemik türler",
+  "@hubEndemicOnly": {
+    "description": "Contest counts endemic species only"
+  },
+  "hubContestStatusScheduled": "Yakında",
+  "@hubContestStatusScheduled": {
+    "description": "Contest status scheduled"
+  },
+  "hubContestStatusActive": "Devam ediyor",
+  "@hubContestStatusActive": {
+    "description": "Contest status active"
+  },
+  "hubContestStatusFinished": "Sona erdi",
+  "@hubContestStatusFinished": {
+    "description": "Contest status finished"
+  },
+  "hubContestStatusArchived": "Arşivde",
+  "@hubContestStatusArchived": {
+    "description": "Contest status archived"
+  },
+  "hubContestStatusOther": "Taslak",
+  "@hubContestStatusOther": {
+    "description": "Contest status draft or unknown"
+  },
+  "hubScoringUniqueSpecies": "Farklı tür sayısı",
+  "@hubScoringUniqueSpecies": {
+    "description": "Contest scoring unique_species"
+  },
+  "hubScoringVerifiedCount": "Doğrulanmış gözlem sayısı",
+  "@hubScoringVerifiedCount": {
+    "description": "Contest scoring verified_count"
+  },
+  "hubScoringRarityWeighted": "Nadirlik ağırlıklı puan",
+  "@hubScoringRarityWeighted": {
+    "description": "Contest scoring rarity_weighted"
+  },
+  "hubScoringEndemicCount": "Endemik tür sayısı",
+  "@hubScoringEndemicCount": {
+    "description": "Contest scoring endemic_count"
+  },
+  "hubScoringOther": "Puanlama",
+  "@hubScoringOther": {
+    "description": "Unknown contest scoring"
+  },
+  "hubEntryCounted": "Sayıldı",
+  "@hubEntryCounted": {
+    "description": "Entry status counted"
+  },
+  "hubEntryPending": "Değerlendiriliyor",
+  "@hubEntryPending": {
+    "description": "Entry status pending"
+  },
+  "hubEntryDisqualified": "Sayılmadı",
+  "@hubEntryDisqualified": {
+    "description": "Entry status disqualified"
+  },
+  "hubEventKindFieldTrip": "Arazi gezisi",
+  "@hubEventKindFieldTrip": {
+    "description": "Event kind field_trip"
+  },
+  "hubEventKindWorkshop": "Atölye",
+  "@hubEventKindWorkshop": {
+    "description": "Event kind workshop"
+  },
+  "hubEventKindBioblitz": "BioBlitz",
+  "@hubEventKindBioblitz": {
+    "description": "Event kind bioblitz"
+  },
+  "hubEventKindCeremony": "Tören",
+  "@hubEventKindCeremony": {
+    "description": "Event kind ceremony"
+  },
+  "hubEventKindOnline": "Çevrim içi",
+  "@hubEventKindOnline": {
+    "description": "Event kind online"
+  },
+  "hubEventKindOther": "Diğer",
+  "@hubEventKindOther": {
+    "description": "Event kind other or unknown"
+  },
+  "hubEventStatusPublished": "Yayında",
+  "@hubEventStatusPublished": {
+    "description": "Event status published"
+  },
+  "hubEventStatusCancelled": "İptal edildi",
+  "@hubEventStatusCancelled": {
+    "description": "Event status cancelled"
+  },
+  "hubEventStatusCompleted": "Tamamlandı",
+  "@hubEventStatusCompleted": {
+    "description": "Event status completed"
+  },
+  "hubEventStatusOther": "Taslak",
+  "@hubEventStatusOther": {
+    "description": "Event status draft or unknown"
+  },
+  "hubAnnouncementKindSystem": "Sistem",
+  "@hubAnnouncementKindSystem": {
+    "description": "Announcement kind system"
+  },
+  "hubAnnouncementKindContest": "Yarışma",
+  "@hubAnnouncementKindContest": {
+    "description": "Announcement kind contest"
+  },
+  "hubAnnouncementKindEvent": "Etkinlik",
+  "@hubAnnouncementKindEvent": {
+    "description": "Announcement kind event"
+  },
+  "hubAnnouncementKindMaintenance": "Bakım",
+  "@hubAnnouncementKindMaintenance": {
+    "description": "Announcement kind maintenance"
+  },
+  "hubAnnouncementKindOther": "Duyuru",
+  "@hubAnnouncementKindOther": {
+    "description": "Unknown announcement kind"
+  },
+  "hubBadgeTierBronze": "Bronz",
+  "@hubBadgeTierBronze": {
+    "description": "Badge tier bronze"
+  },
+  "hubBadgeTierSilver": "Gümüş",
+  "@hubBadgeTierSilver": {
+    "description": "Badge tier silver"
+  },
+  "hubBadgeTierGold": "Altın",
+  "@hubBadgeTierGold": {
+    "description": "Badge tier gold"
+  },
+  "hubBadgeTierPlatinum": "Platin",
+  "@hubBadgeTierPlatinum": {
+    "description": "Badge tier platinum"
+  },
+  "hubBadgeTierSpecial": "Özel",
+  "@hubBadgeTierSpecial": {
+    "description": "Badge tier special or unknown"
+  },
+  "hubPinned": "Sabitlendi",
+  "@hubPinned": {
+    "description": "Semantics label of the pin icon"
+  },
+  "hubContestTitle": "Yarışma",
+  "@hubContestTitle": {
+    "description": "Title of the contest detail screen"
+  },
+  "hubCountdownStarts": "Başlamasına",
+  "@hubCountdownStarts": {
+    "description": "Countdown label of a scheduled contest"
+  },
+  "hubCountdownEnds": "Bitmesine",
+  "@hubCountdownEnds": {
+    "description": "Countdown label of an active contest"
+  },
+  "hubFinalizing": "Sonuçlar hesaplanıyor",
+  "@hubFinalizing": {
+    "description": "Finished contest without final results"
+  },
+  "hubFinalized": "Sonuçlar açıklandı",
+  "@hubFinalized": {
+    "description": "Finished contest with final results"
+  },
+  "hubScoringLabel": "Puanlama: {rule}",
+  "@hubScoringLabel": {
+    "description": "Scoring rule line",
+    "placeholders": {
+      "rule": {
+        "type": "String"
+      }
+    }
+  },
+  "hubCategoriesLabel": "Kategoriler: {names}",
+  "@hubCategoriesLabel": {
+    "description": "Contest categories line",
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "hubAllCategories": "Tüm kategoriler",
+  "@hubAllCategories": {
+    "description": "Contest without category restriction"
+  },
+  "hubRegionLabel": "Bölge: {name}",
+  "@hubRegionLabel": {
+    "description": "Contest region line",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "hubMaxEntries": "Kişi başı en fazla {count} gözlem sayılır",
+  "@hubMaxEntries": {
+    "description": "Per-user entry limit",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "hubPrizeTitle": "Ödül rozeti",
+  "@hubPrizeTitle": {
+    "description": "Prize badge card title"
+  },
+  "hubRulesTitle": "Katılım şartları",
+  "@hubRulesTitle": {
+    "description": "Expandable contest rules"
+  },
+  "hubMeSummary": "Puanın {score} · Sıran {rank} · {count} gözlem",
+  "@hubMeSummary": {
+    "description": "The user's standing in a contest",
+    "placeholders": {
+      "score": {
+        "type": "String"
+      },
+      "rank": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "hubWinner": "Kazandın!",
+  "@hubWinner": {
+    "description": "Winner label"
+  },
+  "hubMyEntries": "Gözlemlerim",
+  "@hubMyEntries": {
+    "description": "Link to my contest entries"
+  },
+  "hubLeaderboard": "Liderlik tablosu",
+  "@hubLeaderboard": {
+    "description": "Link to the leaderboard"
+  },
+  "hubJoin": "Katıl",
+  "@hubJoin": {
+    "description": "Join a contest"
+  },
+  "hubJoined": "Katıldın! Yarışma süresince doğrulanan herkese açık gözlemlerin otomatik olarak sayılır.",
+  "@hubJoined": {
+    "description": "Text after joining a contest"
+  },
+  "hubContestNotFound": "Yarışma bulunamadı.",
+  "@hubContestNotFound": {
+    "description": "404 contest_not_found"
+  },
+  "hubContestClosed": "Bu yarışmaya artık katılım yapılamıyor.",
+  "@hubContestClosed": {
+    "description": "409 contest_closed on join"
+  },
+  "hubEventNotFound": "Etkinlik bulunamadı.",
+  "@hubEventNotFound": {
+    "description": "404 event_not_found"
+  },
+  "hubAnnouncementNotFound": "Duyuru bulunamadı.",
+  "@hubAnnouncementNotFound": {
+    "description": "404 announcement_not_found"
+  },
+  "hubLeaderboardLive": "Canlı",
+  "@hubLeaderboardLive": {
+    "description": "Leaderboard header while not finalized"
+  },
+  "hubLeaderboardFinal": "Kesin sonuçlar",
+  "@hubLeaderboardFinal": {
+    "description": "Leaderboard header when finalized"
+  },
+  "hubLeaderboardEmpty": "Henüz sıralamada kimse yok.",
+  "@hubLeaderboardEmpty": {
+    "description": "Empty leaderboard"
+  },
+  "hubHiddenParticipant": "Gizli katılımcı",
+  "@hubHiddenParticipant": {
+    "description": "Leaderboard row of a hidden participant"
+  },
+  "hubPoints": "{score} puan",
+  "@hubPoints": {
+    "description": "Score of a leaderboard row",
+    "placeholders": {
+      "score": {
+        "type": "String"
+      }
+    }
+  },
+  "hubEntryCount": "{count} gözlem",
+  "@hubEntryCount": {
+    "description": "Entry count of a leaderboard row",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "hubYourRank": "Senin sıran: {rank}",
+  "@hubYourRank": {
+    "description": "Pinned footer with the user's rank",
+    "placeholders": {
+      "rank": {
+        "type": "String"
+      }
+    }
+  },
+  "hubEntriesTitle": "Yarışmadaki gözlemlerim",
+  "@hubEntriesTitle": {
+    "description": "Title of my contest entries"
+  },
+  "hubEntriesEmpty": "Henüz sayılan gözlemin yok. Yarışma süresince doğrulanan herkese açık gözlemlerin buraya eklenir.",
+  "@hubEntriesEmpty": {
+    "description": "Empty my entries"
+  },
+  "hubEntryPoints": "+{points} puan",
+  "@hubEntryPoints": {
+    "description": "Points of a counted entry",
+    "placeholders": {
+      "points": {
+        "type": "String"
+      }
+    }
+  },
+  "hubEntryGone": "Gözlem artık mevcut değil",
+  "@hubEntryGone": {
+    "description": "Entry whose observation no longer exists"
+  },
+  "hubUnknownSpecies": "Tür belirlenmedi",
+  "@hubUnknownSpecies": {
+    "description": "Entry without species"
+  },
+  "hubObservedOn": "Gözlem: {date}",
+  "@hubObservedOn": {
+    "description": "Observation date of an entry",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "hubAnnouncementTitle": "Duyuru",
+  "@hubAnnouncementTitle": {
+    "description": "Title of the announcement detail screen"
+  },
+  "hubValidUntil": "{date} tarihine kadar geçerli",
+  "@hubValidUntil": {
+    "description": "Announcement expiry",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "hubOpenContest": "Yarışmaya git",
+  "@hubOpenContest": {
+    "description": "Button to the linked contest"
+  },
+  "hubOpenEvent": "Etkinliğe git",
+  "@hubOpenEvent": {
+    "description": "Button to the linked event"
+  },
+  "hubEventTitle": "Etkinlik",
+  "@hubEventTitle": {
+    "description": "Title of the event detail screen"
+  },
+  "hubDateRange": "{start} - {end}",
+  "@hubDateRange": {
+    "description": "Date range of an event",
+    "placeholders": {
+      "start": {
+        "type": "String"
+      },
+      "end": {
+        "type": "String"
+      }
+    }
+  },
+  "hubWinnersTitle": "Kazananlar",
+  "@hubWinnersTitle": {
+    "description": "Winners block title"
+  },
+  "hubGalleryTitle": "Arşiv galerisi",
+  "@hubGalleryTitle": {
+    "description": "Event gallery title"
+  },
+  "hubLinkedContest": "Bağlı yarışma",
+  "@hubLinkedContest": {
+    "description": "Linked contest card title"
+  },
+  "hubLinkFailed": "Bağlantı açılamadı.",
+  "@hubLinkFailed": {
+    "description": "A tapped link could not be opened"
+  },
+  "hubCountdownDays": "{days} gün {time}",
+  "@hubCountdownDays": {
+    "description": "Countdown longer than a day",
+    "placeholders": {
+      "days": {
+        "type": "int"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  }
+}

@@ -1,0 +1,342 @@
+{
+  "feedTabHome": "Senin için",
+  "@feedTabHome": {
+    "description": "Home feed tab"
+  },
+  "feedTabExplore": "Keşfet",
+  "@feedTabExplore": {
+    "description": "Explore feed tab"
+  },
+  "feedEmptyHomeTitle": "Akışın henüz boş",
+  "@feedEmptyHomeTitle": {
+    "description": "Empty home feed title"
+  },
+  "feedEmptyHome": "Henüz akışında bir şey yok. İlk gözlemini ekle ya da Keşfet sekmesine göz at.",
+  "@feedEmptyHome": {
+    "description": "Empty home feed message"
+  },
+  "feedEmptyHomeAction": "Gözlem ekle",
+  "@feedEmptyHomeAction": {
+    "description": "Empty home feed button to capture"
+  },
+  "feedEmptyExploreTitle": "Keşfedilecek bir şey yok",
+  "@feedEmptyExploreTitle": {
+    "description": "Empty explore feed title"
+  },
+  "feedEmptyExplore": "Şimdilik paylaşılan bir gözlem yok.",
+  "@feedEmptyExplore": {
+    "description": "Empty explore feed message"
+  },
+  "feedRefreshed": "Akış yenilendi",
+  "@feedRefreshed": {
+    "description": "Snackbar after the feed snapshot expired"
+  },
+  "feedSavedTooltip": "Kaydedilenler",
+  "@feedSavedTooltip": {
+    "description": "Feed app bar button to saved items"
+  },
+  "feedComposeTooltip": "Gönderi paylaş",
+  "@feedComposeTooltip": {
+    "description": "Feed app bar button to create a post"
+  },
+  "feedObservedOn": "Gözlem: {date}",
+  "@feedObservedOn": {
+    "description": "Observation date on cards",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "feedEdited": "düzenlendi",
+  "@feedEdited": {
+    "description": "Marker of an edited post"
+  },
+  "feedHeldLabel": "İncelemede",
+  "@feedHeldLabel": {
+    "description": "Label of a post held for moderation (author only)"
+  },
+  "feedRemovedLabel": "Kaldırıldı",
+  "@feedRemovedLabel": {
+    "description": "Label of a post removed by moderators (author only)"
+  },
+  "feedRemovedReason": "Bu gönderi kaldırıldı: {reason}",
+  "@feedRemovedReason": {
+    "description": "Moderation reason of a removed post",
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "feedRemovedNoReason": "Bu gönderi moderatörler tarafından kaldırıldı.",
+  "@feedRemovedNoReason": {
+    "description": "Removed post without a reason"
+  },
+  "feedHeldInfo": "Gönderin inceleniyor; onaylanınca herkes görebilecek.",
+  "@feedHeldInfo": {
+    "description": "Explanation of a held post"
+  },
+  "feedReadMore": "Devamı",
+  "@feedReadMore": {
+    "description": "Expands a long post text"
+  },
+  "feedLike": "Beğen",
+  "@feedLike": {
+    "description": "Like button"
+  },
+  "feedUnlike": "Beğeniyi geri al",
+  "@feedUnlike": {
+    "description": "Unlike button"
+  },
+  "feedCommentsButton": "Yorumlar",
+  "@feedCommentsButton": {
+    "description": "Comments button on a post card"
+  },
+  "feedBookmark": "Kaydet",
+  "@feedBookmark": {
+    "description": "Bookmark button"
+  },
+  "feedUnbookmark": "Kaydedilenlerden çıkar",
+  "@feedUnbookmark": {
+    "description": "Remove bookmark button"
+  },
+  "feedBookmarked": "Kaydedilenlere eklendi.",
+  "@feedBookmarked": {
+    "description": "Snackbar after bookmarking"
+  },
+  "feedPostMenu": "Gönderi seçenekleri",
+  "@feedPostMenu": {
+    "description": "Overflow menu of an own post"
+  },
+  "feedDeletePostTitle": "Gönderi silinsin mi?",
+  "@feedDeletePostTitle": {
+    "description": "Delete post dialog title"
+  },
+  "feedDeletePostMessage": "Gönderi ve yorumları kalıcı olarak silinecek.",
+  "@feedDeletePostMessage": {
+    "description": "Delete post dialog message"
+  },
+  "feedPostDeleted": "Gönderi silindi.",
+  "@feedPostDeleted": {
+    "description": "Snackbar after deleting a post"
+  },
+  "feedPostGone": "Bu içerik artık mevcut değil.",
+  "@feedPostGone": {
+    "description": "A post or comment answered 404"
+  },
+  "feedPostTitle": "Gönderi",
+  "@feedPostTitle": {
+    "description": "Post detail title"
+  },
+  "feedPhotoPosition": "{index}/{count}",
+  "@feedPhotoPosition": {
+    "description": "Photo position indicator",
+    "placeholders": {
+      "index": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "feedOpenObservation": "Gözlemi aç",
+  "@feedOpenObservation": {
+    "description": "Semantics of the observation photo"
+  },
+  "feedCommentsTitle": "Yorumlar",
+  "@feedCommentsTitle": {
+    "description": "Comments section title"
+  },
+  "feedCommentsEmpty": "Henüz yorum yok. İlk yorumu sen yaz.",
+  "@feedCommentsEmpty": {
+    "description": "No comments yet"
+  },
+  "feedCommentHint": "Yorum yaz…",
+  "@feedCommentHint": {
+    "description": "Comment field hint"
+  },
+  "feedReplyHint": "Yanıt yaz…",
+  "@feedReplyHint": {
+    "description": "Reply field hint"
+  },
+  "feedReply": "Yanıtla",
+  "@feedReply": {
+    "description": "Reply action on a top-level comment"
+  },
+  "feedReplyingTo": "{name} kişisine yanıt veriyorsun",
+  "@feedReplyingTo": {
+    "description": "Reply target banner",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "feedCancelReply": "Yanıtı iptal et",
+  "@feedCancelReply": {
+    "description": "Cancels replying"
+  },
+  "feedShowReplies": "Yanıtları göster ({count})",
+  "@feedShowReplies": {
+    "description": "Expands replies",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "feedHideReplies": "Yanıtları gizle",
+  "@feedHideReplies": {
+    "description": "Collapses replies"
+  },
+  "feedDeleteCommentTitle": "Yorum silinsin mi?",
+  "@feedDeleteCommentTitle": {
+    "description": "Delete comment dialog title"
+  },
+  "feedDeleteCommentMessage": "Bu yorum kalıcı olarak silinecek.",
+  "@feedDeleteCommentMessage": {
+    "description": "Delete comment dialog message"
+  },
+  "feedCommentDeleted": "Yorum silindi.",
+  "@feedCommentDeleted": {
+    "description": "Snackbar after deleting a comment"
+  },
+  "feedCommentHeld": "Yorumun inceleniyor; onaylanınca herkes görebilecek.",
+  "@feedCommentHeld": {
+    "description": "Snackbar for a held comment"
+  },
+  "feedInvalidParent": "Bu yoruma yanıt verilemiyor.",
+  "@feedInvalidParent": {
+    "description": "422 invalid_parent"
+  },
+  "feedComposeTitle": "Yeni gönderi",
+  "@feedComposeTitle": {
+    "description": "Compose screen title"
+  },
+  "feedComposeNote": "Not",
+  "@feedComposeNote": {
+    "description": "Note post kind"
+  },
+  "feedComposePhoto": "Fotoğraf",
+  "@feedComposePhoto": {
+    "description": "Photo post kind"
+  },
+  "feedComposeBodyLabel": "Ne paylaşmak istersin?",
+  "@feedComposeBodyLabel": {
+    "description": "Note text field label"
+  },
+  "feedComposeCaptionLabel": "Açıklama (isteğe bağlı)",
+  "@feedComposeCaptionLabel": {
+    "description": "Photo caption field label"
+  },
+  "feedComposeAddPhoto": "Fotoğraf ekle",
+  "@feedComposeAddPhoto": {
+    "description": "Adds a photo from the gallery"
+  },
+  "feedComposeRemovePhoto": "Fotoğrafı kaldır",
+  "@feedComposeRemovePhoto": {
+    "description": "Removes a picked photo"
+  },
+  "feedComposePhotoLimit": "En fazla 4 fotoğraf ekleyebilirsin.",
+  "@feedComposePhotoLimit": {
+    "description": "Photo limit hint"
+  },
+  "feedComposeNeedPhoto": "En az bir fotoğraf ekle.",
+  "@feedComposeNeedPhoto": {
+    "description": "Validation: photo post without photos"
+  },
+  "feedComposeNeedText": "Bir metin yaz.",
+  "@feedComposeNeedText": {
+    "description": "Validation: empty note"
+  },
+  "feedComposeVisibility": "Kimler görebilir?",
+  "@feedComposeVisibility": {
+    "description": "Visibility selector label"
+  },
+  "feedComposeSubmit": "Paylaş",
+  "@feedComposeSubmit": {
+    "description": "Publish button"
+  },
+  "feedComposeUploading": "Fotoğraflar yükleniyor ({done}/{total})",
+  "@feedComposeUploading": {
+    "description": "Upload progress",
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "feedComposePublished": "Gönderin paylaşıldı.",
+  "@feedComposePublished": {
+    "description": "Snackbar after publishing"
+  },
+  "feedComposeInvalidPost": "Gönderi geçersiz. Not için metin, fotoğraf gönderisi için 1-4 fotoğraf gerekir.",
+  "@feedComposeInvalidPost": {
+    "description": "422 invalid_post"
+  },
+  "feedEditTitle": "Gönderiyi düzenle",
+  "@feedEditTitle": {
+    "description": "Edit post screen title"
+  },
+  "feedEditSaved": "Değişiklikler kaydedildi.",
+  "@feedEditSaved": {
+    "description": "Snackbar after editing"
+  },
+  "feedEditNoChanges": "Değiştirilecek bir şey yok.",
+  "@feedEditNoChanges": {
+    "description": "Edit without changes"
+  },
+  "feedSavedTitle": "Kaydedilenler",
+  "@feedSavedTitle": {
+    "description": "Saved items screen title"
+  },
+  "feedSavedAll": "Tümü",
+  "@feedSavedAll": {
+    "description": "Saved filter: all"
+  },
+  "feedSavedPosts": "Gönderiler",
+  "@feedSavedPosts": {
+    "description": "Saved filter: posts"
+  },
+  "feedSavedSpecies": "Türler",
+  "@feedSavedSpecies": {
+    "description": "Saved filter: species"
+  },
+  "feedSavedEmptyTitle": "Kaydedilen bir şey yok",
+  "@feedSavedEmptyTitle": {
+    "description": "Empty saved list title"
+  },
+  "feedSavedEmpty": "Beğendiğin gönderileri ve türleri kaydet, burada bulursun.",
+  "@feedSavedEmpty": {
+    "description": "Empty saved list message"
+  },
+  "feedSavedUnavailable": "Bu içerik artık görüntülenemiyor.",
+  "@feedSavedUnavailable": {
+    "description": "Saved post no longer visible"
+  },
+  "feedSavedRemove": "Kaldır",
+  "@feedSavedRemove": {
+    "description": "Removes a saved item"
+  },
+  "feedSavedRemoved": "Kaydedilenlerden çıkarıldı.",
+  "@feedSavedRemoved": {
+    "description": "Snackbar after removing a saved item"
+  },
+  "feedReportPost": "Şikayet et",
+  "@feedReportPost": {
+    "description": "Menu item reporting another user's post"
+  },
+  "feedReportComment": "Şikayet et",
+  "@feedReportComment": {
+    "description": "Action reporting another user's comment"
+  },
+  "feedRateLimitEnded": "Bekleme süresi doldu. Şimdi tekrar deneyebilirsin.",
+  "@feedRateLimitEnded": {
+    "description": "Feed error text after a 429 wait has run out; the retry button is enabled again"
+  }
+}

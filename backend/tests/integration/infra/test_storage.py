@@ -14,6 +14,7 @@ import json
 import time
 import uuid
 from collections.abc import Mapping
+from typing import Any
 from urllib.parse import urlsplit
 
 import httpx
@@ -25,6 +26,7 @@ from app.core.storage import (
     UPLOAD_EXPIRY_DAYS,
     Bucket,
     InvalidUploadError,
+    ObjectDeletionError,
     ObjectInfo,
     ObjectStorage,
     PresignedUpload,
@@ -418,6 +420,55 @@ async def test_head_and_delete_object(storage: ObjectStorage) -> None:
     await storage.delete_object(Bucket.ORIGINALS, "a/b.png")
 
     assert await storage.head_object(Bucket.ORIGINALS, "a/b.png") is None
+
+
+async def test_delete_objects_removes_a_batch_with_one_request(
+    storage: ObjectStorage, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await storage.ensure_buckets()
+    keys = [f"derived/post/2026/01/{uuid.uuid4()}/thumb_256.webp" for _ in range(3)]
+    for key in keys:
+        await storage.put_object(Bucket.ORIGINALS, key, b"webp", content_type="image/webp")
+    calls: list[str] = []
+    batch = storage.client.delete_objects
+    single = storage.client.delete_object
+
+    async def count_batch(**kwargs: Any) -> Any:
+        calls.append("batch")
+        return await batch(**kwargs)
+
+    async def count_single(**kwargs: Any) -> Any:
+        calls.append("single")
+        return await single(**kwargs)
+
+    monkeypatch.setattr(storage.client, "delete_objects", count_batch)
+    monkeypatch.setattr(storage.client, "delete_object", count_single)
+
+    # A missing key is no error, like a single delete of a missing object.
+    await storage.delete_objects(Bucket.ORIGINALS, [*keys, "derived/post/missing.webp"])
+    await storage.delete_objects(Bucket.ORIGINALS, [keys[0]])
+    await storage.delete_objects(Bucket.ORIGINALS, [])
+
+    assert calls == ["batch", "single"]
+    for key in keys:
+        assert await storage.head_object(Bucket.ORIGINALS, key) is None
+
+
+async def test_delete_objects_reports_refusals_without_the_keys(
+    storage: ObjectStorage, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    keys = [f"ingested/post/2026/01/{uuid.uuid4()}/{uuid.uuid4()}.jpg" for _ in range(2)]
+
+    async def refuse(**kwargs: Any) -> dict[str, Any]:
+        return {"Errors": [{"Key": keys[1], "Code": "AccessDenied", "Message": "denied"}]}
+
+    monkeypatch.setattr(storage.client, "delete_objects", refuse)
+    with pytest.raises(ObjectDeletionError) as raised:
+        await storage.delete_objects(Bucket.ORIGINALS, keys)
+    assert "AccessDenied" in str(raised.value)
+    assert "1 of 2" in str(raised.value)
+    assert all(key not in str(raised.value) for key in keys)
+    assert "ingested/" not in str(raised.value)
 
 
 async def test_ping_requires_both_buckets(storage: ObjectStorage) -> None:

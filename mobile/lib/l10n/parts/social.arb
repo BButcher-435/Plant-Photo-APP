@@ -1,0 +1,786 @@
+{
+  "socialSpeciesTitle": "Tür ansiklopedisi",
+  "@socialSpeciesTitle": {
+    "description": "Encyclopedia title"
+  },
+  "socialSpeciesSearchHint": "Tür ara",
+  "@socialSpeciesSearchHint": {
+    "description": "Encyclopedia search hint"
+  },
+  "socialSpeciesSearchMin": "Aramak için en az 2 harf yaz",
+  "@socialSpeciesSearchMin": {
+    "description": "Search needs two characters"
+  },
+  "socialSpeciesAll": "Tümü",
+  "@socialSpeciesAll": {
+    "description": "All categories chip"
+  },
+  "socialSpeciesEndemic": "Endemik",
+  "@socialSpeciesEndemic": {
+    "description": "Endemic filter chip"
+  },
+  "socialSpeciesProtected": "Koruma altında",
+  "@socialSpeciesProtected": {
+    "description": "Protected filter chip"
+  },
+  "socialSpeciesEmptyBrowse": "Bu kategoride henüz tür yok.",
+  "@socialSpeciesEmptyBrowse": {
+    "description": "Empty browse"
+  },
+  "socialSpeciesEmptySearch": "\"{query}\" için sonuç bulunamadı.",
+  "@socialSpeciesEmptySearch": {
+    "description": "Empty search",
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "socialIucn": "IUCN: {code}",
+  "@socialIucn": {
+    "description": "IUCN status chip",
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "socialSpeciesNotFound": "Tür bulunamadı.",
+  "@socialSpeciesNotFound": {
+    "description": "Species 404"
+  },
+  "socialSpeciesPhotoCredit": "Fotoğraf: {attribution} ({license})",
+  "@socialSpeciesPhotoCredit": {
+    "description": "Photo credit",
+    "placeholders": {
+      "attribution": {
+        "type": "String"
+      },
+      "license": {
+        "type": "String"
+      }
+    }
+  },
+  "socialSpeciesPhotoCreditShort": "Fotoğraf: {attribution}",
+  "@socialSpeciesPhotoCreditShort": {
+    "description": "Photo credit without licence",
+    "placeholders": {
+      "attribution": {
+        "type": "String"
+      }
+    }
+  },
+  "socialSpeciesPhotoSource": "Kaynağı aç",
+  "@socialSpeciesPhotoSource": {
+    "description": "Opens the photo source"
+  },
+  "socialSpeciesSensitive": "Hassas tür: konumu genelleştirilir",
+  "@socialSpeciesSensitive": {
+    "description": "Sensitive species note"
+  },
+  "socialSpeciesEndemicRegion": "Endemik bölge: {region}",
+  "@socialSpeciesEndemicRegion": {
+    "description": "Endemic region",
+    "placeholders": {
+      "region": {
+        "type": "String"
+      }
+    }
+  },
+  "socialSpeciesTaxonomy": "Sınıflandırma",
+  "@socialSpeciesTaxonomy": {
+    "description": "Taxonomy heading"
+  },
+  "socialTaxonRank": "Basamak",
+  "@socialTaxonRank": {
+    "description": "Taxon rank"
+  },
+  "socialTaxonKingdom": "Âlem",
+  "@socialTaxonKingdom": {
+    "description": "Kingdom"
+  },
+  "socialTaxonPhylum": "Şube",
+  "@socialTaxonPhylum": {
+    "description": "Phylum"
+  },
+  "socialTaxonClass": "Sınıf",
+  "@socialTaxonClass": {
+    "description": "Class"
+  },
+  "socialTaxonOrder": "Takım",
+  "@socialTaxonOrder": {
+    "description": "Order"
+  },
+  "socialTaxonFamily": "Familya",
+  "@socialTaxonFamily": {
+    "description": "Family"
+  },
+  "socialTaxonGenus": "Cins",
+  "@socialTaxonGenus": {
+    "description": "Genus"
+  },
+  "socialTaxonRankKingdom": "Âlem",
+  "@socialTaxonRankKingdom": {
+    "description": "S11 taxonomy: value of the rank row for taxon_rank 'kingdom'"
+  },
+  "socialTaxonRankPhylum": "Şube",
+  "@socialTaxonRankPhylum": {
+    "description": "S11 taxonomy: value of the rank row for taxon_rank 'phylum'"
+  },
+  "socialTaxonRankClass": "Sınıf",
+  "@socialTaxonRankClass": {
+    "description": "S11 taxonomy: value of the rank row for taxon_rank 'class'"
+  },
+  "socialTaxonRankOrder": "Takım",
+  "@socialTaxonRankOrder": {
+    "description": "S11 taxonomy: value of the rank row for taxon_rank 'order'"
+  },
+  "socialTaxonRankFamily": "Familya",
+  "@socialTaxonRankFamily": {
+    "description": "S11 taxonomy: value of the rank row for taxon_rank 'family'"
+  },
+  "socialTaxonRankGenus": "Cins",
+  "@socialTaxonRankGenus": {
+    "description": "S11 taxonomy: value of the rank row for taxon_rank 'genus'"
+  },
+  "socialTaxonRankSpecies": "Tür",
+  "@socialTaxonRankSpecies": {
+    "description": "S11 taxonomy: value of the rank row for taxon_rank 'species'"
+  },
+  "socialTaxonRankSubspecies": "Alttür",
+  "@socialTaxonRankSubspecies": {
+    "description": "S11 taxonomy: value of the rank row for taxon_rank 'subspecies'"
+  },
+  "socialTaxonRankVariety": "Varyete",
+  "@socialTaxonRankVariety": {
+    "description": "S11 taxonomy: value of the rank row for taxon_rank 'variety'"
+  },
+  "socialTaxonRankForm": "Form",
+  "@socialTaxonRankForm": {
+    "description": "S11 taxonomy: value of the rank row for taxon_rank 'form'"
+  },
+  "socialSpeciesActiveMonths": "Görülebildiği aylar",
+  "@socialSpeciesActiveMonths": {
+    "description": "Active months heading"
+  },
+  "socialSpeciesRarity": "Nadirlik",
+  "@socialSpeciesRarity": {
+    "description": "Rarity heading"
+  },
+  "socialSpeciesGbif": "GBIF kaydı",
+  "@socialSpeciesGbif": {
+    "description": "GBIF link"
+  },
+  "socialSpeciesBookmark": "Türü kaydet",
+  "@socialSpeciesBookmark": {
+    "description": "Bookmark species tooltip"
+  },
+  "socialSpeciesUnbookmark": "Kayıtlı türlerden çıkar",
+  "@socialSpeciesUnbookmark": {
+    "description": "Remove species bookmark tooltip"
+  },
+  "socialSpeciesBookmarked": "Tür kaydedildi.",
+  "@socialSpeciesBookmarked": {
+    "description": "Species bookmarked snackbar"
+  },
+  "socialSpeciesUnbookmarked": "Tür kaydedilenlerden çıkarıldı.",
+  "@socialSpeciesUnbookmarked": {
+    "description": "Species bookmark removed snackbar"
+  },
+  "socialSpeciesObservations": "Herkese açık gözlemler",
+  "@socialSpeciesObservations": {
+    "description": "Public observations heading"
+  },
+  "socialSpeciesObservationsEmpty": "Bu türün henüz herkese açık gözlemi yok.",
+  "@socialSpeciesObservationsEmpty": {
+    "description": "No public observations"
+  },
+  "socialProfileFollowers": "Takipçi",
+  "@socialProfileFollowers": {
+    "description": "Followers count label"
+  },
+  "socialProfileFollowing": "Takip",
+  "@socialProfileFollowing": {
+    "description": "Following count label"
+  },
+  "socialProfilePosts": "Gönderi",
+  "@socialProfilePosts": {
+    "description": "Posts count label"
+  },
+  "socialTotalsObservations": "{count} gözlem",
+  "@socialTotalsObservations": {
+    "description": "Journal total observations",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "socialTotalsSpecies": "{count} tür",
+  "@socialTotalsSpecies": {
+    "description": "Journal unique species",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "socialTotalsFirst": "{count} ilk keşif",
+  "@socialTotalsFirst": {
+    "description": "Journal first sightings",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "socialTotalsEndemic": "{count} endemik",
+  "@socialTotalsEndemic": {
+    "description": "Journal endemic species",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "socialMyObservations": "Gözlemlerim",
+  "@socialMyObservations": {
+    "description": "Button to own observations"
+  },
+  "socialEditProfile": "Profili düzenle",
+  "@socialEditProfile": {
+    "description": "Button to edit profile"
+  },
+  "socialTabPosts": "Gönderiler",
+  "@socialTabPosts": {
+    "description": "Posts tab"
+  },
+  "socialTabJournal": "Ajanda",
+  "@socialTabJournal": {
+    "description": "Journal tab"
+  },
+  "socialTabBadges": "Rozetler",
+  "@socialTabBadges": {
+    "description": "Badges tab"
+  },
+  "socialTabSaved": "Kaydedilenler",
+  "@socialTabSaved": {
+    "description": "Saved tab"
+  },
+  "socialMenuTooltip": "Menü",
+  "@socialMenuTooltip": {
+    "description": "Profile menu tooltip"
+  },
+  "socialMenuSettings": "Ayarlar",
+  "@socialMenuSettings": {
+    "description": "Menu: settings"
+  },
+  "socialMenuAppSettings": "Uygulama ayarları",
+  "@socialMenuAppSettings": {
+    "description": "Menu: app settings"
+  },
+  "socialMenuNotifications": "Bildirimler",
+  "@socialMenuNotifications": {
+    "description": "Menu: notifications"
+  },
+  "socialMenuHelp": "Yardım",
+  "@socialMenuHelp": {
+    "description": "Menu: help"
+  },
+  "socialMenuSupport": "Destek",
+  "@socialMenuSupport": {
+    "description": "Menu: support"
+  },
+  "socialMenuReviewPanel": "Uzman Paneli",
+  "@socialMenuReviewPanel": {
+    "description": "Menu: expert panel"
+  },
+  "socialMenuHub": "Etkinlikler",
+  "@socialMenuHub": {
+    "description": "Menu: events hub"
+  },
+  "socialMenuReports": "Şikayetlerim",
+  "@socialMenuReports": {
+    "description": "Menu: my reports"
+  },
+  "socialMenuFollowRequests": "Takip istekleri",
+  "@socialMenuFollowRequests": {
+    "description": "Menu: follow requests"
+  },
+  "socialMenuBlocked": "Engellenen hesaplar",
+  "@socialMenuBlocked": {
+    "description": "Menu: blocked users"
+  },
+  "socialMenuSpecies": "Tür ansiklopedisi",
+  "@socialMenuSpecies": {
+    "description": "Menu: encyclopedia"
+  },
+  "socialMenuBadges": "Tüm rozetler",
+  "@socialMenuBadges": {
+    "description": "Menu: badge catalogue"
+  },
+  "socialJournalEmpty": "Doğrulanan gözlemlerin burada kronolojik olarak listelenecek.",
+  "@socialJournalEmpty": {
+    "description": "Empty own journal"
+  },
+  "socialJournalEmptyOther": "Henüz doğrulanmış gözlem yok.",
+  "@socialJournalEmptyOther": {
+    "description": "Empty journal of another user"
+  },
+  "socialJournalFirst": "İlk keşif",
+  "@socialJournalFirst": {
+    "description": "First of species chip"
+  },
+  "socialBadgesEmpty": "İlk doğrulanmış türünü keşfettiğinde ilk rozetini kazanacaksın.",
+  "@socialBadgesEmpty": {
+    "description": "Empty badges"
+  },
+  "socialBadgesEmptyOther": "Henüz rozet kazanılmamış.",
+  "@socialBadgesEmptyOther": {
+    "description": "Empty badges of another user"
+  },
+  "socialBadgeEarnedOn": "Kazanıldı: {date}",
+  "@socialBadgeEarnedOn": {
+    "description": "Badge award date",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "socialBadgeRepeat": "x{count}",
+  "@socialBadgeRepeat": {
+    "description": "Badge earned several times",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "socialBadgeEarned": "Kazanıldı",
+  "@socialBadgeEarned": {
+    "description": "Earned badge marker"
+  },
+  "socialBadgesTitle": "Rozetler",
+  "@socialBadgesTitle": {
+    "description": "Badge catalogue title"
+  },
+  "socialTierBronze": "Bronz",
+  "@socialTierBronze": {
+    "description": "Badge tier"
+  },
+  "socialTierSilver": "Gümüş",
+  "@socialTierSilver": {
+    "description": "Badge tier"
+  },
+  "socialTierGold": "Altın",
+  "@socialTierGold": {
+    "description": "Badge tier"
+  },
+  "socialTierPlatinum": "Platin",
+  "@socialTierPlatinum": {
+    "description": "Badge tier"
+  },
+  "socialTierSpecial": "Özel",
+  "@socialTierSpecial": {
+    "description": "Badge tier"
+  },
+  "socialCriterionUniqueSpecies": "{threshold} farklı tür keşfet",
+  "@socialCriterionUniqueSpecies": {
+    "description": "Badge criterion",
+    "placeholders": {
+      "threshold": {
+        "type": "int"
+      }
+    }
+  },
+  "socialCriterionUniqueSpeciesCategory": "{category} kategorisinde {threshold} farklı tür",
+  "@socialCriterionUniqueSpeciesCategory": {
+    "description": "Badge criterion",
+    "placeholders": {
+      "category": {
+        "type": "String"
+      },
+      "threshold": {
+        "type": "int"
+      }
+    }
+  },
+  "socialCriterionEndemic": "{threshold} endemik tür keşfet",
+  "@socialCriterionEndemic": {
+    "description": "Badge criterion",
+    "placeholders": {
+      "threshold": {
+        "type": "int"
+      }
+    }
+  },
+  "socialCriterionVerified": "{threshold} doğrulanmış gözlem",
+  "@socialCriterionVerified": {
+    "description": "Badge criterion",
+    "placeholders": {
+      "threshold": {
+        "type": "int"
+      }
+    }
+  },
+  "socialCriterionContestWinner": "Bir yarışmayı birinci bitir",
+  "@socialCriterionContestWinner": {
+    "description": "Badge criterion"
+  },
+  "socialCriterionContestTop": "Bir yarışmada ilk {rank} içinde bitir",
+  "@socialCriterionContestTop": {
+    "description": "Badge criterion",
+    "placeholders": {
+      "rank": {
+        "type": "int"
+      }
+    }
+  },
+  "socialCriterionContestWins": "{threshold} yarışma kazan",
+  "@socialCriterionContestWins": {
+    "description": "Badge criterion",
+    "placeholders": {
+      "threshold": {
+        "type": "int"
+      }
+    }
+  },
+  "socialPostsEmpty": "Henüz gönderi yok.",
+  "@socialPostsEmpty": {
+    "description": "Empty posts tab"
+  },
+  "socialFollow": "Takip et",
+  "@socialFollow": {
+    "description": "Follow button"
+  },
+  "socialFollowingState": "Takip ediliyor",
+  "@socialFollowingState": {
+    "description": "Following state button"
+  },
+  "socialRequested": "İstek gönderildi",
+  "@socialRequested": {
+    "description": "Pending follow request button"
+  },
+  "socialFollowsYou": "Seni takip ediyor",
+  "@socialFollowsYou": {
+    "description": "Follows you label"
+  },
+  "socialMessage": "Mesaj",
+  "@socialMessage": {
+    "description": "Message button"
+  },
+  "socialBlock": "Engelle",
+  "@socialBlock": {
+    "description": "Block action"
+  },
+  "socialUnblock": "Engeli kaldır",
+  "@socialUnblock": {
+    "description": "Unblock action"
+  },
+  "socialReport": "Şikayet et",
+  "@socialReport": {
+    "description": "Report action"
+  },
+  "socialPrivateProfile": "Bu hesap gizli. Gönderilerini ve gözlemlerini görmek için takip et.",
+  "@socialPrivateProfile": {
+    "description": "Private profile notice"
+  },
+  "socialProfileUnavailable": "Bu profil görüntülenemiyor.",
+  "@socialProfileUnavailable": {
+    "description": "Profile not available"
+  },
+  "socialBlockConfirm": "{name} engellensin mi? Birbirinizin içeriğini göremeyeceksiniz ve takip ilişkiniz kalkacak.",
+  "@socialBlockConfirm": {
+    "description": "Block confirmation",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "socialBlockedDone": "Kullanıcı engellendi.",
+  "@socialBlockedDone": {
+    "description": "Blocked snackbar"
+  },
+  "socialUnblockedDone": "Engel kaldırıldı.",
+  "@socialUnblockedDone": {
+    "description": "Unblocked snackbar"
+  },
+  "socialBlockedProfile": "Bu kullanıcıyı engelledin.",
+  "@socialBlockedProfile": {
+    "description": "Blocked profile notice"
+  },
+  "socialUnfollowConfirm": "{name} takipten çıkarılsın mı?",
+  "@socialUnfollowConfirm": {
+    "description": "Unfollow confirmation",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "socialUnfollow": "Takibi bırak",
+  "@socialUnfollow": {
+    "description": "Unfollow confirm button"
+  },
+  "socialFollowersTitle": "Takipçiler",
+  "@socialFollowersTitle": {
+    "description": "Followers title"
+  },
+  "socialFollowingTitle": "Takip edilenler",
+  "@socialFollowingTitle": {
+    "description": "Following title"
+  },
+  "socialFollowersEmpty": "Henüz takipçi yok.",
+  "@socialFollowersEmpty": {
+    "description": "Empty followers"
+  },
+  "socialFollowingEmpty": "Henüz kimse takip edilmiyor.",
+  "@socialFollowingEmpty": {
+    "description": "Empty following"
+  },
+  "socialRemoveFollower": "Çıkar",
+  "@socialRemoveFollower": {
+    "description": "Remove follower button"
+  },
+  "socialRemoveFollowerConfirm": "{name} takipçilerinden çıkarılsın mı?",
+  "@socialRemoveFollowerConfirm": {
+    "description": "Remove follower confirmation",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "socialFollowerRemoved": "Takipçi çıkarıldı.",
+  "@socialFollowerRemoved": {
+    "description": "Follower removed snackbar"
+  },
+  "socialRequestsTitle": "Takip istekleri",
+  "@socialRequestsTitle": {
+    "description": "Follow requests title"
+  },
+  "socialRequestsEmpty": "Bekleyen takip isteği yok.",
+  "@socialRequestsEmpty": {
+    "description": "No follow requests"
+  },
+  "socialAccept": "Kabul et",
+  "@socialAccept": {
+    "description": "Accept request"
+  },
+  "socialDecline": "Reddet",
+  "@socialDecline": {
+    "description": "Decline request"
+  },
+  "socialRequestAccepted": "İstek kabul edildi.",
+  "@socialRequestAccepted": {
+    "description": "Request accepted snackbar"
+  },
+  "socialRequestDeclined": "İstek reddedildi.",
+  "@socialRequestDeclined": {
+    "description": "Request declined snackbar"
+  },
+  "socialBlockedTitle": "Engellenen hesaplar",
+  "@socialBlockedTitle": {
+    "description": "Blocked list title"
+  },
+  "socialBlockedEmpty": "Engellediğin kimse yok.",
+  "@socialBlockedEmpty": {
+    "description": "Empty blocked list"
+  },
+  "socialBlockedSince": "Engellenme: {date}",
+  "@socialBlockedSince": {
+    "description": "Blocked date",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "socialReportTitle": "Şikayet et",
+  "@socialReportTitle": {
+    "description": "Report sheet title"
+  },
+  "socialReportReason": "Neden şikayet ediyorsun?",
+  "@socialReportReason": {
+    "description": "Report reason heading"
+  },
+  "socialReasonSpam": "İstenmeyen içerik (spam)",
+  "@socialReasonSpam": {
+    "description": "Report reason"
+  },
+  "socialReasonHarassment": "Taciz veya zorbalık",
+  "@socialReasonHarassment": {
+    "description": "Report reason"
+  },
+  "socialReasonInappropriate": "Uygunsuz içerik",
+  "@socialReasonInappropriate": {
+    "description": "Report reason"
+  },
+  "socialReasonMisinformation": "Yanlış bilgi",
+  "@socialReasonMisinformation": {
+    "description": "Report reason"
+  },
+  "socialReasonSensitiveLocation": "Hassas bir türün konumu paylaşılmış",
+  "@socialReasonSensitiveLocation": {
+    "description": "Report reason"
+  },
+  "socialReasonCopyright": "Telif hakkı ihlali",
+  "@socialReasonCopyright": {
+    "description": "Report reason"
+  },
+  "socialReasonOther": "Diğer",
+  "@socialReasonOther": {
+    "description": "Report reason"
+  },
+  "socialReportDetails": "Açıklama (isteğe bağlı)",
+  "@socialReportDetails": {
+    "description": "Report details field"
+  },
+  "socialReportSubmit": "Şikayeti gönder",
+  "@socialReportSubmit": {
+    "description": "Report submit"
+  },
+  "socialReportSent": "Şikayetin alındı. Moderatörler inceleyecek.",
+  "@socialReportSent": {
+    "description": "Report sent snackbar"
+  },
+  "socialReportsTitle": "Şikayetlerim",
+  "@socialReportsTitle": {
+    "description": "My reports title"
+  },
+  "socialReportsEmpty": "Henüz şikayette bulunmadın.",
+  "@socialReportsEmpty": {
+    "description": "Empty my reports"
+  },
+  "socialTargetUser": "Kullanıcı",
+  "@socialTargetUser": {
+    "description": "Report target"
+  },
+  "socialTargetPost": "Gönderi",
+  "@socialTargetPost": {
+    "description": "Report target"
+  },
+  "socialTargetComment": "Yorum",
+  "@socialTargetComment": {
+    "description": "Report target"
+  },
+  "socialTargetObservation": "Gözlem",
+  "@socialTargetObservation": {
+    "description": "Report target"
+  },
+  "socialTargetMessage": "Mesaj",
+  "@socialTargetMessage": {
+    "description": "Report target"
+  },
+  "socialReportStatusOpen": "Açık",
+  "@socialReportStatusOpen": {
+    "description": "Report status"
+  },
+  "socialReportStatusReviewing": "İnceleniyor",
+  "@socialReportStatusReviewing": {
+    "description": "Report status"
+  },
+  "socialReportStatusActioned": "İşlem yapıldı",
+  "@socialReportStatusActioned": {
+    "description": "Report status"
+  },
+  "socialReportStatusDismissed": "Sonuçlandı, işlem gerekmedi",
+  "@socialReportStatusDismissed": {
+    "description": "Report status"
+  },
+  "socialReportCreated": "Gönderildi: {date}",
+  "@socialReportCreated": {
+    "description": "Report date",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "socialReportHandled": "Sonuçlandı: {date}",
+  "@socialReportHandled": {
+    "description": "Report handled date",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "socialSpeciesShowOnMap": "Haritada göster",
+  "@socialSpeciesShowOnMap": {
+    "description": "S11 action opening the map filtered to the species"
+  },
+  "socialSpeciesObserve": "Bunu gözlemledim",
+  "@socialSpeciesObserve": {
+    "description": "S11 action opening capture with the species preselected"
+  },
+  "socialTabInventory": "Envanter",
+  "@socialTabInventory": {
+    "description": "S12/S13 tab with the per-category species breakdown"
+  },
+  "socialInventoryCategoryCounts": "{species} tür · {observations} gözlem",
+  "@socialInventoryCategoryCounts": {
+    "description": "Inventory category section subtitle",
+    "placeholders": {
+      "species": {
+        "type": "int"
+      },
+      "observations": {
+        "type": "int"
+      }
+    }
+  },
+  "socialInventoryCategoryOther": "Diğer",
+  "@socialInventoryCategoryOther": {
+    "description": "Inventory category whose names the API returns as null (no longer active)"
+  },
+  "socialInventorySpeciesCount": "{count} gözlem",
+  "@socialInventorySpeciesCount": {
+    "description": "Observation count of one inventory species row",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "socialInventoryFirstSeen": "İlk: {date}",
+  "@socialInventoryFirstSeen": {
+    "description": "First observation date of one inventory species row",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "socialInventoryMore": "ve {count} tür daha",
+  "@socialInventoryMore": {
+    "description": "Species of a category the inventory does not list (the API lists at most 500)",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "socialInventoryEmpty": "Doğrulanan gözlemlerindeki türler burada kategori kategori listelenecek.",
+  "@socialInventoryEmpty": {
+    "description": "Own empty inventory"
+  },
+  "socialInventoryEmptyOther": "Görüntülenebilecek doğrulanmış tür yok.",
+  "@socialInventoryEmptyOther": {
+    "description": "Another user's empty inventory (as far as the viewer may see)"
+  },
+  "socialInventoryUnavailable": "Bu kullanıcının envanteri görüntülenemiyor.",
+  "@socialInventoryUnavailable": {
+    "description": "404 user_not_found on another user's inventory; the reason is not guessed"
+  },
+  "socialJournalUnavailable": "Bu kullanıcının ajandası görüntülenemiyor.",
+  "@socialJournalUnavailable": {
+    "description": "404 user_not_found on another user's journal; the reason is not guessed"
+  },
+  "socialPostsUnavailable": "Bu kullanıcının gönderileri görüntülenemiyor.",
+  "@socialPostsUnavailable": {
+    "description": "404 user_not_found on another user's posts; the reason is not guessed"
+  }
+}

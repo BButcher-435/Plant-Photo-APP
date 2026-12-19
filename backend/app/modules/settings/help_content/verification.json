@@ -1,0 +1,209 @@
+{
+  "version": "1",
+  "rules": {
+    "content_moderation": {
+      "title": {
+        "tr": "İçerik denetimi",
+        "en": "Content check"
+      },
+      "description": {
+        "tr": "Fotoğrafın okunabilir, yeterli kalitede ve doğaya ait olup olmadığı kontrol edilir. Uygunsuz, çok bulanık veya doğayla ilgisiz fotoğraflar reddedilir. Bu kontrol puana katılmaz; geçilmesi gereken bir ön koşuldur.",
+        "en": "Checks that the photo is readable, of sufficient quality and shows nature. Inappropriate, very blurry or unrelated photos are rejected. This check does not add to the score; it is a precondition."
+      }
+    },
+    "duplicate_check": {
+      "title": {
+        "tr": "Kopya fotoğraf kontrolü",
+        "en": "Duplicate photo check"
+      },
+      "description": {
+        "tr": "Fotoğrafın daha önce yüklenmiş bir gözlemin ya da ansiklopedideki bir referans görselin kopyası olup olmadığına bakılır. Önceki bir gözlemin kopyası reddedilir; çakışan durumlar uzman incelemesine gider. Bu kontrol de puana katılmaz.",
+        "en": "Checks whether the photo copies an earlier observation or a reference image of the encyclopedia. A copy of an earlier observation is rejected; conflicting cases go to an expert review. This check does not add to the score either."
+      }
+    },
+    "visual_recognition": {
+      "title": {
+        "tr": "Görsel tür tanıma",
+        "en": "Visual species recognition"
+      },
+      "description": {
+        "tr": "Bir görüntü tanıma modeli fotoğraftaki türü tahmin eder. En olası tahmin ansiklopedideki bir türle eşleşir ve yeterince güvenliyse tür belirlenir; tahminin güveni puana katılır.",
+        "en": "An image recognition model predicts the species in the photo. When the most likely prediction matches a species of the encyclopedia with enough confidence, the species is decided; the prediction's confidence adds to the score."
+      }
+    },
+    "habitat_match": {
+      "title": {
+        "tr": "Habitat ve mevsim uyumu",
+        "en": "Habitat and season match"
+      },
+      "description": {
+        "tr": "Gözlemin konumu, belirlenen türün bilinen yayılış alanıyla karşılaştırılır. Alanın içi tam puan alır; dışarıda puan uzaklıkla azalır. Gözlem türün etkin olduğu aylar dışındaysa puan yarıya iner.",
+        "en": "The observation's location is compared with the known range of the decided species. Inside the range scores in full; outside, the score falls with the distance. Outside the species' active months the score is halved."
+      }
+    },
+    "location_consistency": {
+      "title": {
+        "tr": "Fotoğraf konumu tutarlılığı",
+        "en": "Photo location consistency"
+      },
+      "description": {
+        "tr": "Fotoğrafın içindeki GPS konumu, gözlem için bildirilen konumla karşılaştırılır. İki konum birbirinden çok uzaksa gözlem otomatik olarak reddedilmez; bir uzman incelemesine gönderilir, çünkü fotoğraf konumu eksik, eski ya da düzenlenmiş olabilir. Bu kontrol puana katılmaz ve fotoğrafın konumu hiçbir zaman gösterilmez.",
+        "en": "The GPS position stored in the photo is compared with the location submitted for the observation. When the two are far apart the observation is not rejected automatically but sent to an expert review, because a photo's position can be missing, outdated or edited. This check does not add to the score, and the photo's position is never shown."
+      }
+    },
+    "external_reference": {
+      "title": {
+        "tr": "Dış referans karşılaştırması",
+        "en": "External reference comparison"
+      },
+      "description": {
+        "tr": "Türün bölgedeki kayıtları bağımsız bir biyoçeşitlilik kaynağıyla karşılaştırılır. Konumu gizli gözlemler için bu kaynağa hiçbir bölge bilgisi gönderilmez.",
+        "en": "Records of the species in the region are compared with an independent biodiversity source. For observations with a hidden location no region is ever sent to that source."
+      }
+    }
+  },
+  "fallback_rule": {
+    "title": {
+      "tr": "Ek doğrulama kuralı",
+      "en": "Additional verification rule"
+    },
+    "description": {
+      "tr": "Bu platforma eklenmiş ek bir doğrulama adımıdır; sonucu gözlemin doğrulama kayıtlarında görünür.",
+      "en": "An additional verification step of this platform; its result appears in the observation's verification records."
+    }
+  },
+  "outcomes": {
+    "pending": {
+      "title": {
+        "tr": "Beklemede",
+        "en": "Pending"
+      },
+      "description": {
+        "tr": "Gözlem kaydedildi ve doğrulama sırasını bekliyor.",
+        "en": "The observation is stored and waiting for verification."
+      }
+    },
+    "processing": {
+      "title": {
+        "tr": "Doğrulanıyor",
+        "en": "Processing"
+      },
+      "description": {
+        "tr": "Doğrulama hattı şu anda gözlemi inceliyor. Bir servis geçici olarak erişilemezse gözlem kaybolmaz, servis döndüğünde tamamlanır.",
+        "en": "The verification pipeline is checking the observation. If a service is temporarily unreachable the observation is not lost; it is completed when the service returns."
+      }
+    },
+    "verified": {
+      "title": {
+        "tr": "Doğrulandı",
+        "en": "Verified"
+      },
+      "description": {
+        "tr": "Güven puanı eşiği geçti ya da bir uzman onayladı. Gözlem keşif ajandana eklenir; herkese açıksa akışta ve haritada görünür.",
+        "en": "The confidence score passed the threshold or an expert approved it. The observation is added to your discovery journal and, if public, appears in the feed and on the map."
+      }
+    },
+    "expert_review": {
+      "title": {
+        "tr": "Uzman incelemesinde",
+        "en": "In expert review"
+      },
+      "description": {
+        "tr": "Otomatik sonuç belirsiz kaldı. İlgili kategorideki bir uzman gözlemi onaylayacak, türü düzeltecek ya da reddedecek.",
+        "en": "The automatic result was unclear. An expert of the category will approve the observation, correct its species or reject it."
+      }
+    },
+    "rejected": {
+      "title": {
+        "tr": "Reddedildi",
+        "en": "Rejected"
+      },
+      "description": {
+        "tr": "Gözlem doğrulanamadı; nedeni gözlem ayrıntısında yazar.",
+        "en": "The observation could not be verified; the reason is shown on the observation."
+      }
+    }
+  },
+  "rejection_reasons": {
+    "duplicate": {
+      "title": {
+        "tr": "Kopya fotoğraf",
+        "en": "Duplicate photo"
+      },
+      "description": {
+        "tr": "Fotoğraf daha önce yüklenmiş bir gözlemin ya da bir referans görselin kopyası.",
+        "en": "The photo copies an earlier observation or a reference image."
+      }
+    },
+    "not_nature": {
+      "title": {
+        "tr": "Doğayla ilgisiz",
+        "en": "Not nature"
+      },
+      "description": {
+        "tr": "Fotoğrafta bir doğa unsuru görünmüyor.",
+        "en": "The photo does not show an element of nature."
+      }
+    },
+    "low_quality": {
+      "title": {
+        "tr": "Düşük kalite",
+        "en": "Low quality"
+      },
+      "description": {
+        "tr": "Fotoğraf çok küçük, bulanık ya da karanlık olduğu için incelenemedi.",
+        "en": "The photo is too small, blurry or dark to be checked."
+      }
+    },
+    "misidentified": {
+      "title": {
+        "tr": "Yanlış tanımlama",
+        "en": "Misidentified"
+      },
+      "description": {
+        "tr": "Bir uzman, fotoğraftaki canlının belirtilen tür olmadığına karar verdi.",
+        "en": "An expert decided that the photo does not show the stated species."
+      }
+    },
+    "out_of_range": {
+      "title": {
+        "tr": "Yayılış alanı dışında",
+        "en": "Out of range"
+      },
+      "description": {
+        "tr": "Gözlemin konumu türün bilinen yayılış alanıyla bağdaşmıyor.",
+        "en": "The observation's location does not fit the species' known range."
+      }
+    },
+    "inappropriate": {
+      "title": {
+        "tr": "Uygunsuz içerik",
+        "en": "Inappropriate content"
+      },
+      "description": {
+        "tr": "Fotoğraf topluluk kurallarına aykırı içerik barındırıyor.",
+        "en": "The photo contains content that breaks the community rules."
+      }
+    },
+    "other": {
+      "title": {
+        "tr": "Diğer",
+        "en": "Other"
+      },
+      "description": {
+        "tr": "Gözlem başka bir nedenle doğrulanamadı; ayrıntılar uzmanın notundadır.",
+        "en": "The observation could not be verified for another reason; the expert's note explains it."
+      }
+    }
+  },
+  "location_privacy": {
+    "title": {
+      "tr": "Hassas türlerin konumu",
+      "en": "Location of sensitive species"
+    },
+    "description": {
+      "tr": "Koruma altındaki ve endemik türlerin konumu her zaman daha büyük bir hücreye genelleştirilir; tam konumu yalnızca sunucu bilir. Diğer türlerde genelleştirilmiş konum daha küçük bir hücrenin merkezidir. Hücre kenar uzunlukları ortalama değerlerdir.",
+      "en": "The location of protected and endemic species is always generalized to a larger cell; only the server knows the exact position. For other species a generalized location is the centre of a smaller cell. Cell edge lengths are averages."
+    }
+  }
+}

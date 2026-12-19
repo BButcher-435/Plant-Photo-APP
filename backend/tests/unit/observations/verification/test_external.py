@@ -16,11 +16,11 @@ from urllib.parse import parse_qs, urlsplit
 
 import h3
 import httpx
-import orjson
 import pytest
 from shapely import wkt
 from shapely.geometry import MultiPolygon, Point, Polygon
 
+from app.core import jsoncodec
 from app.core.config import Settings
 from app.modules.observations.enums import StepOutcome
 from app.modules.observations.geo import latlng_to_cell
@@ -533,7 +533,17 @@ async def test_gbif_answers_retrying_cannot_fix_skip_the_check(status: int) -> N
 
 @pytest.mark.parametrize(
     "body",
-    [b"not json", b"[]", b"{}", b'{"count": -1}', b'{"count": "5"}', b'{"count": true}'],
+    [
+        b"not json",
+        b"[]",
+        b"{}",
+        b'{"count": -1}',
+        b'{"count": "5"}',
+        b'{"count": true}',
+        b'{"count": 1e999}',
+        # Beyond the interpreter's integer digit limit (4300 digits).
+        b'{"count": ' + b"1" * 5000 + b"}",
+    ],
 )
 async def test_gbif_malformed_answers_are_outages(body: bytes) -> None:
     source = _gbif(lambda request: httpx.Response(200, content=body))
@@ -559,7 +569,7 @@ async def test_gbif_oversized_answers_are_refused() -> None:
 
 
 async def test_gbif_reads_answers_up_to_the_limit() -> None:
-    body = orjson.dumps({"count": 3, "results": []})
+    body = jsoncodec.dumps({"count": 3, "results": []})
 
     result = await _gbif(lambda request: httpx.Response(200, content=body)).lookup(
         species_brief(), cell=RAW_CELL

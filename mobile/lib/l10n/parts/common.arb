@@ -1,0 +1,284 @@
+{
+  "commonAppName": "Circuif",
+  "@commonAppName": {
+    "description": "Application name shown on splash and auth screens"
+  },
+  "commonOk": "Tamam",
+  "@commonOk": {
+    "description": "Generic confirm button"
+  },
+  "commonCancel": "İptal",
+  "@commonCancel": {
+    "description": "Generic cancel button"
+  },
+  "commonSave": "Kaydet",
+  "@commonSave": {
+    "description": "Generic save button"
+  },
+  "commonDelete": "Sil",
+  "@commonDelete": {
+    "description": "Generic delete button"
+  },
+  "commonEdit": "Düzenle",
+  "@commonEdit": {
+    "description": "Generic edit button"
+  },
+  "commonSend": "Gönder",
+  "@commonSend": {
+    "description": "Generic send button"
+  },
+  "commonClose": "Kapat",
+  "@commonClose": {
+    "description": "Generic close button"
+  },
+  "commonContinue": "Devam et",
+  "@commonContinue": {
+    "description": "Generic continue button"
+  },
+  "commonBack": "Geri",
+  "@commonBack": {
+    "description": "Generic back button"
+  },
+  "commonYes": "Evet",
+  "@commonYes": {
+    "description": "Generic yes answer"
+  },
+  "commonNo": "Hayır",
+  "@commonNo": {
+    "description": "Generic no answer"
+  },
+  "commonRetry": "Tekrar dene",
+  "@commonRetry": {
+    "description": "Retry button of error states"
+  },
+  "commonShowMore": "Daha fazla göster",
+  "@commonShowMore": {
+    "description": "Expands truncated content"
+  },
+  "commonLoading": "Yükleniyor…",
+  "@commonLoading": {
+    "description": "Accessibility label of loading indicators"
+  },
+  "commonLoadingMore": "Daha fazlası yükleniyor…",
+  "@commonLoadingMore": {
+    "description": "Accessibility label of the next-page loading row"
+  },
+  "commonErrorTitle": "Bir sorun oluştu",
+  "@commonErrorTitle": {
+    "description": "Title of the full-screen error state"
+  },
+  "commonErrorLoadMore": "Devamı yüklenemedi.",
+  "@commonErrorLoadMore": {
+    "description": "Inline error row when the next page of a list fails"
+  },
+  "commonEmptyTitle": "Burada henüz bir şey yok",
+  "@commonEmptyTitle": {
+    "description": "Default title of empty states"
+  },
+  "commonEmptyMessage": "İçerik eklendiğinde burada görünecek.",
+  "@commonEmptyMessage": {
+    "description": "Default message of empty states"
+  },
+  "commonOfflineBanner": "Çevrimdışısın. Gösterilen bilgiler güncel olmayabilir.",
+  "@commonOfflineBanner": {
+    "description": "Banner shown when a refresh fails after data was loaded"
+  },
+  "commonPullToRefresh": "Yenilemek için aşağı çek",
+  "@commonPullToRefresh": {
+    "description": "Accessibility hint of refreshable lists"
+  },
+  "commonTabFeed": "Akış",
+  "@commonTabFeed": {
+    "description": "Bottom navigation tab: feed"
+  },
+  "commonTabMap": "Harita",
+  "@commonTabMap": {
+    "description": "Bottom navigation tab: map"
+  },
+  "commonTabCapture": "Ekle",
+  "@commonTabCapture": {
+    "description": "Bottom navigation tab: capture"
+  },
+  "commonTabMessages": "Mesajlar",
+  "@commonTabMessages": {
+    "description": "Bottom navigation tab: messages"
+  },
+  "commonTabProfile": "Profil",
+  "@commonTabProfile": {
+    "description": "Bottom navigation tab: profile"
+  },
+  "commonCaptureSemantics": "Gözlem ekle",
+  "@commonCaptureSemantics": {
+    "description": "Accessibility label of the capture tab"
+  },
+  "commonUnreadBadgeSemantics": "{count} okunmamış",
+  "@commonUnreadBadgeSemantics": {
+    "description": "Accessibility label of an unread count badge",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "commonAnonymousUser": "Anonim kullanıcı",
+  "@commonAnonymousUser": {
+    "description": "Shown instead of a user that is not available"
+  },
+  "commonAvatarSemantics": "{name} profil fotoğrafı",
+  "@commonAvatarSemantics": {
+    "description": "Accessibility label of an avatar",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "commonPhotoProcessing": "Fotoğraf hazırlanıyor",
+  "@commonPhotoProcessing": {
+    "description": "Placeholder while a photo has no URL yet"
+  },
+  "commonPhotoUnavailable": "Fotoğraf yüklenemedi",
+  "@commonPhotoUnavailable": {
+    "description": "Placeholder when a photo fails to load"
+  },
+  "commonEndemic": "Endemik",
+  "@commonEndemic": {
+    "description": "Chip for endemic species"
+  },
+  "commonProtected": "Koruma altında",
+  "@commonProtected": {
+    "description": "Chip for protected species"
+  },
+  "commonConfirmTitle": "Emin misin?",
+  "@commonConfirmTitle": {
+    "description": "Default title of confirmation dialogs"
+  },
+  "commonSplashRestoring": "Oturumun açılıyor…",
+  "@commonSplashRestoring": {
+    "description": "Splash screen text while the session is restored"
+  },
+  "commonConfigErrorTitle": "Uygulama yapılandırması hatalı",
+  "@commonConfigErrorTitle": {
+    "description": "Title of the configuration error screen"
+  },
+  "commonConfigErrorMessage": "Sunucu adresi geçerli değil. Uygulamayı doğru sunucu adresiyle yeniden derle.",
+  "@commonConfigErrorMessage": {
+    "description": "Message of the configuration error screen"
+  },
+  "commonNotFoundTitle": "Sayfa bulunamadı",
+  "@commonNotFoundTitle": {
+    "description": "Title of the screen for unknown routes"
+  },
+  "commonGoHome": "Ana sayfaya dön",
+  "@commonGoHome": {
+    "description": "Button that returns to the feed"
+  },
+  "commonTimeJustNow": "az önce",
+  "@commonTimeJustNow": {
+    "description": "Relative time under one minute"
+  },
+  "commonTimeMinutesAgo": "{minutes} dk önce",
+  "@commonTimeMinutesAgo": {
+    "description": "Relative time in minutes",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "commonTimeHoursAgo": "{hours} sa önce",
+  "@commonTimeHoursAgo": {
+    "description": "Relative time in hours",
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "commonTimeDaysAgo": "{days} gün önce",
+  "@commonTimeDaysAgo": {
+    "description": "Relative time in days",
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "commonCharactersLeft": "{count} karakter kaldı",
+  "@commonCharactersLeft": {
+    "description": "Counter under text fields with a length limit",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "commonFeedTitle": "Akış",
+  "@commonFeedTitle": {
+    "description": "Title of the feed tab root"
+  },
+  "commonMapTitle": "Harita",
+  "@commonMapTitle": {
+    "description": "Title of the map tab root"
+  },
+  "commonCaptureTitle": "Gözlem ekle",
+  "@commonCaptureTitle": {
+    "description": "Title of the capture tab root"
+  },
+  "commonMessagesTitle": "Mesajlar",
+  "@commonMessagesTitle": {
+    "description": "Title of the messages tab root"
+  },
+  "commonProfileTitle": "Profil",
+  "@commonProfileTitle": {
+    "description": "Title of the own profile tab root"
+  },
+  "commonLoginTitle": "Giriş yap",
+  "@commonLoginTitle": {
+    "description": "Title of the login screen"
+  },
+  "commonRegisterTitle": "Kayıt ol",
+  "@commonRegisterTitle": {
+    "description": "Title of the register screen"
+  },
+  "commonShowPassword": "Şifreyi göster",
+  "@commonShowPassword": {
+    "description": "Tooltip of the password visibility toggle (hidden state)"
+  },
+  "commonHidePassword": "Şifreyi gizle",
+  "@commonHidePassword": {
+    "description": "Tooltip of the password visibility toggle (visible state)"
+  },
+  "commonEndOfList": "Hepsi bu kadar",
+  "@commonEndOfList": {
+    "description": "Shown below the last item of a list"
+  },
+  "commonDismiss": "Kapat",
+  "@commonDismiss": {
+    "description": "Tooltip of a button that dismisses a banner"
+  },
+  "commonEmailLabel": "E-posta",
+  "@commonEmailLabel": {
+    "description": "Label of e-mail fields"
+  },
+  "commonPasswordLabel": "Şifre",
+  "@commonPasswordLabel": {
+    "description": "Label of password fields"
+  },
+  "commonSignOut": "Çıkış yap",
+  "@commonSignOut": {
+    "description": "Signs the user out on this device"
+  },
+  "commonSignInFailed": "Giriş yapılamadı. Bilgilerini kontrol edip tekrar dene.",
+  "@commonSignInFailed": {
+    "description": "Generic sign-in failure"
+  },
+  "commonNavSpecies": "Tür ansiklopedisi",
+  "@commonNavSpecies": {
+    "description": "Tooltip of the encyclopedia action in the feed and map app bars"
+  },
+  "commonNavNotifications": "Bildirimler",
+  "@commonNavNotifications": {
+    "description": "Tooltip of the notification bell in the feed and map app bars"
+  }
+}

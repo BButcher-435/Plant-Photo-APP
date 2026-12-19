@@ -44,11 +44,11 @@ from functools import lru_cache
 from typing import Annotated, Any, Final, Generic, TypeVar, cast
 from uuid import UUID
 
-import orjson
 import sqlalchemy as sa
 from fastapi import Depends, Query, Request
 from sqlalchemy.sql.elements import ColumnElement
 
+from app.core import jsoncodec
 from app.core.config import SecuritySettings, Settings
 from app.core.errors import ValidationError
 from app.core.schemas import PublicSchema
@@ -195,7 +195,7 @@ class CursorCodec:
         if not values:
             msg = "a cursor needs at least one sort key value"
             raise ValueError(msg)
-        payload = orjson.dumps({"s": scope, "k": [_encode_value(value) for value in values]})
+        payload = jsoncodec.dumps({"s": scope, "k": [_encode_value(value) for value in values]})
         cursor = f"{_b64encode(payload)}.{_b64encode(self._sign(payload))}"
         if len(cursor) > MAX_CURSOR_LENGTH:
             msg = "the sort key is too long for a cursor"
@@ -218,8 +218,8 @@ class CursorCodec:
         if not hmac.compare_digest(tag, self._sign(payload)):
             raise InvalidCursorError
         try:
-            document = orjson.loads(payload)
-        except orjson.JSONDecodeError:
+            document = jsoncodec.loads(payload)
+        except jsoncodec.JSONDecodeError:
             raise InvalidCursorError from None
         if not isinstance(document, dict) or set(document) != {"s", "k"}:
             raise InvalidCursorError
@@ -247,8 +247,12 @@ def cursor_codec(settings: SecuritySettings) -> CursorCodec:
     return _codec_for_secret(settings.jwt_secret.get_secret_value())
 
 
-def get_cursor_codec(request: Request) -> CursorCodec:
-    """FastAPI dependency: the codec of the application's settings."""
+async def get_cursor_codec(request: Request) -> CursorCodec:
+    """FastAPI dependency: the codec of the application's settings.
+
+    A coroutine although it awaits nothing: FastAPI runs a plain function
+    dependency in its thread pool, a thread hop on every request.
+    """
     settings: Settings = request.app.state.settings
     return cursor_codec(settings.security)
 
@@ -264,7 +268,7 @@ class PageRequest:
     cursor: str | None = None
 
 
-def page_request(
+async def page_request(
     limit: Annotated[
         int, Query(ge=1, le=MAX_PAGE_LIMIT, description="Maximum number of items")
     ] = DEFAULT_PAGE_LIMIT,
@@ -277,7 +281,8 @@ def page_request(
         ),
     ] = None,
 ) -> PageRequest:
-    """FastAPI dependency parsing the pagination query parameters."""
+    """FastAPI dependency parsing the pagination query parameters (a coroutine: no thread
+    pool hop, see :func:`get_cursor_codec`)."""
     return PageRequest(limit=limit, cursor=cursor)
 
 

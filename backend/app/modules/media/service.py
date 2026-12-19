@@ -34,6 +34,21 @@ advisory lock) while it writes or deletes objects and updates ``variants``:
 :func:`lock_visibility_until_transaction_end` until its caller commits. So
 ``variants`` never points at objects another writer has moved or deleted.
 
+Attachment and garbage collection
+---------------------------------
+Post, message and avatar media (:data:`ATTACHABLE_PURPOSES`) are attached by
+the transaction that inserts their reference (:func:`mark_attached`). A
+failing request discards only media proven unattached
+(:func:`discard_unattached_media`); owner flows discard attached media with
+:func:`discard_media`. Discarding is a status change in the caller's
+transaction; the objects are deleted later by the media GC
+(``circuif.maintenance.media_gc``), which runs :func:`discard_orphaned_media`
+(never attached within ``media.orphan_grace_seconds``),
+:func:`purge_attached_originals` (the EXIF-bearing originals of attached
+media; only EXIF-free derivatives remain) and :func:`purge_discarded_media`.
+The rows stay as tombstones without content-derived data (foreign keys stay
+valid).
+
 EXIF (which may hold GPS coordinates) is never part of a :class:`MediaBrief`
 or any other value returned here.
 """
@@ -42,7 +57,7 @@ from __future__ import annotations
 
 import uuid
 import zlib
-from collections.abc import AsyncIterator, Iterable, Mapping
+from collections.abc import AsyncIterator, Collection, Iterable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -51,12 +66,13 @@ from typing import Any, Final
 
 import sqlalchemy as sa
 import structlog
-from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession, async_sessionmaker
+from sqlalchemy.orm import InstrumentedAttribute
 
 from app.core.config import MediaSettings
 from app.core.enums import ContentVisibility
 from app.core.errors import ConflictError, NotFoundError, RateLimitedError, ValidationError
-from app.core.orm import uuid7
+from app.core.orm import uuid7, uuid_array_param, uuid_in
 from app.core.redis import SlidingWindowRateLimiter, redis_manager
 from app.core.storage import (
     Bucket,
@@ -68,6 +84,7 @@ from app.core.storage import (
     UnsupportedContentTypeError,
     UploadChangedError,
     UploadNotFoundError,
+    build_derivative_key,
     build_upload_key,
     derivative_bucket,
     ingested_key,
@@ -75,7 +92,7 @@ from app.core.storage import (
     object_storage,
 )
 from app.modules.media.enums import MediaPurpose, MediaStatus
-from app.modules.media.models import MediaAsset
+from app.modules.media.models import MediaAsset, MediaEmbedding
 
 logger = structlog.get_logger(__name__)
 
@@ -85,6 +102,11 @@ CLIENT_UPLOAD_PURPOSES: Final = frozenset(
     {MediaPurpose.OBSERVATION, MediaPurpose.POST, MediaPurpose.MESSAGE, MediaPurpose.AVATAR}
 )
 UPLOAD_LIMITER: Final = "media-upload"
+# Media referenced by exactly one post, message or avatar: attached by the
+# referencing transaction, discarded by the GC when never attached.
+ATTACHABLE_PURPOSES: Final = frozenset(
+    {MediaPurpose.POST, MediaPurpose.MESSAGE, MediaPurpose.AVATAR}
+)
 
 # Derivatives: every one is an EXIF-free WebP, named after its default size.
 THUMBNAIL_VARIANT: Final = "thumb_256"
@@ -284,12 +306,14 @@ async def create_upload(
     purpose: MediaPurpose,
     content_type: str,
     byte_size: int,
+    max_bytes: int | None = None,
 ) -> UploadTicket:
     """Register a ``pending_upload`` asset and sign its upload form (flushes, never commits).
 
-    The form accepts exactly ``content_type`` and at most ``byte_size`` bytes
-    (which may not exceed ``storage.max_upload_bytes``). Signing is a local
-    computation; nothing is sent to the store.
+    The form accepts exactly ``content_type`` and at most ``byte_size`` bytes,
+    which may not exceed ``min(max_bytes, storage.max_upload_bytes)`` (else
+    422 ``upload_too_large`` with that cap). Signing is a local computation;
+    nothing is sent to the store.
     """
     if purpose not in CLIENT_UPLOAD_PURPOSES:
         raise UploadPurposeNotAllowedError
@@ -298,6 +322,8 @@ async def create_upload(
     except UnsupportedContentTypeError:
         raise UnsupportedUploadTypeError from None
     max_upload_bytes = object_storage.settings.max_upload_bytes
+    if max_bytes is not None:
+        max_upload_bytes = min(max_bytes, max_upload_bytes)
     if not 1 <= byte_size <= max_upload_bytes:
         raise UploadTooLargeError(max_upload_bytes)
     media_id = uuid7()
@@ -421,6 +447,31 @@ async def confirm_upload(
 # --- Reading --------------------------------------------------------------------
 
 
+def _media_briefs_statement() -> sa.Select[Any]:
+    return sa.select(
+        MediaAsset.id,
+        MediaAsset.owner_id,
+        MediaAsset.purpose,
+        MediaAsset.status,
+        MediaAsset.content_type,
+        MediaAsset.width,
+        MediaAsset.height,
+        MediaAsset.variants,
+        MediaAsset.sha256,
+        MediaAsset.phash,
+        MediaAsset.dhash,
+    ).where(
+        MediaAsset.id == sa.any_(uuid_array_param("media_ids")),
+        MediaAsset.deleted_at.is_(None),
+        MediaAsset.status != MediaStatus.DELETED,
+    )
+
+
+# Built once and read as plain rows (no ORM entities): the feed and map read
+# paths ask for the photos of every page.
+_MEDIA_BRIEFS: Final = _media_briefs_statement()
+
+
 async def get_media_briefs(
     session: AsyncSession, ids: Iterable[uuid.UUID]
 ) -> dict[uuid.UUID, MediaBrief]:
@@ -428,17 +479,46 @@ async def get_media_briefs(
 
     An empty input runs no query.
     """
-    wanted = set(ids)
+    wanted = list(set(ids))
     if not wanted:
         return {}
-    assets = await session.scalars(
-        sa.select(MediaAsset).where(
-            MediaAsset.id.in_(wanted),
-            MediaAsset.deleted_at.is_(None),
-            MediaAsset.status != MediaStatus.DELETED,
+    rows = await session.execute(_MEDIA_BRIEFS, {"media_ids": wanted})
+    return {
+        row.id: MediaBrief(
+            id=row.id,
+            owner_id=row.owner_id,
+            purpose=MediaPurpose(row.purpose),
+            status=MediaStatus(row.status),
+            content_type=row.content_type,
+            width=row.width,
+            height=row.height,
+            variants=parse_variants(row.variants),
+            sha256=row.sha256,
+            phash=row.phash,
+            dhash=row.dhash,
         )
-    )
-    return {asset.id: _brief(asset) for asset in assets}
+        for row in rows
+    }
+
+
+_MEDIA_VARIANTS: Final = sa.select(MediaAsset.id, MediaAsset.variants).where(
+    MediaAsset.id == sa.any_(uuid_array_param("media_ids")),
+    MediaAsset.deleted_at.is_(None),
+    MediaAsset.status != MediaStatus.DELETED,
+)
+
+
+async def get_media_variants(
+    session: AsyncSession, ids: Iterable[uuid.UUID]
+) -> dict[uuid.UUID, Mapping[str, VariantLocation]]:
+    """The derivative locations (:attr:`MediaBrief.variants`) of the given assets;
+    unknown and deleted assets are absent. One narrow query for pages that only
+    need photo URLs (map points: hundreds per viewport)."""
+    wanted = list(set(ids))
+    if not wanted:
+        return {}
+    rows = await session.execute(_MEDIA_VARIANTS, {"media_ids": wanted})
+    return {row.id: parse_variants(row.variants) for row in rows}
 
 
 async def get_media_brief(session: AsyncSession, media_id: uuid.UUID) -> MediaBrief | None:
@@ -633,9 +713,9 @@ async def set_visibility(
             if updated is None:
                 logger.warning("media_visibility_conflict", media_id=str(media_id))
                 raise MediaChangedError
-        stale = other_bucket(target)
-        for location in placed.values():
-            await object_storage.delete_object(stale, location.key)
+        await object_storage.delete_objects(
+            other_bucket(target), [location.key for location in placed.values()]
+        )
     if moves:
         logger.info(
             "media_visibility_changed",
@@ -644,3 +724,367 @@ async def set_visibility(
             variants=sorted(moves),
         )
     return bool(moves)
+
+
+# --- Attachment, discarding and garbage collection ----------------------------------
+
+
+def _not_deleted() -> sa.ColumnElement[bool]:
+    return sa.and_(MediaAsset.status != MediaStatus.DELETED, MediaAsset.deleted_at.is_(None))
+
+
+async def mark_attached(session: AsyncSession, media_ids: Collection[uuid.UUID]) -> None:
+    """Record that a post, message or avatar now references ``media_ids``.
+
+    Call it in the transaction that inserts the reference. Sets
+    ``attached_at`` (kept when already set) of every listed asset that is not
+    deleted; the row locks serialise it with :func:`discard_unattached_media`.
+    Raises :class:`MediaNotFoundError` when an asset is unknown or deleted (the
+    caller rolls back).
+    """
+    wanted = set(media_ids)
+    if not wanted:
+        return
+    attached = await session.scalars(
+        sa.update(MediaAsset)
+        .where(uuid_in(MediaAsset.id, wanted), _not_deleted())
+        .values(
+            attached_at=sa.func.coalesce(MediaAsset.attached_at, sa.func.now()),
+            updated_at=sa.func.now(),
+        )
+        .returning(MediaAsset.id)
+        .execution_options(synchronize_session=False)
+    )
+    if set(attached) != wanted:
+        raise MediaNotFoundError
+
+
+async def _discard(
+    session: AsyncSession, media_ids: Iterable[uuid.UUID], *, unattached: bool
+) -> int:
+    wanted = set(media_ids)
+    if not wanted:
+        return 0
+    conditions = [uuid_in(MediaAsset.id, wanted), MediaAsset.status != MediaStatus.DELETED]
+    if unattached:
+        conditions.append(MediaAsset.attached_at.is_(None))
+    discarded = await session.scalars(
+        sa.update(MediaAsset)
+        .where(*conditions)
+        .values(
+            status=MediaStatus.DELETED,
+            deleted_at=sa.func.coalesce(MediaAsset.deleted_at, sa.func.now()),
+            updated_at=sa.func.now(),
+        )
+        .returning(MediaAsset.id)
+        .execution_options(synchronize_session=False)
+    )
+    count = len(list(discarded))
+    if count:
+        logger.info("media_discarded", count=count, unattached_only=unattached)
+    return count
+
+
+async def discard_media(session: AsyncSession, media_ids: Iterable[uuid.UUID]) -> int:
+    """Discard assets in the caller's transaction (status ``deleted``); no storage I/O.
+
+    A discarded asset is never served again (briefs exclude it); its objects
+    are removed by :func:`purge_discarded_media`. Returns how many changed.
+    """
+    return await _discard(session, media_ids, unattached=False)
+
+
+async def discard_unattached_media(session: AsyncSession, media_ids: Collection[uuid.UUID]) -> int:
+    """:func:`discard_media` restricted to assets nothing references (``attached_at`` NULL).
+
+    One UPDATE: its row locks serialise it with :func:`mark_attached`, and the
+    predicate is re-checked after a concurrent attach committed, so a failing
+    request never discards media another request attached.
+    """
+    return await _discard(session, media_ids, unattached=True)
+
+
+def _original_keys(asset: MediaAsset) -> set[str]:
+    """The original's key and its counterpart in the other key space (upload or ingested)."""
+    keys = {asset.object_key}
+    uploads, ingested = f"{KeySpace.UPLOADS}/", f"{KeySpace.INGESTED}/"
+    if asset.object_key.startswith(uploads):
+        keys.add(ingested + asset.object_key.removeprefix(uploads))
+    elif asset.object_key.startswith(ingested):
+        keys.add(uploads + asset.object_key.removeprefix(ingested))
+    return keys
+
+
+def _derivative_keys(asset: MediaAsset) -> set[str]:
+    """Every derivative key the asset may have: recorded ones and the deterministic ones."""
+    keys = {location.key for location in parse_variants(asset.variants).values()}
+    for name in VARIANT_NAMES:
+        keys.add(
+            build_derivative_key(
+                purpose=asset.purpose.value,
+                media_id=asset.id,
+                variant=name,
+                content_type=DERIVATIVE_CONTENT_TYPE,
+                now=asset.created_at,
+            )
+        )
+    return keys
+
+
+async def _purge_discarded(session: AsyncSession, media_id: uuid.UUID) -> bool:
+    async with _visibility_lock(session, media_id) as locked:
+        asset = await _load(locked, media_id)
+        await locked.commit()
+        if asset is None or asset.status is not MediaStatus.DELETED or asset.objects_purged_at:
+            return False
+        # Every derivative key in both buckets (a leftover of an interrupted move, or of
+        # data written before a purpose's placement changed) and the originals: one
+        # request per bucket.
+        derivatives = _derivative_keys(asset)
+        await object_storage.delete_objects(Bucket.ORIGINALS, derivatives | _original_keys(asset))
+        await object_storage.delete_objects(Bucket.PUBLIC, derivatives)
+        await locked.execute(sa.delete(MediaEmbedding).where(MediaEmbedding.media_id == media_id))
+        purged = await locked.scalar(
+            sa.update(MediaAsset)
+            .where(
+                MediaAsset.id == media_id,
+                MediaAsset.status == MediaStatus.DELETED,
+                MediaAsset.objects_purged_at.is_(None),
+            )
+            .values(
+                variants={},
+                exif=None,
+                captured_at=None,
+                sha256=None,
+                phash=None,
+                dhash=None,
+                objects_purged_at=sa.func.now(),
+                updated_at=sa.func.now(),
+            )
+            .returning(MediaAsset.id)
+            .execution_options(synchronize_session=False)
+        )
+        await locked.commit()
+    return purged is not None
+
+
+async def _batch_ids(
+    session_factory: async_sessionmaker[AsyncSession],
+    conditions: list[sa.ColumnElement[bool]],
+    order: sa.ColumnElement[Any] | InstrumentedAttribute[Any],
+    *,
+    exclude: Collection[uuid.UUID],
+    limit: int,
+) -> list[uuid.UUID]:
+    statement = sa.select(MediaAsset.id).where(*conditions)
+    if exclude:
+        statement = statement.where(sa.not_(uuid_in(MediaAsset.id, exclude)))
+    async with session_factory() as session:
+        return list(await session.scalars(statement.order_by(order, MediaAsset.id).limit(limit)))
+
+
+async def purge_discarded_media(
+    session_factory: async_sessionmaker[AsyncSession],
+    *,
+    batch_size: int,
+    max_batches: int = 50,
+    media_ids: Collection[uuid.UUID] | None = None,
+) -> int:
+    """Delete the objects of discarded assets; returns how many assets were purged.
+
+    Owns its transactions. For each discarded asset whose objects are not
+    purged yet (only ``media_ids`` when given), under the asset's visibility
+    lock: delete the original (and its upload/ingested counterpart) and every
+    derivative key in BOTH buckets, delete its embeddings, and clear
+    ``variants``, ``exif``, ``captured_at`` and the hashes while setting
+    ``objects_purged_at``. Idempotent; the row stays (foreign key safety, no
+    content-derived data). An asset whose purge fails is logged (error type
+    only) and skipped until the next run.
+    """
+    conditions: list[sa.ColumnElement[bool]] = [
+        MediaAsset.status == MediaStatus.DELETED,
+        MediaAsset.objects_purged_at.is_(None),
+    ]
+    if media_ids is not None:
+        if not media_ids:
+            return 0
+        conditions.append(uuid_in(MediaAsset.id, set(media_ids)))
+    purged = 0
+    skipped: set[uuid.UUID] = set()
+    for _ in range(max_batches):
+        batch = await _batch_ids(
+            session_factory,
+            conditions,
+            MediaAsset.deleted_at,
+            exclude=skipped,
+            limit=batch_size,
+        )
+        for media_id in batch:
+            try:
+                async with session_factory() as session:
+                    done = await _purge_discarded(session, media_id)
+            except Exception as exc:
+                logger.warning(
+                    "media_purge_failed", media_id=str(media_id), error_type=type(exc).__name__
+                )
+                done = False
+            if done:
+                purged += 1
+            else:
+                skipped.add(media_id)
+        if len(batch) < batch_size:
+            break
+    if purged:
+        logger.info("media_objects_purged", count=purged)
+    return purged
+
+
+async def purge_original(
+    session_factory: async_sessionmaker[AsyncSession], media_id: uuid.UUID
+) -> bool:
+    """Delete a processed asset's original; only its EXIF-free derivatives remain.
+
+    Owns its transactions. Deletes the ``ingested/`` original and a leftover
+    ``uploads/`` key, then clears ``exif`` and ``captured_at`` and sets
+    ``original_purged_at``. Idempotent; returns False for an unknown, deleted
+    or already purged asset and for one without complete derivatives (its
+    original is still needed).
+    """
+    async with session_factory() as session:
+        asset = await _load(session, media_id)
+        await session.commit()
+        if (
+            asset is None
+            or _is_deleted(asset)
+            or asset.original_purged_at is not None
+            or asset.status is not MediaStatus.PROCESSED
+            or not set(VARIANT_NAMES) <= set(parse_variants(asset.variants))
+        ):
+            return False
+        await object_storage.delete_objects(Bucket.ORIGINALS, _original_keys(asset))
+        purged = await session.scalar(
+            sa.update(MediaAsset)
+            .where(MediaAsset.id == media_id, MediaAsset.original_purged_at.is_(None))
+            .values(exif=None, captured_at=None, original_purged_at=sa.func.now())
+            .returning(MediaAsset.id)
+            .execution_options(synchronize_session=False)
+        )
+        await session.commit()
+    if purged is not None:
+        logger.info("media_original_purged", media_id=str(media_id))
+    return purged is not None
+
+
+async def owner_media_ids(
+    session: AsyncSession, owner_id: uuid.UUID, *, after: uuid.UUID | None, limit: int
+) -> list[uuid.UUID]:
+    """At most ``limit`` media of ``owner_id`` that are not deleted, in id order after ``after``.
+
+    The account erasure walks a deleted user's media with it (keyset by id).
+    """
+    statement = sa.select(MediaAsset.id).where(MediaAsset.owner_id == owner_id, _not_deleted())
+    if after is not None:
+        statement = statement.where(MediaAsset.id > after)
+    rows = await session.scalars(statement.order_by(MediaAsset.id).limit(limit))
+    return list(rows)
+
+
+async def discard_orphaned_media(
+    session_factory: async_sessionmaker[AsyncSession],
+    *,
+    created_before: datetime,
+    batch_size: int,
+    max_batches: int = 50,
+) -> int:
+    """Discard post, message and avatar media never attached before ``created_before``.
+
+    Owns its transactions: one batch of at most ``batch_size`` per
+    transaction (``ix_media_assets_unattached``, rows locked ``SKIP LOCKED``),
+    at most ``max_batches`` per call. Returns how many were discarded.
+    """
+    orphans = (
+        sa.select(MediaAsset.id)
+        .where(
+            MediaAsset.attached_at.is_(None),
+            MediaAsset.status != MediaStatus.DELETED,
+            MediaAsset.purpose.in_(sorted(ATTACHABLE_PURPOSES)),
+            MediaAsset.created_at < created_before,
+        )
+        .order_by(MediaAsset.created_at)
+        .limit(batch_size)
+        .with_for_update(skip_locked=True)
+        .scalar_subquery()
+    )
+    discarded = 0
+    for _ in range(max_batches):
+        async with session_factory() as session:
+            ids = list(
+                await session.scalars(
+                    sa.update(MediaAsset)
+                    .where(MediaAsset.id.in_(orphans))
+                    .values(
+                        status=MediaStatus.DELETED,
+                        deleted_at=sa.func.coalesce(MediaAsset.deleted_at, sa.func.now()),
+                        updated_at=sa.func.now(),
+                    )
+                    .returning(MediaAsset.id)
+                    .execution_options(synchronize_session=False)
+                )
+            )
+            await session.commit()
+        discarded += len(ids)
+        if len(ids) < batch_size:
+            break
+    if discarded:
+        logger.info("media_orphans_discarded", count=discarded)
+    return discarded
+
+
+async def purge_attached_originals(
+    session_factory: async_sessionmaker[AsyncSession],
+    *,
+    attached_before: datetime,
+    batch_size: int,
+    max_batches: int = 50,
+) -> int:
+    """:func:`purge_original` for attached post, message and avatar media.
+
+    Selects assets attached before ``attached_before`` whose original is still
+    stored (``ix_media_assets_original_pending``), batch by batch. Returns how
+    many originals were purged; failures are logged (error type only) and
+    retried on the next run.
+    """
+    conditions: list[sa.ColumnElement[bool]] = [
+        MediaAsset.attached_at.is_not(None),
+        MediaAsset.attached_at < attached_before,
+        MediaAsset.original_purged_at.is_(None),
+        MediaAsset.status != MediaStatus.DELETED,
+        MediaAsset.purpose.in_(sorted(ATTACHABLE_PURPOSES)),
+    ]
+    purged = 0
+    skipped: set[uuid.UUID] = set()
+    for _ in range(max_batches):
+        batch = await _batch_ids(
+            session_factory,
+            conditions,
+            MediaAsset.attached_at,
+            exclude=skipped,
+            limit=batch_size,
+        )
+        for media_id in batch:
+            try:
+                done = await purge_original(session_factory, media_id)
+            except Exception as exc:
+                logger.warning(
+                    "media_original_purge_failed",
+                    media_id=str(media_id),
+                    error_type=type(exc).__name__,
+                )
+                done = False
+            if done:
+                purged += 1
+            else:
+                skipped.add(media_id)
+        if len(batch) < batch_size:
+            break
+    return purged

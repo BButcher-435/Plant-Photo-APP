@@ -6,7 +6,10 @@ Badges are data, not code: ``rule_type`` names a strategy of the badge rule
 engine and ``rule_params`` configures it, so a new badge or threshold is an
 INSERT rather than a deployment; only a new kind of rule needs code (FOG-8).
 Awards are idempotent: ``UNIQUE (user_id, badge_id, context_key)`` lets the
-badge worker process the same domain event more than once safely.
+badge worker process the same domain event more than once safely. A
+moderator's revocation keeps the row (``revoked_at``, ``revoked_by_id``), so
+the unique constraint keeps blocking a re-award; award listings exclude
+revoked rows. The default catalogue is ``app.modules.badges.catalogue``.
 """
 
 from __future__ import annotations
@@ -50,12 +53,16 @@ class Badge(UUIDPrimaryKeyMixin, TimestampMixin, Base):
 
 
 class UserBadge(UUIDPrimaryKeyMixin, Base):
-    """A badge awarded to a user."""
+    """A badge awarded to a user (revoked by a moderator when ``revoked_at`` is set)."""
 
     __tablename__ = "user_badges"
     __table_args__ = (
         sa.UniqueConstraint("user_id", "badge_id", "context_key"),
         sa.Index("ix_user_badges_user_id_awarded_at", "user_id", "awarded_at"),
+        # The revoker is kept only with a revocation (SET NULL may clear it later).
+        sa.CheckConstraint(
+            "revoked_by_id IS NULL OR revoked_at IS NOT NULL", name="revoker_has_revocation"
+        ),
     )
 
     user_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("users.id", ondelete="CASCADE"))
@@ -71,5 +78,10 @@ class UserBadge(UUIDPrimaryKeyMixin, Base):
     # Domain event that triggered the award (audit trail).
     source_event_id: Mapped[uuid.UUID | None]
     awarded_at: Mapped[datetime] = mapped_column(server_default=sa.func.now())
+    # Moderator revocation (revision 0004 appends both columns).
+    revoked_at: Mapped[datetime | None] = mapped_column(sort_order=200)
+    revoked_by_id: Mapped[uuid.UUID | None] = mapped_column(
+        sa.ForeignKey("users.id", ondelete="SET NULL"), index=True, sort_order=201
+    )
 
     badge: Mapped[Badge] = relationship(lazy="raise")

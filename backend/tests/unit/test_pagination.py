@@ -9,13 +9,13 @@ from datetime import UTC, datetime, timedelta, timezone
 from uuid import UUID, uuid4
 
 import httpx
-import orjson
 import pytest
 import sqlalchemy as sa
 from fastapi import FastAPI
 from pydantic import SecretStr
 from sqlalchemy.dialects import postgresql
 
+from app.core import jsoncodec
 from app.core.config import SecuritySettings, Settings
 from app.core.errors import register_exception_handlers
 from app.core.pagination import (
@@ -85,12 +85,12 @@ def test_cursor_is_url_safe_and_opaque_but_not_secret(codec: CursorCodec) -> Non
 
     assert set(cursor) <= set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.")
     payload, _ = _parts(cursor)
-    assert orjson.loads(payload) == {"s": _SCOPE, "k": [created_at.isoformat(), str(item_id)]}
+    assert jsoncodec.loads(payload) == {"s": _SCOPE, "k": [created_at.isoformat(), str(item_id)]}
 
 
 def test_key_is_derived_from_the_secret_with_a_fixed_context() -> None:
     expected = hmac.new(_SECRET.encode(), CURSOR_KEY_CONTEXT, hashlib.sha256).digest()
-    payload = orjson.dumps({"s": _SCOPE, "k": [1]})
+    payload = jsoncodec.dumps({"s": _SCOPE, "k": [1]})
     forged = f"{_b64(payload)}.{_b64(hmac.new(expected, payload, hashlib.sha256).digest())}"
 
     assert CursorCodec.from_secret(_SECRET).decode(forged, scope=_SCOPE, types=(int,)) == (1,)
@@ -183,7 +183,7 @@ def test_cursor_of_another_listing_is_rejected(codec: CursorCodec) -> None:
 
 
 def _signed(codec: CursorCodec, document: object) -> str:
-    payload = orjson.dumps(document)
+    payload = jsoncodec.dumps(document)
     return f"{_b64(payload)}.{_b64(codec._sign(payload))}"
 
 

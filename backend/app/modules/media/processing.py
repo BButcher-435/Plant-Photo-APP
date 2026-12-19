@@ -23,8 +23,18 @@ and
    lock (see :func:`process_media`).
 
 Nothing here commits; the caller commits the asset update (status
-``processed``) and the embedding. Raw EXIF and GPS values are never logged
-and never part of :class:`ProcessedMedia`.
+``processed``) and the embedding. Raw EXIF and GPS values are never logged.
+:class:`ProcessedMedia` carries no EXIF except the server-side GPS point
+(``exif_point``, out of ``repr()``) that the verification rule
+``location_consistency`` compares with the submitted location. Post, message
+and avatar photos are processed with ``store_exif=False`` (no ``exif``, no
+``captured_at``, no ``exif_point``) and ``store_embedding=False`` (no
+``media_embeddings`` row).
+
+An asset whose original was purged (``original_purged_at``) is never read
+again: complete derivatives are reused (the image is rebuilt from the
+EXIF-free display derivative, the hashes come from the row); incomplete ones
+cannot be recreated (409 ``media_not_ready``).
 """
 
 from __future__ import annotations
@@ -51,11 +61,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import MediaSettings, Settings
 from app.core.enums import ContentVisibility
+from app.core.moderation import ContentSurface, ImageSubject
 from app.core.storage import (
     Bucket,
     ObjectTooLargeError,
     build_derivative_key,
     derivative_bucket,
+    derivative_buckets,
     object_storage,
 )
 from app.modules.media.dedup import ImageHashes, compute_hashes
@@ -68,6 +80,7 @@ from app.modules.media.models import (
     MediaEmbedding,
 )
 from app.modules.media.service import (
+    ATTACHABLE_PURPOSES,
     CONFIRMED_STATUSES,
     DERIVATIVE_CONTENT_TYPE,
     DISPLAY_VARIANT,
@@ -98,6 +111,13 @@ FORMAT_BY_CONTENT_TYPE: Final[Mapping[str, str]] = MappingProxyType(
 
 DERIVATIVE_FORMAT: Final = "WEBP"
 DERIVATIVE_QUALITY: Final = 82
+# libwebp's effort (0 fastest .. 6 smallest output) at the same quality. Observation
+# photos are processed by the verification worker and served most, so they get the
+# encoder's default effort. Post, message and avatar photos are processed while their
+# request waits (decision D4): effort 2 encodes the 1280-pixel display derivative about
+# 2.5 times faster for files about 15 % larger.
+DERIVATIVE_METHOD: Final = 4
+REQUEST_DERIVATIVE_METHOD: Final = 2
 # Background for transparent images (hashes and derivatives need RGB).
 _BACKGROUND: Final = (255, 255, 255)
 
@@ -172,9 +192,14 @@ class ImageAnalysis:
 
 @dataclass(frozen=True, slots=True)
 class ProcessedMedia:
-    """Result of :func:`process_media`: facts the verification rules need (never EXIF).
+    """Result of :func:`process_media`: facts the verification rules need (never EXIF
+    except the server-side GPS point).
 
     ``image`` is an EXIF-transposed RGB copy, in memory and server-side only.
+    ``exif_point`` is the photo's EXIF GPS position ``(latitude, longitude)``
+    (``None`` without GPS, for ``(0, 0)``, for media processed with
+    ``store_exif=False`` and for a result rebuilt after the original and its
+    EXIF were purged): server-side only, never in ``repr()``.
     """
 
     media_id: uuid.UUID
@@ -190,6 +215,40 @@ class ProcessedMedia:
     image: Image.Image = field(repr=False, compare=False)
     variants: Mapping[str, VariantLocation]
     meets_min_size: bool
+    exif_point: tuple[float, float] | None = field(default=None, repr=False)
+
+
+def exif_gps_point(fields: Mapping[str, Any] | None) -> tuple[float, float] | None:
+    """The ``(latitude, longitude)`` of an EXIF summary's GPS block (the ``exif`` column
+    shape); ``None`` without one, for a malformed one and for ``(0, 0)`` (a camera
+    without a fix)."""
+    gps = fields.get("gps") if isinstance(fields, Mapping) else None
+    if not isinstance(gps, Mapping):
+        return None
+    latitude, longitude = gps.get("latitude"), gps.get("longitude")
+    if not isinstance(latitude, int | float) or not isinstance(longitude, int | float):
+        return None
+    point = (float(latitude), float(longitude))
+    if not all(math.isfinite(value) for value in point) or point == (0.0, 0.0):
+        return None
+    return point
+
+
+def image_subject(
+    processed: ProcessedMedia, *, surface: ContentSurface, author_id: uuid.UUID
+) -> ImageSubject:
+    """The content moderation subject of a processed image (post, message or avatar photo)."""
+    return ImageSubject(
+        surface=surface,
+        author_id=author_id,
+        media_id=processed.media_id,
+        content_type=processed.content_type,
+        width=processed.width,
+        height=processed.height,
+        sha256=processed.sha256,
+        phash=processed.phash,
+        image=processed.image,
+    )
 
 
 @functools.cache
@@ -395,13 +454,16 @@ def extract_exif(exif: Image.Exif) -> ExifSummary:
 # --- Derivatives and analysis ---------------------------------------------------
 
 
-def encode_derivative(image: Image.Image, longest_side: int) -> bytes:
-    """An EXIF-free WebP of ``image`` whose longest side is at most ``longest_side``."""
+def encode_derivative(
+    image: Image.Image, longest_side: int, *, method: int = DERIVATIVE_METHOD
+) -> bytes:
+    """An EXIF-free WebP of ``image`` whose longest side is at most ``longest_side``
+    (``method``: the encoder effort, see :data:`DERIVATIVE_METHOD`)."""
     derivative = image.copy()
     derivative.thumbnail((longest_side, longest_side), Image.Resampling.LANCZOS)
     derivative.info.clear()
     buffer = io.BytesIO()
-    derivative.save(buffer, DERIVATIVE_FORMAT, quality=DERIVATIVE_QUALITY, method=4)
+    derivative.save(buffer, DERIVATIVE_FORMAT, quality=DERIVATIVE_QUALITY, method=method)
     return buffer.getvalue()
 
 
@@ -412,15 +474,27 @@ def _checked_embedding(embedder: ImageEmbedder, vector: list[float]) -> tuple[fl
     return tuple(float(value) for value in vector)
 
 
+def derivative_method(purpose: MediaPurpose) -> int:
+    """The WebP encoder effort of ``purpose``'s derivatives (see :data:`DERIVATIVE_METHOD`)."""
+    # The attachable purposes (posts, messages, avatars) are the ones processed in the request.
+    return REQUEST_DERIVATIVE_METHOD if purpose in ATTACHABLE_PURPOSES else DERIVATIVE_METHOD
+
+
 def analyse_image(
-    data: bytes, content_type: str, *, media: MediaSettings, embedder: ImageEmbedder
+    data: bytes,
+    content_type: str,
+    *,
+    media: MediaSettings,
+    embedder: ImageEmbedder,
+    method: int = DERIVATIVE_METHOD,
 ) -> ImageAnalysis:
-    """Decode ``data`` and compute EXIF, hashes, embedding and derivatives (pure, CPU bound)."""
+    """Decode ``data`` and compute EXIF, hashes, embedding and derivatives (pure, CPU bound;
+    ``method``: the WebP encoder effort of the derivatives)."""
     image, raw_exif = decode_image(data, content_type, max_pixels=media.max_image_pixels)
     width, height = image.size
     derivatives = {
-        THUMBNAIL_VARIANT: encode_derivative(image, media.thumbnail_px),
-        DISPLAY_VARIANT: encode_derivative(image, media.display_px),
+        THUMBNAIL_VARIANT: encode_derivative(image, media.thumbnail_px, method=method),
+        DISPLAY_VARIANT: encode_derivative(image, media.display_px, method=method),
     }
     return ImageAnalysis(
         image=image,
@@ -452,7 +526,6 @@ async def _write_derivatives(
             media_id=asset.id,
             variant=name,
             content_type=DERIVATIVE_CONTENT_TYPE,
-            owner_id=asset.owner_id,
             now=asset.created_at,
         )
         await object_storage.put_object(
@@ -466,9 +539,13 @@ async def _write_derivatives(
     # A crashed earlier run may have written the same keys to the other
     # bucket (with another visibility). The caller holds the visibility lock
     # and the asset has no complete committed variants, so nothing committed
-    # references them and no move of them can be under way.
-    for location in placed.values():
-        await object_storage.delete_object(other_bucket(target), location.key)
+    # references them and no move of them can be under way. Purposes whose
+    # derivatives always live in one bucket (posts and messages: private) can
+    # have left nothing in the other one.
+    stale = other_bucket(target)
+    if stale in derivative_buckets(asset.purpose.value):
+        for location in placed.values():
+            await object_storage.delete_object(stale, location.key)
     return placed
 
 
@@ -486,6 +563,67 @@ async def _current_asset(session: AsyncSession, media_id: uuid.UUID) -> MediaAss
     return asset
 
 
+def _decode_derivative(data: bytes) -> Image.Image:
+    """An EXIF-free derivative (WebP) as an RGB image, for media whose original is gone."""
+    with Image.open(io.BytesIO(data), formats=[DERIVATIVE_FORMAT]) as opened:
+        opened.load()
+        return opened.convert("RGB")
+
+
+async def _from_derivatives(
+    session: AsyncSession,
+    asset: MediaAsset,
+    *,
+    settings: Settings,
+    embedder: ImageEmbedder,
+) -> ProcessedMedia:
+    """The result of an earlier processing, rebuilt without the (purged) original."""
+    variants = parse_variants(asset.variants)
+    if (
+        asset.status is not MediaStatus.PROCESSED
+        or not set(VARIANT_NAMES) <= set(variants)
+        or asset.sha256 is None
+        or asset.phash is None
+        or asset.dhash is None
+        or asset.width is None
+        or asset.height is None
+    ):
+        raise MediaNotReadyError
+    display = variants[DISPLAY_VARIANT]
+    data = await object_storage.get_object_bytes(
+        display.bucket, display.key, max_bytes=settings.storage.max_upload_bytes
+    )
+    image = await anyio.to_thread.run_sync(_decode_derivative, data)
+    stored = await session.scalar(
+        sa.select(MediaEmbedding.embedding).where(
+            MediaEmbedding.media_id == asset.id,
+            MediaEmbedding.model_version == embedder.model_version,
+        )
+    )
+    embedding = (
+        tuple(float(value) for value in stored)
+        if stored is not None
+        else _checked_embedding(embedder, embedder.embed(image))
+    )
+    return ProcessedMedia(
+        media_id=asset.id,
+        purpose=asset.purpose,
+        content_type=asset.content_type,
+        sha256=asset.sha256,
+        phash=asset.phash,
+        dhash=asset.dhash,
+        width=asset.width,
+        height=asset.height,
+        embedding=embedding,
+        embedding_model_version=embedder.model_version,
+        image=image,
+        variants=variants,
+        meets_min_size=min(asset.width, asset.height) >= settings.media.min_image_side_px,
+        # Purging the original cleared the stored EXIF with it: no GPS point remains.
+        exif_point=None,
+    )
+
+
 async def process_media(
     session: AsyncSession,
     media_id: uuid.UUID,
@@ -493,6 +631,8 @@ async def process_media(
     visibility: ContentVisibility,
     settings: Settings,
     embedder: ImageEmbedder | None = None,
+    store_exif: bool = True,
+    store_embedding: bool = True,
 ) -> ProcessedMedia:
     """Process a confirmed upload (see the module docstring); idempotent, commits nothing.
 
@@ -515,12 +655,20 @@ async def process_media(
     and before it changes the asset's visibility through another session.
     Hashes and the embedding are recomputed (deterministically) every time.
 
+    ``store_exif=False`` leaves ``exif`` and ``captured_at`` NULL;
+    ``store_embedding=False`` writes no ``media_embeddings`` row (the
+    embedding is still computed and returned). An asset whose original was
+    purged is rebuilt from its derivatives without reading the original
+    (incomplete derivatives: 409 ``media_not_ready``).
+
     Raises :class:`ImageRejected` for an original that can never be
     processed; storage and database errors propagate (transient: retry).
     """
     embedder = embedder or default_embedder()
     _check_embedder(embedder)
     asset = await _current_asset(session, media_id)
+    if asset.original_purged_at is not None:
+        return await _from_derivatives(session, asset, settings=settings, embedder=embedder)
     try:
         data = await object_storage.get_object_bytes(
             Bucket(asset.bucket), asset.object_key, max_bytes=settings.storage.max_upload_bytes
@@ -534,10 +682,14 @@ async def process_media(
             asset.content_type,
             media=settings.media,
             embedder=embedder,
+            method=derivative_method(asset.purpose),
         )
     )
     await lock_visibility_until_transaction_end(session, media_id)
     asset = await _current_asset(session, media_id)
+    if asset.original_purged_at is not None:
+        # Purged while this run analysed it: keep what the purge left.
+        return await _from_derivatives(session, asset, settings=settings, embedder=embedder)
     existing = parse_variants(asset.variants)
     if asset.status is MediaStatus.PROCESSED and set(VARIANT_NAMES) <= set(existing):
         variants: Mapping[str, VariantLocation] = existing
@@ -553,23 +705,24 @@ async def process_media(
     asset.sha256 = analysis.hashes.sha256
     asset.phash = analysis.hashes.phash
     asset.dhash = analysis.hashes.dhash
-    asset.exif = analysis.exif.fields
-    asset.captured_at = analysis.exif.captured_at
-    upsert = pg_insert(MediaEmbedding).values(
-        media_id=asset.id,
-        model_version=embedder.model_version,
-        model_name=embedder.model_name,
-        embedding=list(analysis.embedding),
-    )
-    await session.execute(
-        upsert.on_conflict_do_update(
-            index_elements=[MediaEmbedding.media_id, MediaEmbedding.model_version],
-            set_={
-                "model_name": upsert.excluded.model_name,
-                "embedding": upsert.excluded.embedding,
-            },
+    asset.exif = analysis.exif.fields if store_exif else None
+    asset.captured_at = analysis.exif.captured_at if store_exif else None
+    if store_embedding:
+        upsert = pg_insert(MediaEmbedding).values(
+            media_id=asset.id,
+            model_version=embedder.model_version,
+            model_name=embedder.model_name,
+            embedding=list(analysis.embedding),
         )
-    )
+        await session.execute(
+            upsert.on_conflict_do_update(
+                index_elements=[MediaEmbedding.media_id, MediaEmbedding.model_version],
+                set_={
+                    "model_name": upsert.excluded.model_name,
+                    "embedding": upsert.excluded.embedding,
+                },
+            )
+        )
     await session.flush()
     logger.info(
         "media_processed",
@@ -592,4 +745,5 @@ async def process_media(
         image=analysis.image,
         variants=MappingProxyType(dict(variants)),
         meets_min_size=min(analysis.width, analysis.height) >= settings.media.min_image_side_px,
+        exif_point=exif_gps_point(analysis.exif.fields) if store_exif else None,
     )

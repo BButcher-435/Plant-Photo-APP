@@ -135,10 +135,10 @@ def test_exact_location_without_altitude() -> None:
 
 def test_resolutions_follow_the_settings() -> None:
     geo = GeoSettings(
-        sensitive_h3_resolution=4, generalized_h3_resolution=9, heatmap_h3_resolutions=(3, 4)
+        sensitive_h3_resolution=5, generalized_h3_resolution=9, heatmap_h3_resolutions=(4, 5)
     )
 
-    assert cell_resolution_for(is_sensitive=True, geo=geo) == 4
+    assert cell_resolution_for(is_sensitive=True, geo=geo) == 5
     assert cell_resolution_for(is_sensitive=False, geo=geo) == 9
 
 

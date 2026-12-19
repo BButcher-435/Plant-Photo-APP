@@ -625,7 +625,13 @@ async def test_users_cannot_follow_themselves(
     db_session: AsyncSession, manisa: ManisaScenario
 ) -> None:
     async with violates(db_session, "ck_follows_no_self_follow"):
-        db_session.add(Follow(follower_id=manisa.user.id, followee_id=manisa.user.id))
+        db_session.add(
+            Follow(
+                follower_id=manisa.user.id,
+                followee_id=manisa.user.id,
+                accepted_at=datetime.now(UTC),
+            )
+        )
 
 
 async def test_bookmark_targets_exactly_one_item(

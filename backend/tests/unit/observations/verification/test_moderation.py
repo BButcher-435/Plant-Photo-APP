@@ -6,10 +6,10 @@ import dataclasses
 import time
 from typing import Any
 
-import orjson
 import pytest
 from PIL import Image
 
+from app.core import jsoncodec
 from app.core.config import Settings
 from app.modules.observations.enums import RejectionReason
 from app.modules.observations.verification import moderation
@@ -308,7 +308,7 @@ async def test_pipeline_details_are_plain_json() -> None:
     details = (await pipeline.check(media_facts(uniform_image()))).to_details()
 
     ensure_json_safe(details)
-    assert orjson.loads(orjson.dumps(details)) == details
+    assert jsoncodec.loads(jsoncodec.dumps(details)) == details
     assert details["failed_stage"] == "quality"
     assert details["reason"] == "low_quality"
     assert [stage["stage"] for stage in details["stages"]] == ["integrity", "quality"]

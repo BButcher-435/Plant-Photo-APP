@@ -13,13 +13,13 @@ import math
 import secrets
 import time
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, TypeVar, cast
 
-import orjson
 from redis.asyncio import BlockingConnectionPool, Redis
 
+from app.core import jsoncodec
 from app.core.config import RedisSettings
 
 T = TypeVar("T")
@@ -197,6 +197,79 @@ class SlidingWindowRateLimiter:
         await self._redis.delete(self._key(identifier))
 
 
+# Several sliding windows of one request in one round trip: the windows are checked in
+# order exactly like consecutive single-window scripts (one Redis TIME for all): a window
+# with room records the request; the first full window stops the run and later windows are
+# neither checked nor charged. Returns {0, 0} when every window admitted the request, else
+# {index of the refusing window (1-based), milliseconds until it has room}.
+_SLIDING_WINDOWS_LUA = """
+local now_parts = redis.call('TIME')
+local now_us = tonumber(now_parts[1]) * 1000000 + tonumber(now_parts[2])
+local member = now_parts[1] .. '.' .. now_parts[2] .. ':' .. ARGV[#ARGV]
+for i = 1, #KEYS do
+    local key = KEYS[i]
+    local limit = tonumber(ARGV[2 * i - 1])
+    local window_us = tonumber(ARGV[2 * i])
+    redis.call('ZREMRANGEBYSCORE', key, '-inf', now_us - window_us)
+    if redis.call('ZCARD', key) >= limit then
+        local oldest = redis.call('ZRANGE', key, 0, 0, 'WITHSCORES')
+        return {i, math.ceil((tonumber(oldest[2]) + window_us - now_us) / 1000)}
+    end
+    redis.call('ZADD', key, now_us, member)
+    redis.call('PEXPIRE', key, math.ceil(window_us / 1000))
+end
+return {0, 0}
+"""
+
+
+@dataclass(frozen=True, slots=True)
+class SlidingWindow:
+    """One limiter of :func:`hit_sliding_windows`, named like a sliding window limiter."""
+
+    name: str
+    limit: int
+    window_seconds: float
+
+
+@dataclass(frozen=True, slots=True)
+class WindowsResult:
+    """``refused`` is the first window without room (``None``: every window admitted)."""
+
+    refused: SlidingWindow | None
+    retry_after_seconds: int
+
+
+async def hit_sliding_windows(
+    redis: Redis, *, key_prefix: str, windows: Sequence[SlidingWindow], identifier: str
+) -> WindowsResult:
+    """Count one request of ``identifier`` against several limiters in one round trip.
+
+    Equivalent to calling :meth:`SlidingWindowRateLimiter.hit` for each window
+    in order and stopping at the first refusal: the request is recorded in the
+    windows before the refusing one only.
+    """
+    if not windows:
+        msg = "hit_sliding_windows needs at least one window"
+        raise ValueError(msg)
+    arguments: list[int | str] = []
+    for window in windows:
+        if window.limit < 1 or window.window_seconds <= 0:
+            msg = "every window needs limit >= 1 and window_seconds > 0"
+            raise ValueError(msg)
+        arguments.extend((window.limit, math.ceil(window.window_seconds * 1_000_000)))
+    arguments.append(secrets.token_hex(8))
+    script = redis.register_script(_SLIDING_WINDOWS_LUA)
+    refused_index, retry_after_ms = await script(
+        keys=[build_key(key_prefix, "ratelimit", window.name, identifier) for window in windows],
+        args=arguments,
+    )
+    if not refused_index:
+        return WindowsResult(None, 0)
+    return WindowsResult(
+        windows[int(refused_index) - 1], max(1, math.ceil(int(retry_after_ms) / 1000))
+    )
+
+
 # Deletes the lock only if it still holds our token, so a loader that outlived
 # its lock TTL cannot release a lock that another process acquired since.
 _RELEASE_LOCK_LUA = """
@@ -208,7 +281,7 @@ return 0
 
 
 class JsonCache:
-    """JSON (orjson) cache with single-flight recomputation.
+    """JSON cache with single-flight recomputation.
 
     ``get_or_set`` lets exactly one caller per key recompute an expired entry
     (guarded by a ``SET NX PX`` lock) while concurrent callers poll for the
@@ -240,12 +313,12 @@ class JsonCache:
     async def get(self, key: str) -> Any | None:
         """Cached value, or ``None`` on a miss (a cached JSON ``null`` also reads as ``None``)."""
         raw = await self._redis.get(self.key(key))
-        return None if raw is None else orjson.loads(raw)
+        return None if raw is None else jsoncodec.loads(raw)
 
     async def set(self, key: str, value: Any, *, ttl_seconds: float) -> None:
         await self._redis.set(
             self.key(key),
-            orjson.dumps(value, option=orjson.OPT_NON_STR_KEYS),
+            jsoncodec.dumps(value),
             px=math.ceil(ttl_seconds * 1000),
         )
 
@@ -271,7 +344,7 @@ class JsonCache:
         full_key = self.key(key)
         raw = await self._redis.get(full_key)
         if raw is not None:
-            return cast("T", orjson.loads(raw))
+            return cast("T", jsoncodec.loads(raw))
 
         lock_key = f"{full_key}:lock"
         token = secrets.token_hex(16)
@@ -283,7 +356,7 @@ class JsonCache:
                     # miss and acquiring the lock.
                     raw = await self._redis.get(full_key)
                     if raw is not None:
-                        return cast("T", orjson.loads(raw))
+                        return cast("T", jsoncodec.loads(raw))
                     value = await loader()
                     await self.set(key, value, ttl_seconds=ttl_seconds)
                     return value
@@ -293,7 +366,7 @@ class JsonCache:
             await asyncio.sleep(self._poll_interval_seconds)
             raw = await self._redis.get(full_key)
             if raw is not None:
-                return cast("T", orjson.loads(raw))
+                return cast("T", jsoncodec.loads(raw))
             if time.monotonic() >= deadline:
                 value = await loader()
                 await self.set(key, value, ttl_seconds=ttl_seconds)

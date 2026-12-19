@@ -1,0 +1,4973 @@
+{
+  "@@locale": "tr",
+  "accountAbout": "Hakkında",
+  "@accountAbout": {
+    "description": "About entry"
+  },
+  "accountAboutText": "Doğa gözlemlerini paylaşma ve doğrulama uygulaması.",
+  "@accountAboutText": {
+    "description": "About dialog text"
+  },
+  "accountAppPrivacyText": "Circuif konumunu yalnızca bir gözlem gönderdiğinde kullanır. Fotoğrafın konumu (fotoğraftaki konum bilgisi, cihazının konumu ya da haritadan seçtiğin nokta) yalnızca gözlemle birlikte sunucuya gönderilir.\n\nDiğer kullanıcılar bu konumu senin seçtiğin ayara göre görür: tam konum, yaklaşık bir alan ya da hiç. Hassas ve endemik türlerin konumu her zaman yalnızca yaklaşık bir alan olarak gösterilir.\n\nHarita ekranında yalnızca baktığın harita alanı sunucuya gönderilir. Uygulama konum geçmişi tutmaz, konumunu kayıtlara yazmaz ve adres araması yapmaz.",
+  "@accountAppPrivacyText": {
+    "description": "Static privacy explanation"
+  },
+  "accountAppPrivacyTitle": "Konum ve gizlilik",
+  "@accountAppPrivacyTitle": {
+    "description": "App settings privacy info"
+  },
+  "accountAppSettingsSubtitle": "Tema, lisanslar ve hakkında",
+  "@accountAppSettingsSubtitle": {
+    "description": "App settings entry subtitle"
+  },
+  "accountAppSettingsTitle": "Uygulama ayarları",
+  "@accountAppSettingsTitle": {
+    "description": "App settings entry and title"
+  },
+  "accountAvatarChange": "Fotoğrafı değiştir",
+  "@accountAvatarChange": {
+    "description": "Avatar change"
+  },
+  "accountAvatarRemove": "Fotoğrafı kaldır",
+  "@accountAvatarRemove": {
+    "description": "Avatar remove"
+  },
+  "accountAvatarRemoveConfirm": "Profil fotoğrafın kaldırılsın mı?",
+  "@accountAvatarRemoveConfirm": {
+    "description": "Avatar remove confirmation"
+  },
+  "accountAvatarRemoved": "Profil fotoğrafın kaldırıldı.",
+  "@accountAvatarRemoved": {
+    "description": "Avatar removed"
+  },
+  "accountAvatarUpdated": "Profil fotoğrafın güncellendi.",
+  "@accountAvatarUpdated": {
+    "description": "Avatar updated"
+  },
+  "accountBioLabel": "Hakkımda",
+  "@accountBioLabel": {
+    "description": "Edit profile bio"
+  },
+  "accountChangePasswordTitle": "Şifreyi değiştir",
+  "@accountChangePasswordTitle": {
+    "description": "Password change entry and title"
+  },
+  "accountCloseTitle": "Hesabı dondur veya sil",
+  "@accountCloseTitle": {
+    "description": "Close account entry and title"
+  },
+  "accountCurrentPasswordLabel": "Mevcut şifre",
+  "@accountCurrentPasswordLabel": {
+    "description": "Password change current"
+  },
+  "accountDeleteAcknowledge": "Hesabımın ve verilerimin kalıcı olarak silineceğini anlıyorum.",
+  "@accountDeleteAcknowledge": {
+    "description": "Delete acknowledgement checkbox"
+  },
+  "accountDeleteBody": "Hesabın ve kişisel verilerin hemen ve kalıcı olarak silinir. Bu işlem geri alınamaz.",
+  "@accountDeleteBody": {
+    "description": "Delete explanation"
+  },
+  "accountDeleteButton": "Hesabı sil",
+  "@accountDeleteButton": {
+    "description": "Delete button"
+  },
+  "accountDeleteConfirmTitle": "Hesabı silmek için şifreni gir",
+  "@accountDeleteConfirmTitle": {
+    "description": "Delete password dialog"
+  },
+  "accountDeleteTitle": "Hesabı kalıcı olarak sil",
+  "@accountDeleteTitle": {
+    "description": "Delete section title"
+  },
+  "accountDisplayNameLabel": "Görünen ad",
+  "@accountDisplayNameLabel": {
+    "description": "Edit profile display name"
+  },
+  "accountDisplayNameOptionalLabel": "Görünen ad (isteğe bağlı)",
+  "@accountDisplayNameOptionalLabel": {
+    "description": "Register display name field"
+  },
+  "accountDisplayNameTooLong": "Görünen ad en fazla 80 karakter olabilir.",
+  "@accountDisplayNameTooLong": {
+    "description": "Display name client validation"
+  },
+  "accountEditProfileTitle": "Profili düzenle",
+  "@accountEditProfileTitle": {
+    "description": "Edit profile entry and title"
+  },
+  "accountEmailInvalid": "Geçerli bir e-posta adresi gir.",
+  "@accountEmailInvalid": {
+    "description": "E-mail client validation"
+  },
+  "accountFakeLatency": "Gecikme",
+  "@accountFakeLatency": {
+    "description": "Fake latency choice"
+  },
+  "accountFakeLatencyValue": "{ms} ms",
+  "@accountFakeLatencyValue": {
+    "description": "Fake latency value",
+    "placeholders": {
+      "ms": {
+        "type": "int"
+      }
+    }
+  },
+  "accountFakeOffline": "Çevrimdışı simülasyonu",
+  "@accountFakeOffline": {
+    "description": "Fake offline switch"
+  },
+  "accountFakePanelHint": "Bu bölüm yalnızca sahte modda görünür.",
+  "@accountFakePanelHint": {
+    "description": "Fake server panel hint"
+  },
+  "accountFakePanelTitle": "Sahte sunucu",
+  "@accountFakePanelTitle": {
+    "description": "Fake server panel title"
+  },
+  "accountFakeReset": "Örnek verileri sıfırla",
+  "@accountFakeReset": {
+    "description": "Fake reseed button"
+  },
+  "accountFakeResetConfirm": "Tüm örnek veriler baştan oluşturulacak ve oturumun kapatılacak.",
+  "@accountFakeResetConfirm": {
+    "description": "Fake reseed confirmation"
+  },
+  "accountFreezeBody": "Hesabın dondurulduğunda profilin ve içeriklerin başkalarına görünmez. İstediğin zaman e-posta adresin ve şifrenle giriş yapıp hesabını yeniden etkinleştirebilirsin.",
+  "@accountFreezeBody": {
+    "description": "Freeze explanation"
+  },
+  "accountFreezeConfirmTitle": "Hesabı dondurmak için şifreni gir",
+  "@accountFreezeConfirmTitle": {
+    "description": "Freeze password dialog"
+  },
+  "accountFreezeTitle": "Hesabı dondur",
+  "@accountFreezeTitle": {
+    "description": "Freeze section title and button"
+  },
+  "accountFrozenMessage": "Bu hesabı daha önce dondurdun. Yeniden etkinleştirirsen profilin ve içeriklerin tekrar görünür olur.",
+  "@accountFrozenMessage": {
+    "description": "Frozen account dialog body"
+  },
+  "accountFrozenReactivate": "Hesabı yeniden etkinleştir",
+  "@accountFrozenReactivate": {
+    "description": "Frozen account dialog action"
+  },
+  "accountFrozenTitle": "Hesabın dondurulmuş",
+  "@accountFrozenTitle": {
+    "description": "Frozen account dialog title"
+  },
+  "accountJournalHelp": "Kapalıyken günlüğünü yalnızca sen görürsün.",
+  "@accountJournalHelp": {
+    "description": "Journal explanation"
+  },
+  "accountJournalTitle": "Doğa günlüğüm herkese açık",
+  "@accountJournalTitle": {
+    "description": "Privacy: public journal switch"
+  },
+  "accountLeaderboardsHelp": "Kapalıyken adın yarışma ve sıralama listelerinde gösterilmez.",
+  "@accountLeaderboardsHelp": {
+    "description": "Leaderboards explanation"
+  },
+  "accountLeaderboardsTitle": "Sıralamalarda görün",
+  "@accountLeaderboardsTitle": {
+    "description": "Privacy: leaderboards switch"
+  },
+  "accountLicenses": "Lisanslar",
+  "@accountLicenses": {
+    "description": "Licences entry"
+  },
+  "accountLocationApply": "Mevcut gözlemlerime de uygula",
+  "@accountLocationApply": {
+    "description": "Apply location precision to existing observations"
+  },
+  "accountLocationApplyConfirm": "Seçili konum ayarı ({precision}) şimdiye kadarki tüm gözlemlerine uygulanacak.",
+  "@accountLocationApplyConfirm": {
+    "description": "Apply confirmation",
+    "placeholders": {
+      "precision": {
+        "type": "String"
+      }
+    }
+  },
+  "accountLocationApplyScheduled": "Konum ayarı mevcut gözlemlerine uygulanıyor. Bu birkaç dakika sürebilir.",
+  "@accountLocationApplyScheduled": {
+    "description": "Apply scheduled"
+  },
+  "accountLocationLabelHelp": "Kendi yazdığın bir yer adı, örneğin bir şehir. Telefonunun konumundan alınmaz.",
+  "@accountLocationLabelHelp": {
+    "description": "Location label explanation"
+  },
+  "accountLocationLabelLabel": "Konum etiketi",
+  "@accountLocationLabelLabel": {
+    "description": "Edit profile location label"
+  },
+  "accountLocationPrecisionHelp": "Yeni gözlemlerinin konumu diğer kullanıcılara böyle gösterilir. Hassas ve endemik türlerin konumu her zaman yaklaşık gösterilir.",
+  "@accountLocationPrecisionHelp": {
+    "description": "Location precision explanation"
+  },
+  "accountLocationPrecisionTitle": "Yeni gözlemlerde konum",
+  "@accountLocationPrecisionTitle": {
+    "description": "Privacy: default location precision"
+  },
+  "accountLoginBanned": "Bu hesap kullanıma kapatılmış. Kapatılan hesaplarla giriş yapılamaz.",
+  "@accountLoginBanned": {
+    "description": "Login 403 account_banned"
+  },
+  "accountLoginSubtitle": "Doğada gördüklerini paylaş, birlikte doğrulayalım.",
+  "@accountLoginSubtitle": {
+    "description": "Login screen subtitle"
+  },
+  "accountLoginToRegister": "Hesabın yok mu? Kayıt ol",
+  "@accountLoginToRegister": {
+    "description": "Link from login to register"
+  },
+  "accountMessagesFromEveryone": "Herkes",
+  "@accountMessagesFromEveryone": {
+    "description": "Messages from everyone"
+  },
+  "accountMessagesFromFollowers": "Takipçilerim",
+  "@accountMessagesFromFollowers": {
+    "description": "Messages from followers"
+  },
+  "accountMessagesFromNobody": "Hiç kimse",
+  "@accountMessagesFromNobody": {
+    "description": "Messages from nobody"
+  },
+  "accountMessagesFromTitle": "Bana kimler mesaj gönderebilir",
+  "@accountMessagesFromTitle": {
+    "description": "Privacy: who may message"
+  },
+  "accountMotionHint": "Açıkken arka plandaki ışık durur, sayfalar kısa bir geçişle açılır ve göstergeler anında değişir. Sistem, cihazın \"Animasyonları kaldır\" ayarını izler. Kapalı yalnızca uygulamanın kendi azaltmasını kapatır; cihaz ayarı açıksa hareket yine azalır.",
+  "@accountMotionHint": {
+    "description": "Explanation below the reduced-motion setting"
+  },
+  "accountMotionOff": "Kapalı",
+  "@accountMotionOff": {
+    "description": "Reduced motion: the app adds no reduction of its own"
+  },
+  "accountMotionOn": "Açık",
+  "@accountMotionOn": {
+    "description": "Reduced motion always on"
+  },
+  "accountMotionSystem": "Sistem",
+  "@accountMotionSystem": {
+    "description": "Reduced motion follows the device setting"
+  },
+  "accountMotionTitle": "Hareketi azalt",
+  "@accountMotionTitle": {
+    "description": "App settings section title of the reduced-motion setting"
+  },
+  "accountNewPasswordConfirmLabel": "Yeni şifre (tekrar)",
+  "@accountNewPasswordConfirmLabel": {
+    "description": "Password change confirmation"
+  },
+  "accountNewPasswordLabel": "Yeni şifre",
+  "@accountNewPasswordLabel": {
+    "description": "Password change new"
+  },
+  "accountNotifAnnouncement": "Duyurular",
+  "@accountNotifAnnouncement": {
+    "description": "Notification kind"
+  },
+  "accountNotifBadgeAwarded": "Rozet kazandığımda",
+  "@accountNotifBadgeAwarded": {
+    "description": "Notification kind"
+  },
+  "accountNotifCommentReplied": "Yorumuma yanıt verildiğinde",
+  "@accountNotifCommentReplied": {
+    "description": "Notification kind"
+  },
+  "accountNotifContestResult": "Yarışma sonuçları",
+  "@accountNotifContestResult": {
+    "description": "Notification kind"
+  },
+  "accountNotifFollowAccepted": "Takip isteğim kabul edildiğinde",
+  "@accountNotifFollowAccepted": {
+    "description": "Notification kind"
+  },
+  "accountNotifFollowRequest": "Takip isteği",
+  "@accountNotifFollowRequest": {
+    "description": "Notification kind"
+  },
+  "accountNotifMessageReceived": "Yeni mesaj",
+  "@accountNotifMessageReceived": {
+    "description": "Notification kind"
+  },
+  "accountNotifNewFollower": "Yeni takipçi",
+  "@accountNotifNewFollower": {
+    "description": "Notification kind"
+  },
+  "accountNotifObservationInReview": "Gözlemim uzman incelemesine gittiğinde",
+  "@accountNotifObservationInReview": {
+    "description": "Notification kind"
+  },
+  "accountNotifObservationRejected": "Gözlemim reddedildiğinde",
+  "@accountNotifObservationRejected": {
+    "description": "Notification kind"
+  },
+  "accountNotifObservationVerified": "Gözlemim doğrulandığında",
+  "@accountNotifObservationVerified": {
+    "description": "Notification kind"
+  },
+  "accountNotifOther": "Diğer bildirimler",
+  "@accountNotifOther": {
+    "description": "Unknown notification kind"
+  },
+  "accountNotifPostCommented": "Gönderime yorum yapıldığında",
+  "@accountNotifPostCommented": {
+    "description": "Notification kind"
+  },
+  "accountNotifPostLiked": "Gönderim beğenildiğinde",
+  "@accountNotifPostLiked": {
+    "description": "Notification kind"
+  },
+  "accountNotifSupportTicketAnswered": "Destek talebim yanıtlandığında",
+  "@accountNotifSupportTicketAnswered": {
+    "description": "Notification kind"
+  },
+  "accountNotificationsIntro": "Uygulama içinde hangi bildirimleri görmek istediğini seç.",
+  "@accountNotificationsIntro": {
+    "description": "Notification preferences intro"
+  },
+  "accountNotificationsSubtitle": "Hangi bildirimleri göreceğini seç",
+  "@accountNotificationsSubtitle": {
+    "description": "Notification preferences entry subtitle"
+  },
+  "accountNotificationsTitle": "Bildirimler",
+  "@accountNotificationsTitle": {
+    "description": "Notification preferences entry and title"
+  },
+  "accountPasswordChangeInfo": "Şifreni değiştirdiğinde diğer cihazlardaki oturumların kapanır.",
+  "@accountPasswordChangeInfo": {
+    "description": "Password change info"
+  },
+  "accountPasswordChanged": "Şifren değiştirildi. Diğer cihazlardaki oturumların kapatıldı.",
+  "@accountPasswordChanged": {
+    "description": "Password changed"
+  },
+  "accountPasswordConfirmLabel": "Şifre (tekrar)",
+  "@accountPasswordConfirmLabel": {
+    "description": "Register password confirmation"
+  },
+  "accountPasswordHint": "En az 10 karakter; yaygın, tekrarlı veya ardışık şifreler kabul edilmez.",
+  "@accountPasswordHint": {
+    "description": "Password rules hint"
+  },
+  "accountPasswordLength": "Şifre 10-256 karakter olmalı.",
+  "@accountPasswordLength": {
+    "description": "Password length client validation"
+  },
+  "accountPasswordMismatch": "Şifreler aynı değil.",
+  "@accountPasswordMismatch": {
+    "description": "Password confirmation mismatch"
+  },
+  "accountPasswordRequired": "Şifreni gir.",
+  "@accountPasswordRequired": {
+    "description": "Empty password field"
+  },
+  "accountPrivacySubtitle": "Profil, mesajlar ve konum",
+  "@accountPrivacySubtitle": {
+    "description": "Privacy entry subtitle"
+  },
+  "accountPrivacyTitle": "Gizlilik",
+  "@accountPrivacyTitle": {
+    "description": "Privacy settings entry and title"
+  },
+  "accountProfileSaved": "Profilin güncellendi.",
+  "@accountProfileSaved": {
+    "description": "Profile saved"
+  },
+  "accountProfileVisibilityFollowers": "Yalnızca takipçilerim",
+  "@accountProfileVisibilityFollowers": {
+    "description": "Profile visibility followers"
+  },
+  "accountProfileVisibilityPrivate": "Gizli profil",
+  "@accountProfileVisibilityPrivate": {
+    "description": "Profile visibility private"
+  },
+  "accountProfileVisibilityPrivateHelp": "Gizli profilde yeni takipler senin onayına düşer.",
+  "@accountProfileVisibilityPrivateHelp": {
+    "description": "Profile visibility private explanation"
+  },
+  "accountProfileVisibilityPublic": "Herkes",
+  "@accountProfileVisibilityPublic": {
+    "description": "Profile visibility public"
+  },
+  "accountProfileVisibilityTitle": "Profilimi kimler görebilir",
+  "@accountProfileVisibilityTitle": {
+    "description": "Privacy: profile visibility"
+  },
+  "accountReactivated": "Hesabın yeniden etkinleştirildi. Tekrar hoş geldin!",
+  "@accountReactivated": {
+    "description": "Snackbar after reactivation"
+  },
+  "accountRegisterSubtitle": "Circuif topluluğuna katıl.",
+  "@accountRegisterSubtitle": {
+    "description": "Register screen subtitle"
+  },
+  "accountRegisterToLogin": "Zaten hesabın var mı? Giriş yap",
+  "@accountRegisterToLogin": {
+    "description": "Link from register to login"
+  },
+  "accountSaveFailed": "Değişiklik kaydedilemedi. {message}",
+  "@accountSaveFailed": {
+    "description": "Snackbar when a setting could not be saved",
+    "placeholders": {
+      "message": {
+        "type": "String"
+      }
+    }
+  },
+  "accountSettingsSectionAccount": "Hesap",
+  "@accountSettingsSectionAccount": {
+    "description": "Settings section"
+  },
+  "accountSettingsSectionPreferences": "Tercihler",
+  "@accountSettingsSectionPreferences": {
+    "description": "Settings section"
+  },
+  "accountSettingsSectionSession": "Oturum",
+  "@accountSettingsSectionSession": {
+    "description": "Settings section"
+  },
+  "accountSettingsTitle": "Ayarlar",
+  "@accountSettingsTitle": {
+    "description": "Settings screen title"
+  },
+  "accountSignOutConfirm": "Bu cihazdaki oturumun kapatılacak.",
+  "@accountSignOutConfirm": {
+    "description": "Logout confirmation"
+  },
+  "accountSignOutEverywhere": "Tüm cihazlardan çıkış yap",
+  "@accountSignOutEverywhere": {
+    "description": "Logout everywhere"
+  },
+  "accountSignOutEverywhereConfirm": "Bu hesapla açık olan tüm oturumlar kapatılacak. Bu cihazda da yeniden giriş yapman gerekecek.",
+  "@accountSignOutEverywhereConfirm": {
+    "description": "Logout everywhere confirmation"
+  },
+  "accountSignedInAs": "{name} olarak giriş yaptın",
+  "@accountSignedInAs": {
+    "description": "Settings header",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "accountThemeDark": "Koyu",
+  "@accountThemeDark": {
+    "description": "Theme dark"
+  },
+  "accountThemeLight": "Açık",
+  "@accountThemeLight": {
+    "description": "Theme light"
+  },
+  "accountThemeSystem": "Sistem",
+  "@accountThemeSystem": {
+    "description": "Theme system"
+  },
+  "accountThemeTitle": "Tema",
+  "@accountThemeTitle": {
+    "description": "App settings theme"
+  },
+  "accountUsernameHelp": "3-30 karakter: harf, rakam, nokta ve alt çizgi.",
+  "@accountUsernameHelp": {
+    "description": "Username helper"
+  },
+  "accountUsernameInvalid": "Kullanıcı adı 3-30 karakter olmalı; yalnızca harf, rakam, nokta ve alt çizgi kullanılabilir.",
+  "@accountUsernameInvalid": {
+    "description": "Username client validation"
+  },
+  "accountUsernameLabel": "Kullanıcı adı",
+  "@accountUsernameLabel": {
+    "description": "Username field"
+  },
+  "captureApproximateLocation": "Yaklaşık konum",
+  "@captureApproximateLocation": {
+    "description": "Caption under a generalized location"
+  },
+  "captureCameraFallback": "Kamera kullanılamıyor. Galeriden bir fotoğraf seçebilirsin.",
+  "@captureCameraFallback": {
+    "description": "Camera unavailable hint"
+  },
+  "captureCameraOpening": "Kamera açılıyor…",
+  "@captureCameraOpening": {
+    "description": "Shown while the camera starts"
+  },
+  "captureCategoryLabel": "Kategori",
+  "@captureCategoryLabel": {
+    "description": "Category label"
+  },
+  "captureChangeLocation": "Konumu haritadan değiştir",
+  "@captureChangeLocation": {
+    "description": "Opens the manual location picker to replace the location"
+  },
+  "captureChangeVisibility": "Görünürlüğü değiştir",
+  "@captureChangeVisibility": {
+    "description": "Opens the visibility sheet"
+  },
+  "captureConfidence": "Güven: %{percent}",
+  "@captureConfidence": {
+    "description": "Automatic verification confidence",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "captureCreatedAt": "Gönderilme zamanı",
+  "@captureCreatedAt": {
+    "description": "Created at label"
+  },
+  "captureDeleteConfirm": "Bu gözlemi silmek istiyor musun? Bu işlem geri alınamaz.",
+  "@captureDeleteConfirm": {
+    "description": "Delete confirmation"
+  },
+  "captureDeleted": "Gözlem silindi.",
+  "@captureDeleted": {
+    "description": "Snackbar after deletion"
+  },
+  "captureDetailNotFound": "Bu gözlem bulunamadı ya da görüntüleme iznin yok.",
+  "@captureDetailNotFound": {
+    "description": "Observation not visible"
+  },
+  "captureDetailTitle": "Gözlem",
+  "@captureDetailTitle": {
+    "description": "Title of S09"
+  },
+  "captureDiscard": "Vazgeç",
+  "@captureDiscard": {
+    "description": "Discard the draft"
+  },
+  "captureDiscardConfirm": "Bu gözlem taslağı silinsin mi?",
+  "@captureDiscardConfirm": {
+    "description": "Confirmation before discarding the draft"
+  },
+  "captureDone": "Gözlemin alındı, doğrulanıyor.",
+  "@captureDone": {
+    "description": "Snackbar after a successful submission"
+  },
+  "captureExtrasTitle": "Ek bilgiler",
+  "@captureExtrasTitle": {
+    "description": "Collapsed extras section"
+  },
+  "captureGallery": "Galeriden seç",
+  "@captureGallery": {
+    "description": "Gallery button"
+  },
+  "captureIntro": "Doğada gördüğün bir canlıyı, kayacı ya da yer şeklini fotoğrafla.",
+  "@captureIntro": {
+    "description": "Hint above the shutter"
+  },
+  "captureInvalidSpecies": "Seçilen kategori veya tür geçersiz.",
+  "@captureInvalidSpecies": {
+    "description": "Category or species rejected"
+  },
+  "captureLocating": "Konum alınıyor…",
+  "@captureLocating": {
+    "description": "Location status while the device position is requested"
+  },
+  "captureLocationDenied": "Konum izni verilmedi. Konumu haritadan seçebilirsin.",
+  "@captureLocationDenied": {
+    "description": "Location permission denied"
+  },
+  "captureLocationDevice": "Konum alındı (±{meters} m)",
+  "@captureLocationDevice": {
+    "description": "Location status with accuracy",
+    "placeholders": {
+      "meters": {
+        "type": "int"
+      }
+    }
+  },
+  "captureLocationDeviceNoAccuracy": "Konum alındı",
+  "@captureLocationDeviceNoAccuracy": {
+    "description": "Location status without accuracy"
+  },
+  "captureLocationExif": "Fotoğraftaki konum kullanılacak",
+  "@captureLocationExif": {
+    "description": "Location status for EXIF GPS"
+  },
+  "captureLocationManual": "Haritadan seçtiğin konum kullanılacak",
+  "@captureLocationManual": {
+    "description": "Location status for a manual pin"
+  },
+  "captureLocationMissing": "Konum seçilmedi",
+  "@captureLocationMissing": {
+    "description": "Location status without a location"
+  },
+  "captureLocationPickerConfirm": "Bu konumu kullan",
+  "@captureLocationPickerConfirm": {
+    "description": "Confirms the map centre as location"
+  },
+  "captureLocationPickerHelp": "Haritayı kaydırarak işareti gözlem yerine getir.",
+  "@captureLocationPickerHelp": {
+    "description": "Help text of the picker"
+  },
+  "captureLocationPickerTitle": "Konumu seç",
+  "@captureLocationPickerTitle": {
+    "description": "Title of the manual location picker (S07a)"
+  },
+  "captureLocationPickerZoomHint": "Konumu seçmek için yakınlaştır",
+  "@captureLocationPickerZoomHint": {
+    "description": "Shown while the zoom is too low"
+  },
+  "captureLocationRationaleBody": "Gözlemini doğrulamak ve doğru bölgede göstermek için fotoğrafı çektiğin yerin konumu gerekir. Konum yalnızca bu gözlemle gönderilir; başkalarına ne kadarının gösterileceğini sen seçersin. İzin vermezsen konumu haritadan elle seçebilirsin.",
+  "@captureLocationRationaleBody": {
+    "description": "Why the capture flow needs the device location"
+  },
+  "captureLocationRationaleContinue": "Devam",
+  "@captureLocationRationaleContinue": {
+    "description": "Continue to the system location permission prompt"
+  },
+  "captureLocationRationaleNotNow": "Şimdi değil",
+  "@captureLocationRationaleNotNow": {
+    "description": "Skip the location permission; the location is picked on the map"
+  },
+  "captureLocationRationaleTitle": "Neden konum?",
+  "@captureLocationRationaleTitle": {
+    "description": "Title of the sheet shown before the system location permission prompt (TASK.md P11)"
+  },
+  "captureLocationServiceOff": "Konum servisi kapalı. Konumu haritadan seçebilirsin.",
+  "@captureLocationServiceOff": {
+    "description": "Location service disabled"
+  },
+  "captureLocationTitle": "Konum",
+  "@captureLocationTitle": {
+    "description": "Location section title"
+  },
+  "captureLocationUnavailable": "Konum alınamadı. Konumu haritadan seçebilirsin.",
+  "@captureLocationUnavailable": {
+    "description": "Location could not be determined"
+  },
+  "captureLocationVisibilityHelper": "Nadir ve endemik türlerde konum her durumda genelleştirilir.",
+  "@captureLocationVisibilityHelper": {
+    "description": "Helper below the location precision control"
+  },
+  "captureLocationVisibilityLabel": "Konum hassasiyeti",
+  "@captureLocationVisibilityLabel": {
+    "description": "Location precision control label"
+  },
+  "captureMapAttribution": "© OpenStreetMap katkıcıları",
+  "@captureMapAttribution": {
+    "description": "Default map tile attribution"
+  },
+  "captureMoreActions": "Diğer işlemler",
+  "@captureMoreActions": {
+    "description": "Overflow menu tooltip"
+  },
+  "captureMyObsAll": "Tümü",
+  "@captureMyObsAll": {
+    "description": "Filter chip without status"
+  },
+  "captureMyObsEmpty": "Henüz gözlemin yok. İlk gözlemini ekle!",
+  "@captureMyObsEmpty": {
+    "description": "Empty own observations"
+  },
+  "captureMyObsEmptyFilter": "Bu durumda gözlem yok.",
+  "@captureMyObsEmptyFilter": {
+    "description": "Empty list for a status filter"
+  },
+  "captureMyObsTitle": "Gözlemlerim",
+  "@captureMyObsTitle": {
+    "description": "Title of S08"
+  },
+  "captureMyObservations": "Gözlemlerim",
+  "@captureMyObservations": {
+    "description": "Action opening the own observations list"
+  },
+  "captureNotPublic": "Herkese açık değil",
+  "@captureNotPublic": {
+    "description": "Semantics of the non-public icon"
+  },
+  "captureNoteCounter": "{count}/2000",
+  "@captureNoteCounter": {
+    "description": "Note character counter",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "captureNoteLabel": "Not",
+  "@captureNoteLabel": {
+    "description": "Note field label"
+  },
+  "captureObservedAtCheck": "Fotoğrafta çekim zamanı yok; zamanı kontrol et.",
+  "@captureObservedAtCheck": {
+    "description": "Hint when the time came from the file date"
+  },
+  "captureObservedAtFuture": "Tarih gelecekte olamaz.",
+  "@captureObservedAtFuture": {
+    "description": "Observation time in the future"
+  },
+  "captureObservedAtLabel": "Gözlem zamanı",
+  "@captureObservedAtLabel": {
+    "description": "Label of the observation time"
+  },
+  "capturePickLocation": "Konum seç",
+  "@capturePickLocation": {
+    "description": "Opens the manual location picker"
+  },
+  "capturePreselectedSpecies": "Tür: {name}",
+  "@capturePreselectedSpecies": {
+    "description": "Step A chip of the species chosen on the species page before the photo",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "captureReportObservation": "Şikayet et",
+  "@captureReportObservation": {
+    "description": "Menu item reporting another user's observation (S09)"
+  },
+  "captureRequestedLocation": "İstediğin: {requested}; uygulanan: {applied} (hassas tür veya tür henüz belirlenmedi)",
+  "@captureRequestedLocation": {
+    "description": "Requested vs applied location precision",
+    "placeholders": {
+      "requested": {
+        "type": "String"
+      },
+      "applied": {
+        "type": "String"
+      }
+    }
+  },
+  "captureReviewTitle": "Gözlemi gözden geçir",
+  "@captureReviewTitle": {
+    "description": "Title of the review step"
+  },
+  "captureShutter": "Fotoğraf çek",
+  "@captureShutter": {
+    "description": "Shutter button semantics"
+  },
+  "captureSpeciesClear": "Türü kaldır",
+  "@captureSpeciesClear": {
+    "description": "Removes the chosen species"
+  },
+  "captureSpeciesInfo": "Tür bilgisi",
+  "@captureSpeciesInfo": {
+    "description": "Opens the species page"
+  },
+  "captureSpeciesPickerAll": "Tümü",
+  "@captureSpeciesPickerAll": {
+    "description": "All categories chip"
+  },
+  "captureSpeciesPickerEmpty": "Sonuç bulunamadı.",
+  "@captureSpeciesPickerEmpty": {
+    "description": "No species found"
+  },
+  "captureSpeciesPickerSearchHint": "Tür adı ara",
+  "@captureSpeciesPickerSearchHint": {
+    "description": "Search field hint"
+  },
+  "captureSpeciesPickerTitle": "Tür seç",
+  "@captureSpeciesPickerTitle": {
+    "description": "Title of the species picker (S26)"
+  },
+  "captureSpeciesQuestion": "Türü biliyor musun?",
+  "@captureSpeciesQuestion": {
+    "description": "Opens the species picker"
+  },
+  "captureSpeciesUnknown": "Tür belirlenmedi",
+  "@captureSpeciesUnknown": {
+    "description": "No species known"
+  },
+  "captureStagePreparing": "Hazırlanıyor",
+  "@captureStagePreparing": {
+    "description": "Upload step 1"
+  },
+  "captureStageRequesting": "Yükleme izni alınıyor",
+  "@captureStageRequesting": {
+    "description": "Upload step 2"
+  },
+  "captureStageSaving": "Gözlem kaydediliyor",
+  "@captureStageSaving": {
+    "description": "Upload step 4"
+  },
+  "captureStageUploading": "Fotoğraf yükleniyor %{percent}",
+  "@captureStageUploading": {
+    "description": "Upload step 3 with progress",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "captureStatusExpertReviewText": "Otomatik doğrulama kesin karar veremedi; bir uzman inceleyecek. Sonuç bildirim olarak gelecek.",
+  "@captureStatusExpertReviewText": {
+    "description": "Owner text for expert review"
+  },
+  "captureStatusPendingText": "Gözlemin doğrulama sırasında.",
+  "@captureStatusPendingText": {
+    "description": "Owner text for pending"
+  },
+  "captureStatusProcessingText": "Fotoğrafın inceleniyor: kopya kontrolü, tür tanıma, bölge uyumu ve dış referans.",
+  "@captureStatusProcessingText": {
+    "description": "Owner text for processing"
+  },
+  "captureStatusRejectedText": "Gözlemin reddedildi: {reason}.",
+  "@captureStatusRejectedText": {
+    "description": "Owner text for rejected",
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "captureStatusSlow": "Doğrulama beklenenden uzun sürüyor; sonuç bildirim olarak gelecek.",
+  "@captureStatusSlow": {
+    "description": "Polling stopped after 10 minutes"
+  },
+  "captureStatusVerifiedText": "Doğrulandı! Keşif ajandana eklendi.",
+  "@captureStatusVerifiedText": {
+    "description": "Owner text for verified"
+  },
+  "captureSubmit": "Gönder",
+  "@captureSubmit": {
+    "description": "Submit the observation"
+  },
+  "captureSuggestedName": "{name} (önerin)",
+  "@captureSuggestedName": {
+    "description": "Species name suggested by the owner",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "captureTimelineSubmitted": "Gönderildi",
+  "@captureTimelineSubmitted": {
+    "description": "First timeline step"
+  },
+  "captureTitle": "Gözlem ekle",
+  "@captureTitle": {
+    "description": "Title of the capture tab (S07)"
+  },
+  "captureUnsupportedPhoto": "Bu fotoğraf yüklenemiyor (JPEG, PNG, WebP veya HEIC, en fazla 15 MB).",
+  "@captureUnsupportedPhoto": {
+    "description": "Photo cannot be uploaded"
+  },
+  "captureVerifiedAt": "Doğrulanma zamanı",
+  "@captureVerifiedAt": {
+    "description": "Verified at label"
+  },
+  "captureVisibilityLabel": "Kimler görebilir?",
+  "@captureVisibilityLabel": {
+    "description": "Content visibility control label"
+  },
+  "captureVisibilityTitle": "Görünürlük",
+  "@captureVisibilityTitle": {
+    "description": "Visibility label"
+  },
+  "captureVisibilityUpdated": "Görünürlük güncellendi.",
+  "@captureVisibilityUpdated": {
+    "description": "Snackbar after a visibility change"
+  },
+  "captureZoomIn": "Yakınlaştır",
+  "@captureZoomIn": {
+    "description": "Zoom in button"
+  },
+  "captureZoomOut": "Uzaklaştır",
+  "@captureZoomOut": {
+    "description": "Zoom out button"
+  },
+  "commonAnonymousUser": "Anonim kullanıcı",
+  "@commonAnonymousUser": {
+    "description": "Shown instead of a user that is not available"
+  },
+  "commonAppName": "Circuif",
+  "@commonAppName": {
+    "description": "Application name shown on splash and auth screens"
+  },
+  "commonAvatarSemantics": "{name} profil fotoğrafı",
+  "@commonAvatarSemantics": {
+    "description": "Accessibility label of an avatar",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "commonBack": "Geri",
+  "@commonBack": {
+    "description": "Generic back button"
+  },
+  "commonCancel": "İptal",
+  "@commonCancel": {
+    "description": "Generic cancel button"
+  },
+  "commonCaptureSemantics": "Gözlem ekle",
+  "@commonCaptureSemantics": {
+    "description": "Accessibility label of the capture tab"
+  },
+  "commonCaptureTitle": "Gözlem ekle",
+  "@commonCaptureTitle": {
+    "description": "Title of the capture tab root"
+  },
+  "commonCharactersLeft": "{count} karakter kaldı",
+  "@commonCharactersLeft": {
+    "description": "Counter under text fields with a length limit",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "commonClose": "Kapat",
+  "@commonClose": {
+    "description": "Generic close button"
+  },
+  "commonConfigErrorMessage": "Sunucu adresi geçerli değil. Uygulamayı doğru sunucu adresiyle yeniden derle.",
+  "@commonConfigErrorMessage": {
+    "description": "Message of the configuration error screen"
+  },
+  "commonConfigErrorTitle": "Uygulama yapılandırması hatalı",
+  "@commonConfigErrorTitle": {
+    "description": "Title of the configuration error screen"
+  },
+  "commonConfirmTitle": "Emin misin?",
+  "@commonConfirmTitle": {
+    "description": "Default title of confirmation dialogs"
+  },
+  "commonContinue": "Devam et",
+  "@commonContinue": {
+    "description": "Generic continue button"
+  },
+  "commonDelete": "Sil",
+  "@commonDelete": {
+    "description": "Generic delete button"
+  },
+  "commonDismiss": "Kapat",
+  "@commonDismiss": {
+    "description": "Tooltip of a button that dismisses a banner"
+  },
+  "commonEdit": "Düzenle",
+  "@commonEdit": {
+    "description": "Generic edit button"
+  },
+  "commonEmailLabel": "E-posta",
+  "@commonEmailLabel": {
+    "description": "Label of e-mail fields"
+  },
+  "commonEmptyMessage": "İçerik eklendiğinde burada görünecek.",
+  "@commonEmptyMessage": {
+    "description": "Default message of empty states"
+  },
+  "commonEmptyTitle": "Burada henüz bir şey yok",
+  "@commonEmptyTitle": {
+    "description": "Default title of empty states"
+  },
+  "commonEndOfList": "Hepsi bu kadar",
+  "@commonEndOfList": {
+    "description": "Shown below the last item of a list"
+  },
+  "commonEndemic": "Endemik",
+  "@commonEndemic": {
+    "description": "Chip for endemic species"
+  },
+  "commonErrorLoadMore": "Devamı yüklenemedi.",
+  "@commonErrorLoadMore": {
+    "description": "Inline error row when the next page of a list fails"
+  },
+  "commonErrorTitle": "Bir sorun oluştu",
+  "@commonErrorTitle": {
+    "description": "Title of the full-screen error state"
+  },
+  "commonFeedTitle": "Akış",
+  "@commonFeedTitle": {
+    "description": "Title of the feed tab root"
+  },
+  "commonGoHome": "Ana sayfaya dön",
+  "@commonGoHome": {
+    "description": "Button that returns to the feed"
+  },
+  "commonHidePassword": "Şifreyi gizle",
+  "@commonHidePassword": {
+    "description": "Tooltip of the password visibility toggle (visible state)"
+  },
+  "commonLoading": "Yükleniyor…",
+  "@commonLoading": {
+    "description": "Accessibility label of loading indicators"
+  },
+  "commonLoadingMore": "Daha fazlası yükleniyor…",
+  "@commonLoadingMore": {
+    "description": "Accessibility label of the next-page loading row"
+  },
+  "commonLoginTitle": "Giriş yap",
+  "@commonLoginTitle": {
+    "description": "Title of the login screen"
+  },
+  "commonMapTitle": "Harita",
+  "@commonMapTitle": {
+    "description": "Title of the map tab root"
+  },
+  "commonMessagesTitle": "Mesajlar",
+  "@commonMessagesTitle": {
+    "description": "Title of the messages tab root"
+  },
+  "commonNavNotifications": "Bildirimler",
+  "@commonNavNotifications": {
+    "description": "Tooltip of the notification bell in the feed and map app bars"
+  },
+  "commonNavSpecies": "Tür ansiklopedisi",
+  "@commonNavSpecies": {
+    "description": "Tooltip of the encyclopedia action in the feed and map app bars"
+  },
+  "commonNo": "Hayır",
+  "@commonNo": {
+    "description": "Generic no answer"
+  },
+  "commonNotFoundTitle": "Sayfa bulunamadı",
+  "@commonNotFoundTitle": {
+    "description": "Title of the screen for unknown routes"
+  },
+  "commonOfflineBanner": "Çevrimdışısın. Gösterilen bilgiler güncel olmayabilir.",
+  "@commonOfflineBanner": {
+    "description": "Banner shown when a refresh fails after data was loaded"
+  },
+  "commonOk": "Tamam",
+  "@commonOk": {
+    "description": "Generic confirm button"
+  },
+  "commonPasswordLabel": "Şifre",
+  "@commonPasswordLabel": {
+    "description": "Label of password fields"
+  },
+  "commonPhotoProcessing": "Fotoğraf hazırlanıyor",
+  "@commonPhotoProcessing": {
+    "description": "Placeholder while a photo has no URL yet"
+  },
+  "commonPhotoUnavailable": "Fotoğraf yüklenemedi",
+  "@commonPhotoUnavailable": {
+    "description": "Placeholder when a photo fails to load"
+  },
+  "commonProfileTitle": "Profil",
+  "@commonProfileTitle": {
+    "description": "Title of the own profile tab root"
+  },
+  "commonProtected": "Koruma altında",
+  "@commonProtected": {
+    "description": "Chip for protected species"
+  },
+  "commonPullToRefresh": "Yenilemek için aşağı çek",
+  "@commonPullToRefresh": {
+    "description": "Accessibility hint of refreshable lists"
+  },
+  "commonRegisterTitle": "Kayıt ol",
+  "@commonRegisterTitle": {
+    "description": "Title of the register screen"
+  },
+  "commonRetry": "Tekrar dene",
+  "@commonRetry": {
+    "description": "Retry button of error states"
+  },
+  "commonSave": "Kaydet",
+  "@commonSave": {
+    "description": "Generic save button"
+  },
+  "commonSend": "Gönder",
+  "@commonSend": {
+    "description": "Generic send button"
+  },
+  "commonShowMore": "Daha fazla göster",
+  "@commonShowMore": {
+    "description": "Expands truncated content"
+  },
+  "commonShowPassword": "Şifreyi göster",
+  "@commonShowPassword": {
+    "description": "Tooltip of the password visibility toggle (hidden state)"
+  },
+  "commonSignInFailed": "Giriş yapılamadı. Bilgilerini kontrol edip tekrar dene.",
+  "@commonSignInFailed": {
+    "description": "Generic sign-in failure"
+  },
+  "commonSignOut": "Çıkış yap",
+  "@commonSignOut": {
+    "description": "Signs the user out on this device"
+  },
+  "commonSplashRestoring": "Oturumun açılıyor…",
+  "@commonSplashRestoring": {
+    "description": "Splash screen text while the session is restored"
+  },
+  "commonTabCapture": "Ekle",
+  "@commonTabCapture": {
+    "description": "Bottom navigation tab: capture"
+  },
+  "commonTabFeed": "Akış",
+  "@commonTabFeed": {
+    "description": "Bottom navigation tab: feed"
+  },
+  "commonTabMap": "Harita",
+  "@commonTabMap": {
+    "description": "Bottom navigation tab: map"
+  },
+  "commonTabMessages": "Mesajlar",
+  "@commonTabMessages": {
+    "description": "Bottom navigation tab: messages"
+  },
+  "commonTabProfile": "Profil",
+  "@commonTabProfile": {
+    "description": "Bottom navigation tab: profile"
+  },
+  "commonTimeDaysAgo": "{days} gün önce",
+  "@commonTimeDaysAgo": {
+    "description": "Relative time in days",
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "commonTimeHoursAgo": "{hours} sa önce",
+  "@commonTimeHoursAgo": {
+    "description": "Relative time in hours",
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "commonTimeJustNow": "az önce",
+  "@commonTimeJustNow": {
+    "description": "Relative time under one minute"
+  },
+  "commonTimeMinutesAgo": "{minutes} dk önce",
+  "@commonTimeMinutesAgo": {
+    "description": "Relative time in minutes",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "commonUnreadBadgeSemantics": "{count} okunmamış",
+  "@commonUnreadBadgeSemantics": {
+    "description": "Accessibility label of an unread count badge",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "commonYes": "Evet",
+  "@commonYes": {
+    "description": "Generic yes answer"
+  },
+  "coreAccountClosed": "Hesabın bu cihazda kapatıldı.",
+  "@coreAccountClosed": {
+    "description": "Shown on login after freeze or delete"
+  },
+  "coreConfigInsecureBaseUrl": "Yayın sürümünde yalnızca https sunucu adresi kullanılabilir.",
+  "@coreConfigInsecureBaseUrl": {
+    "description": "Configuration error"
+  },
+  "coreConfigMalformedBaseUrl": "Sunucu adresi geçersiz. Adres yalnızca şema, alan adı ve bağlantı noktasından oluşmalı.",
+  "@coreConfigMalformedBaseUrl": {
+    "description": "Configuration error"
+  },
+  "coreConfigMissingBaseUrl": "Sunucu adresi ayarlanmamış. Uygulamayı CIRCUIF_API_BASE_URL ile yeniden derle.",
+  "@coreConfigMissingBaseUrl": {
+    "description": "Configuration error"
+  },
+  "coreDeletedUser": "Kullanıcı",
+  "@coreDeletedUser": {
+    "description": "Neutral chip for a null user"
+  },
+  "coreErrorAccountBanned": "Hesabın topluluk kurallarını ihlal ettiği için kapatıldı.",
+  "@coreErrorAccountBanned": {
+    "description": "403 account_banned"
+  },
+  "coreErrorAccountFrozen": "Hesabın dondurulmuş. Yeniden etkinleştirerek giriş yapabilirsin.",
+  "@coreErrorAccountFrozen": {
+    "description": "403 account_frozen"
+  },
+  "coreErrorCameraPermission": "Kamera izni verilmedi. Ayarlardan izin verebilirsin.",
+  "@coreErrorCameraPermission": {
+    "description": "Camera permission denied"
+  },
+  "coreErrorCameraUnavailable": "Kamera açılamadı.",
+  "@coreErrorCameraUnavailable": {
+    "description": "Camera could not be opened"
+  },
+  "coreErrorCancelled": "İşlem iptal edildi.",
+  "@coreErrorCancelled": {
+    "description": "Request cancelled"
+  },
+  "coreErrorContentRejected": "Bu içerik topluluk kurallarına uymuyor.",
+  "@coreErrorContentRejected": {
+    "description": "422 content_rejected"
+  },
+  "coreErrorEmailTaken": "Bu e-posta adresiyle zaten bir hesap var. Giriş yapmayı dene.",
+  "@coreErrorEmailTaken": {
+    "description": "409 email_taken"
+  },
+  "coreErrorForbidden": "Bu işlem için yetkin yok.",
+  "@coreErrorForbidden": {
+    "description": "403 permission_denied"
+  },
+  "coreErrorGeneric": "İşlem tamamlanamadı.",
+  "@coreErrorGeneric": {
+    "description": "Any other code"
+  },
+  "coreErrorInvalidCredentials": "E-posta veya şifre hatalı.",
+  "@coreErrorInvalidCredentials": {
+    "description": "401 invalid_credentials"
+  },
+  "coreErrorInvalidEmail": "Geçerli bir e-posta adresi gir.",
+  "@coreErrorInvalidEmail": {
+    "description": "422 invalid_email"
+  },
+  "coreErrorInvalidInput": "Gönderilen bilgiler geçersiz.",
+  "@coreErrorInvalidInput": {
+    "description": "422 request_validation_failed"
+  },
+  "coreErrorInvalidObservedAt": "Gözlem zamanı geçersiz.",
+  "@coreErrorInvalidObservedAt": {
+    "description": "422 invalid_observed_at"
+  },
+  "coreErrorInvalidPassword": "Şifre yanlış.",
+  "@coreErrorInvalidPassword": {
+    "description": "403 invalid_password"
+  },
+  "coreErrorInvalidSearchQuery": "Aramak için en az 2 harf veya rakam yaz.",
+  "@coreErrorInvalidSearchQuery": {
+    "description": "422 invalid_search_query"
+  },
+  "coreErrorMediaAlreadyUsed": "Bu fotoğraf zaten kullanıldı; yeniden yükleniyor.",
+  "@coreErrorMediaAlreadyUsed": {
+    "description": "409 media_already_used"
+  },
+  "coreErrorNetwork": "Bağlantı kurulamadı. İnternet bağlantını kontrol edip tekrar dene.",
+  "@coreErrorNetwork": {
+    "description": "No connection"
+  },
+  "coreErrorNotFound": "Aradığın içerik bulunamadı.",
+  "@coreErrorNotFound": {
+    "description": "404"
+  },
+  "coreErrorObservationNotFound": "Gözlem bulunamadı veya artık görünmüyor.",
+  "@coreErrorObservationNotFound": {
+    "description": "404 observation_not_found"
+  },
+  "coreErrorRateLimited": "Çok fazla istek gönderildi. {seconds} saniye sonra tekrar dene.",
+  "@coreErrorRateLimited": {
+    "description": "429 with countdown",
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "coreErrorRateLimitedHours": "Çok fazla istek gönderildi. {hours} saat sonra tekrar dene.",
+  "@coreErrorRateLimitedHours": {
+    "description": "429 with a wait of 2 hours or more (daily limits)",
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "coreErrorRateLimitedMinutes": "Çok fazla istek gönderildi. {minutes} dakika sonra tekrar dene.",
+  "@coreErrorRateLimitedMinutes": {
+    "description": "429 with a wait of 2 minutes up to 2 hours",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "coreErrorServer": "Beklenmeyen bir sorun oluştu. Lütfen biraz sonra tekrar dene.",
+  "@coreErrorServer": {
+    "description": "500/502/503/504"
+  },
+  "coreErrorSpeciesNotFound": "Tür bulunamadı.",
+  "@coreErrorSpeciesNotFound": {
+    "description": "404 species_not_found"
+  },
+  "coreErrorStaleList": "Liste değişti; baştan yükleniyor.",
+  "@coreErrorStaleList": {
+    "description": "invalid_cursor or feed_expired"
+  },
+  "coreErrorTimeout": "Sunucu yanıt vermedi. Lütfen tekrar dene.",
+  "@coreErrorTimeout": {
+    "description": "Timeout"
+  },
+  "coreErrorUnknownSpecies": "Seçilen tür artık kullanılamıyor.",
+  "@coreErrorUnknownSpecies": {
+    "description": "422 unknown_species or species_category_mismatch"
+  },
+  "coreErrorUnsupportedImage": "Bu fotoğraf biçimi desteklenmiyor.",
+  "@coreErrorUnsupportedImage": {
+    "description": "422 unsupported_content_type or invalid_image"
+  },
+  "coreErrorUploadFailed": "Fotoğraf yüklenemedi. Lütfen tekrar dene.",
+  "@coreErrorUploadFailed": {
+    "description": "Storage POST failed"
+  },
+  "coreErrorUploadTooLarge": "Fotoğraf çok büyük.",
+  "@coreErrorUploadTooLarge": {
+    "description": "422 upload_too_large"
+  },
+  "coreErrorUserNotFound": "Kullanıcı bulunamadı.",
+  "@coreErrorUserNotFound": {
+    "description": "404 user_not_found"
+  },
+  "coreErrorUsernameTaken": "Bu kullanıcı adı alınmış.",
+  "@coreErrorUsernameTaken": {
+    "description": "409 username_taken"
+  },
+  "coreErrorWeakPassword": "Şifre yeterince güçlü değil.",
+  "@coreErrorWeakPassword": {
+    "description": "422 weak_password"
+  },
+  "coreLocationExact": "Tam konum",
+  "@coreLocationExact": {
+    "description": "LocationVisibility exact"
+  },
+  "coreLocationGeneralized": "Yaklaşık konum",
+  "@coreLocationGeneralized": {
+    "description": "LocationVisibility generalized"
+  },
+  "coreLocationHidden": "Konum gizli",
+  "@coreLocationHidden": {
+    "description": "Shown instead of a map for hidden locations"
+  },
+  "coreLocationHide": "Konumu gizle",
+  "@coreLocationHide": {
+    "description": "LocationVisibility hidden as a choice"
+  },
+  "coreLocationSourceDevice": "Cihaz konumundan",
+  "@coreLocationSourceDevice": {
+    "description": "LocationSource device_gps"
+  },
+  "coreLocationSourceExif": "Fotoğraftan",
+  "@coreLocationSourceExif": {
+    "description": "LocationSource exif"
+  },
+  "coreLocationSourceManual": "Haritadan seçildi",
+  "@coreLocationSourceManual": {
+    "description": "LocationSource manual"
+  },
+  "coreRejectionDuplicate": "Kopya fotoğraf",
+  "@coreRejectionDuplicate": {
+    "description": "RejectionReason duplicate"
+  },
+  "coreRejectionInappropriate": "Uygunsuz içerik",
+  "@coreRejectionInappropriate": {
+    "description": "RejectionReason inappropriate"
+  },
+  "coreRejectionLowQuality": "Düşük fotoğraf kalitesi",
+  "@coreRejectionLowQuality": {
+    "description": "RejectionReason low_quality"
+  },
+  "coreRejectionMisidentified": "Yanlış tanımlama",
+  "@coreRejectionMisidentified": {
+    "description": "RejectionReason misidentified"
+  },
+  "coreRejectionNotNature": "Doğa gözlemi değil",
+  "@coreRejectionNotNature": {
+    "description": "RejectionReason not_nature"
+  },
+  "coreRejectionOther": "Diğer",
+  "@coreRejectionOther": {
+    "description": "RejectionReason other"
+  },
+  "coreRejectionOutOfRange": "Türün yayılış alanı dışında",
+  "@coreRejectionOutOfRange": {
+    "description": "RejectionReason out_of_range"
+  },
+  "coreRoleExpert": "Uzman",
+  "@coreRoleExpert": {
+    "description": "UserRole expert chip"
+  },
+  "coreRoleModerator": "Moderatör",
+  "@coreRoleModerator": {
+    "description": "UserRole moderator chip"
+  },
+  "coreSessionEnded": "Oturumun sona erdi. Lütfen tekrar giriş yap.",
+  "@coreSessionEnded": {
+    "description": "Shown on login after a forced logout"
+  },
+  "coreSessionEndedSecurity": "Güvenlik nedeniyle oturumun kapatıldı. Lütfen tekrar giriş yap.",
+  "@coreSessionEndedSecurity": {
+    "description": "Shown on login after refresh token reuse"
+  },
+  "coreStatusExpertReview": "Uzman incelemesinde",
+  "@coreStatusExpertReview": {
+    "description": "ObservationStatus expert_review"
+  },
+  "coreStatusPending": "Sırada",
+  "@coreStatusPending": {
+    "description": "ObservationStatus pending"
+  },
+  "coreStatusProcessing": "İnceleniyor",
+  "@coreStatusProcessing": {
+    "description": "ObservationStatus processing"
+  },
+  "coreStatusRejected": "Reddedildi",
+  "@coreStatusRejected": {
+    "description": "ObservationStatus rejected"
+  },
+  "coreStatusVerified": "Doğrulandı",
+  "@coreStatusVerified": {
+    "description": "ObservationStatus verified"
+  },
+  "coreUnknownValue": "Bilinmiyor",
+  "@coreUnknownValue": {
+    "description": "Unknown enum value"
+  },
+  "coreVerificationAutomatic": "Otomatik doğrulama",
+  "@coreVerificationAutomatic": {
+    "description": "VerificationMethod automatic"
+  },
+  "coreVerificationCommunity": "Topluluk onayı",
+  "@coreVerificationCommunity": {
+    "description": "VerificationMethod community"
+  },
+  "coreVerificationExpert": "Uzman onayı",
+  "@coreVerificationExpert": {
+    "description": "VerificationMethod expert"
+  },
+  "coreVisibilityFollowers": "Takipçiler",
+  "@coreVisibilityFollowers": {
+    "description": "ContentVisibility followers"
+  },
+  "coreVisibilityPrivate": "Yalnızca ben",
+  "@coreVisibilityPrivate": {
+    "description": "ContentVisibility private"
+  },
+  "coreVisibilityPublic": "Herkese açık",
+  "@coreVisibilityPublic": {
+    "description": "ContentVisibility public"
+  },
+  "coreWeakPasswordContainsEmail": "Şifre e-posta adresinin bir bölümünü içeremez.",
+  "@coreWeakPasswordContainsEmail": {
+    "description": "weak_password issue contains_email"
+  },
+  "coreWeakPasswordRepetitive": "Şifre aynı karakterin tekrarından oluşamaz.",
+  "@coreWeakPasswordRepetitive": {
+    "description": "weak_password issue repetitive"
+  },
+  "coreWeakPasswordSequential": "Şifre ardışık karakterlerden oluşamaz.",
+  "@coreWeakPasswordSequential": {
+    "description": "weak_password issue sequential"
+  },
+  "coreWeakPasswordTooCommon": "Bu şifre çok yaygın; daha özgün bir şifre seç.",
+  "@coreWeakPasswordTooCommon": {
+    "description": "weak_password issue too_common"
+  },
+  "coreWeakPasswordTooLong": "Şifre en fazla 256 karakter olabilir.",
+  "@coreWeakPasswordTooLong": {
+    "description": "weak_password issue too_long"
+  },
+  "coreWeakPasswordTooShort": "Şifre en az 10 karakter olmalı.",
+  "@coreWeakPasswordTooShort": {
+    "description": "weak_password issue too_short"
+  },
+  "feedBookmark": "Kaydet",
+  "@feedBookmark": {
+    "description": "Bookmark button"
+  },
+  "feedBookmarked": "Kaydedilenlere eklendi.",
+  "@feedBookmarked": {
+    "description": "Snackbar after bookmarking"
+  },
+  "feedCancelReply": "Yanıtı iptal et",
+  "@feedCancelReply": {
+    "description": "Cancels replying"
+  },
+  "feedCommentDeleted": "Yorum silindi.",
+  "@feedCommentDeleted": {
+    "description": "Snackbar after deleting a comment"
+  },
+  "feedCommentHeld": "Yorumun inceleniyor; onaylanınca herkes görebilecek.",
+  "@feedCommentHeld": {
+    "description": "Snackbar for a held comment"
+  },
+  "feedCommentHint": "Yorum yaz…",
+  "@feedCommentHint": {
+    "description": "Comment field hint"
+  },
+  "feedCommentsButton": "Yorumlar",
+  "@feedCommentsButton": {
+    "description": "Comments button on a post card"
+  },
+  "feedCommentsEmpty": "Henüz yorum yok. İlk yorumu sen yaz.",
+  "@feedCommentsEmpty": {
+    "description": "No comments yet"
+  },
+  "feedCommentsTitle": "Yorumlar",
+  "@feedCommentsTitle": {
+    "description": "Comments section title"
+  },
+  "feedComposeAddPhoto": "Fotoğraf ekle",
+  "@feedComposeAddPhoto": {
+    "description": "Adds a photo from the gallery"
+  },
+  "feedComposeBodyLabel": "Ne paylaşmak istersin?",
+  "@feedComposeBodyLabel": {
+    "description": "Note text field label"
+  },
+  "feedComposeCaptionLabel": "Açıklama (isteğe bağlı)",
+  "@feedComposeCaptionLabel": {
+    "description": "Photo caption field label"
+  },
+  "feedComposeInvalidPost": "Gönderi geçersiz. Not için metin, fotoğraf gönderisi için 1-4 fotoğraf gerekir.",
+  "@feedComposeInvalidPost": {
+    "description": "422 invalid_post"
+  },
+  "feedComposeNeedPhoto": "En az bir fotoğraf ekle.",
+  "@feedComposeNeedPhoto": {
+    "description": "Validation: photo post without photos"
+  },
+  "feedComposeNeedText": "Bir metin yaz.",
+  "@feedComposeNeedText": {
+    "description": "Validation: empty note"
+  },
+  "feedComposeNote": "Not",
+  "@feedComposeNote": {
+    "description": "Note post kind"
+  },
+  "feedComposePhoto": "Fotoğraf",
+  "@feedComposePhoto": {
+    "description": "Photo post kind"
+  },
+  "feedComposePhotoLimit": "En fazla 4 fotoğraf ekleyebilirsin.",
+  "@feedComposePhotoLimit": {
+    "description": "Photo limit hint"
+  },
+  "feedComposePublished": "Gönderin paylaşıldı.",
+  "@feedComposePublished": {
+    "description": "Snackbar after publishing"
+  },
+  "feedComposeRemovePhoto": "Fotoğrafı kaldır",
+  "@feedComposeRemovePhoto": {
+    "description": "Removes a picked photo"
+  },
+  "feedComposeSubmit": "Paylaş",
+  "@feedComposeSubmit": {
+    "description": "Publish button"
+  },
+  "feedComposeTitle": "Yeni gönderi",
+  "@feedComposeTitle": {
+    "description": "Compose screen title"
+  },
+  "feedComposeTooltip": "Gönderi paylaş",
+  "@feedComposeTooltip": {
+    "description": "Feed app bar button to create a post"
+  },
+  "feedComposeUploading": "Fotoğraflar yükleniyor ({done}/{total})",
+  "@feedComposeUploading": {
+    "description": "Upload progress",
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "feedComposeVisibility": "Kimler görebilir?",
+  "@feedComposeVisibility": {
+    "description": "Visibility selector label"
+  },
+  "feedDeleteCommentMessage": "Bu yorum kalıcı olarak silinecek.",
+  "@feedDeleteCommentMessage": {
+    "description": "Delete comment dialog message"
+  },
+  "feedDeleteCommentTitle": "Yorum silinsin mi?",
+  "@feedDeleteCommentTitle": {
+    "description": "Delete comment dialog title"
+  },
+  "feedDeletePostMessage": "Gönderi ve yorumları kalıcı olarak silinecek.",
+  "@feedDeletePostMessage": {
+    "description": "Delete post dialog message"
+  },
+  "feedDeletePostTitle": "Gönderi silinsin mi?",
+  "@feedDeletePostTitle": {
+    "description": "Delete post dialog title"
+  },
+  "feedEditNoChanges": "Değiştirilecek bir şey yok.",
+  "@feedEditNoChanges": {
+    "description": "Edit without changes"
+  },
+  "feedEditSaved": "Değişiklikler kaydedildi.",
+  "@feedEditSaved": {
+    "description": "Snackbar after editing"
+  },
+  "feedEditTitle": "Gönderiyi düzenle",
+  "@feedEditTitle": {
+    "description": "Edit post screen title"
+  },
+  "feedEdited": "düzenlendi",
+  "@feedEdited": {
+    "description": "Marker of an edited post"
+  },
+  "feedEmptyExplore": "Şimdilik paylaşılan bir gözlem yok.",
+  "@feedEmptyExplore": {
+    "description": "Empty explore feed message"
+  },
+  "feedEmptyExploreTitle": "Keşfedilecek bir şey yok",
+  "@feedEmptyExploreTitle": {
+    "description": "Empty explore feed title"
+  },
+  "feedEmptyHome": "Henüz akışında bir şey yok. İlk gözlemini ekle ya da Keşfet sekmesine göz at.",
+  "@feedEmptyHome": {
+    "description": "Empty home feed message"
+  },
+  "feedEmptyHomeAction": "Gözlem ekle",
+  "@feedEmptyHomeAction": {
+    "description": "Empty home feed button to capture"
+  },
+  "feedEmptyHomeTitle": "Akışın henüz boş",
+  "@feedEmptyHomeTitle": {
+    "description": "Empty home feed title"
+  },
+  "feedHeldInfo": "Gönderin inceleniyor; onaylanınca herkes görebilecek.",
+  "@feedHeldInfo": {
+    "description": "Explanation of a held post"
+  },
+  "feedHeldLabel": "İncelemede",
+  "@feedHeldLabel": {
+    "description": "Label of a post held for moderation (author only)"
+  },
+  "feedHideReplies": "Yanıtları gizle",
+  "@feedHideReplies": {
+    "description": "Collapses replies"
+  },
+  "feedInvalidParent": "Bu yoruma yanıt verilemiyor.",
+  "@feedInvalidParent": {
+    "description": "422 invalid_parent"
+  },
+  "feedLike": "Beğen",
+  "@feedLike": {
+    "description": "Like button"
+  },
+  "feedObservedOn": "Gözlem: {date}",
+  "@feedObservedOn": {
+    "description": "Observation date on cards",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "feedOpenObservation": "Gözlemi aç",
+  "@feedOpenObservation": {
+    "description": "Semantics of the observation photo"
+  },
+  "feedPhotoPosition": "{index}/{count}",
+  "@feedPhotoPosition": {
+    "description": "Photo position indicator",
+    "placeholders": {
+      "index": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "feedPostDeleted": "Gönderi silindi.",
+  "@feedPostDeleted": {
+    "description": "Snackbar after deleting a post"
+  },
+  "feedPostGone": "Bu içerik artık mevcut değil.",
+  "@feedPostGone": {
+    "description": "A post or comment answered 404"
+  },
+  "feedPostMenu": "Gönderi seçenekleri",
+  "@feedPostMenu": {
+    "description": "Overflow menu of an own post"
+  },
+  "feedPostTitle": "Gönderi",
+  "@feedPostTitle": {
+    "description": "Post detail title"
+  },
+  "feedRateLimitEnded": "Bekleme süresi doldu. Şimdi tekrar deneyebilirsin.",
+  "@feedRateLimitEnded": {
+    "description": "Feed error text after a 429 wait has run out; the retry button is enabled again"
+  },
+  "feedReadMore": "Devamı",
+  "@feedReadMore": {
+    "description": "Expands a long post text"
+  },
+  "feedRefreshed": "Akış yenilendi",
+  "@feedRefreshed": {
+    "description": "Snackbar after the feed snapshot expired"
+  },
+  "feedRemovedLabel": "Kaldırıldı",
+  "@feedRemovedLabel": {
+    "description": "Label of a post removed by moderators (author only)"
+  },
+  "feedRemovedNoReason": "Bu gönderi moderatörler tarafından kaldırıldı.",
+  "@feedRemovedNoReason": {
+    "description": "Removed post without a reason"
+  },
+  "feedRemovedReason": "Bu gönderi kaldırıldı: {reason}",
+  "@feedRemovedReason": {
+    "description": "Moderation reason of a removed post",
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "feedReply": "Yanıtla",
+  "@feedReply": {
+    "description": "Reply action on a top-level comment"
+  },
+  "feedReplyHint": "Yanıt yaz…",
+  "@feedReplyHint": {
+    "description": "Reply field hint"
+  },
+  "feedReplyingTo": "{name} kişisine yanıt veriyorsun",
+  "@feedReplyingTo": {
+    "description": "Reply target banner",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "feedReportComment": "Şikayet et",
+  "@feedReportComment": {
+    "description": "Action reporting another user's comment"
+  },
+  "feedReportPost": "Şikayet et",
+  "@feedReportPost": {
+    "description": "Menu item reporting another user's post"
+  },
+  "feedSavedAll": "Tümü",
+  "@feedSavedAll": {
+    "description": "Saved filter: all"
+  },
+  "feedSavedEmpty": "Beğendiğin gönderileri ve türleri kaydet, burada bulursun.",
+  "@feedSavedEmpty": {
+    "description": "Empty saved list message"
+  },
+  "feedSavedEmptyTitle": "Kaydedilen bir şey yok",
+  "@feedSavedEmptyTitle": {
+    "description": "Empty saved list title"
+  },
+  "feedSavedPosts": "Gönderiler",
+  "@feedSavedPosts": {
+    "description": "Saved filter: posts"
+  },
+  "feedSavedRemove": "Kaldır",
+  "@feedSavedRemove": {
+    "description": "Removes a saved item"
+  },
+  "feedSavedRemoved": "Kaydedilenlerden çıkarıldı.",
+  "@feedSavedRemoved": {
+    "description": "Snackbar after removing a saved item"
+  },
+  "feedSavedSpecies": "Türler",
+  "@feedSavedSpecies": {
+    "description": "Saved filter: species"
+  },
+  "feedSavedTitle": "Kaydedilenler",
+  "@feedSavedTitle": {
+    "description": "Saved items screen title"
+  },
+  "feedSavedTooltip": "Kaydedilenler",
+  "@feedSavedTooltip": {
+    "description": "Feed app bar button to saved items"
+  },
+  "feedSavedUnavailable": "Bu içerik artık görüntülenemiyor.",
+  "@feedSavedUnavailable": {
+    "description": "Saved post no longer visible"
+  },
+  "feedShowReplies": "Yanıtları göster ({count})",
+  "@feedShowReplies": {
+    "description": "Expands replies",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "feedTabExplore": "Keşfet",
+  "@feedTabExplore": {
+    "description": "Explore feed tab"
+  },
+  "feedTabHome": "Senin için",
+  "@feedTabHome": {
+    "description": "Home feed tab"
+  },
+  "feedUnbookmark": "Kaydedilenlerden çıkar",
+  "@feedUnbookmark": {
+    "description": "Remove bookmark button"
+  },
+  "feedUnlike": "Beğeniyi geri al",
+  "@feedUnlike": {
+    "description": "Unlike button"
+  },
+  "hubAllCategories": "Tüm kategoriler",
+  "@hubAllCategories": {
+    "description": "Contest without category restriction"
+  },
+  "hubAnnouncementKindContest": "Yarışma",
+  "@hubAnnouncementKindContest": {
+    "description": "Announcement kind contest"
+  },
+  "hubAnnouncementKindEvent": "Etkinlik",
+  "@hubAnnouncementKindEvent": {
+    "description": "Announcement kind event"
+  },
+  "hubAnnouncementKindMaintenance": "Bakım",
+  "@hubAnnouncementKindMaintenance": {
+    "description": "Announcement kind maintenance"
+  },
+  "hubAnnouncementKindOther": "Duyuru",
+  "@hubAnnouncementKindOther": {
+    "description": "Unknown announcement kind"
+  },
+  "hubAnnouncementKindSystem": "Sistem",
+  "@hubAnnouncementKindSystem": {
+    "description": "Announcement kind system"
+  },
+  "hubAnnouncementNotFound": "Duyuru bulunamadı.",
+  "@hubAnnouncementNotFound": {
+    "description": "404 announcement_not_found"
+  },
+  "hubAnnouncementTitle": "Duyuru",
+  "@hubAnnouncementTitle": {
+    "description": "Title of the announcement detail screen"
+  },
+  "hubAnnouncementsEmpty": "Henüz duyuru yok.",
+  "@hubAnnouncementsEmpty": {
+    "description": "Empty announcements"
+  },
+  "hubBadgeTierBronze": "Bronz",
+  "@hubBadgeTierBronze": {
+    "description": "Badge tier bronze"
+  },
+  "hubBadgeTierGold": "Altın",
+  "@hubBadgeTierGold": {
+    "description": "Badge tier gold"
+  },
+  "hubBadgeTierPlatinum": "Platin",
+  "@hubBadgeTierPlatinum": {
+    "description": "Badge tier platinum"
+  },
+  "hubBadgeTierSilver": "Gümüş",
+  "@hubBadgeTierSilver": {
+    "description": "Badge tier silver"
+  },
+  "hubBadgeTierSpecial": "Özel",
+  "@hubBadgeTierSpecial": {
+    "description": "Badge tier special or unknown"
+  },
+  "hubCategoriesLabel": "Kategoriler: {names}",
+  "@hubCategoriesLabel": {
+    "description": "Contest categories line",
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "hubContestClosed": "Bu yarışmaya artık katılım yapılamıyor.",
+  "@hubContestClosed": {
+    "description": "409 contest_closed on join"
+  },
+  "hubContestNotFound": "Yarışma bulunamadı.",
+  "@hubContestNotFound": {
+    "description": "404 contest_not_found"
+  },
+  "hubContestStatusActive": "Devam ediyor",
+  "@hubContestStatusActive": {
+    "description": "Contest status active"
+  },
+  "hubContestStatusArchived": "Arşivde",
+  "@hubContestStatusArchived": {
+    "description": "Contest status archived"
+  },
+  "hubContestStatusFinished": "Sona erdi",
+  "@hubContestStatusFinished": {
+    "description": "Contest status finished"
+  },
+  "hubContestStatusOther": "Taslak",
+  "@hubContestStatusOther": {
+    "description": "Contest status draft or unknown"
+  },
+  "hubContestStatusScheduled": "Yakında",
+  "@hubContestStatusScheduled": {
+    "description": "Contest status scheduled"
+  },
+  "hubContestTitle": "Yarışma",
+  "@hubContestTitle": {
+    "description": "Title of the contest detail screen"
+  },
+  "hubContestsActive": "Aktif",
+  "@hubContestsActive": {
+    "description": "Contests segment: active"
+  },
+  "hubContestsEmptyActive": "Şu anda aktif yarışma yok.",
+  "@hubContestsEmptyActive": {
+    "description": "Empty active contests"
+  },
+  "hubContestsEmptyPast": "Geçmiş yarışma yok.",
+  "@hubContestsEmptyPast": {
+    "description": "Empty past contests"
+  },
+  "hubContestsEmptyUpcoming": "Yakında başlayacak yarışma yok.",
+  "@hubContestsEmptyUpcoming": {
+    "description": "Empty upcoming contests"
+  },
+  "hubContestsPast": "Geçmiş",
+  "@hubContestsPast": {
+    "description": "Contests segment: past"
+  },
+  "hubContestsUpcoming": "Yakında",
+  "@hubContestsUpcoming": {
+    "description": "Contests segment: upcoming"
+  },
+  "hubCountdownDays": "{days} gün {time}",
+  "@hubCountdownDays": {
+    "description": "Countdown longer than a day",
+    "placeholders": {
+      "days": {
+        "type": "int"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "hubCountdownEnds": "Bitmesine",
+  "@hubCountdownEnds": {
+    "description": "Countdown label of an active contest"
+  },
+  "hubCountdownStarts": "Başlamasına",
+  "@hubCountdownStarts": {
+    "description": "Countdown label of a scheduled contest"
+  },
+  "hubDateRange": "{start} - {end}",
+  "@hubDateRange": {
+    "description": "Date range of an event",
+    "placeholders": {
+      "start": {
+        "type": "String"
+      },
+      "end": {
+        "type": "String"
+      }
+    }
+  },
+  "hubDaysLeft": "{count} gün kaldı",
+  "@hubDaysLeft": {
+    "description": "Coarse time left of an active contest",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "hubEndedOn": "Bitiş: {date}",
+  "@hubEndedOn": {
+    "description": "End date of a past contest",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "hubEndemicOnly": "Yalnızca endemik türler",
+  "@hubEndemicOnly": {
+    "description": "Contest counts endemic species only"
+  },
+  "hubEndsSoon": "Bitmek üzere",
+  "@hubEndsSoon": {
+    "description": "Active contest ends within an hour"
+  },
+  "hubEntriesEmpty": "Henüz sayılan gözlemin yok. Yarışma süresince doğrulanan herkese açık gözlemlerin buraya eklenir.",
+  "@hubEntriesEmpty": {
+    "description": "Empty my entries"
+  },
+  "hubEntriesTitle": "Yarışmadaki gözlemlerim",
+  "@hubEntriesTitle": {
+    "description": "Title of my contest entries"
+  },
+  "hubEntryCount": "{count} gözlem",
+  "@hubEntryCount": {
+    "description": "Entry count of a leaderboard row",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "hubEntryCounted": "Sayıldı",
+  "@hubEntryCounted": {
+    "description": "Entry status counted"
+  },
+  "hubEntryDisqualified": "Sayılmadı",
+  "@hubEntryDisqualified": {
+    "description": "Entry status disqualified"
+  },
+  "hubEntryGone": "Gözlem artık mevcut değil",
+  "@hubEntryGone": {
+    "description": "Entry whose observation no longer exists"
+  },
+  "hubEntryPending": "Değerlendiriliyor",
+  "@hubEntryPending": {
+    "description": "Entry status pending"
+  },
+  "hubEntryPoints": "+{points} puan",
+  "@hubEntryPoints": {
+    "description": "Points of a counted entry",
+    "placeholders": {
+      "points": {
+        "type": "String"
+      }
+    }
+  },
+  "hubEventKindBioblitz": "BioBlitz",
+  "@hubEventKindBioblitz": {
+    "description": "Event kind bioblitz"
+  },
+  "hubEventKindCeremony": "Tören",
+  "@hubEventKindCeremony": {
+    "description": "Event kind ceremony"
+  },
+  "hubEventKindFieldTrip": "Arazi gezisi",
+  "@hubEventKindFieldTrip": {
+    "description": "Event kind field_trip"
+  },
+  "hubEventKindOnline": "Çevrim içi",
+  "@hubEventKindOnline": {
+    "description": "Event kind online"
+  },
+  "hubEventKindOther": "Diğer",
+  "@hubEventKindOther": {
+    "description": "Event kind other or unknown"
+  },
+  "hubEventKindWorkshop": "Atölye",
+  "@hubEventKindWorkshop": {
+    "description": "Event kind workshop"
+  },
+  "hubEventNotFound": "Etkinlik bulunamadı.",
+  "@hubEventNotFound": {
+    "description": "404 event_not_found"
+  },
+  "hubEventStatusCancelled": "İptal edildi",
+  "@hubEventStatusCancelled": {
+    "description": "Event status cancelled"
+  },
+  "hubEventStatusCompleted": "Tamamlandı",
+  "@hubEventStatusCompleted": {
+    "description": "Event status completed"
+  },
+  "hubEventStatusOther": "Taslak",
+  "@hubEventStatusOther": {
+    "description": "Event status draft or unknown"
+  },
+  "hubEventStatusPublished": "Yayında",
+  "@hubEventStatusPublished": {
+    "description": "Event status published"
+  },
+  "hubEventTitle": "Etkinlik",
+  "@hubEventTitle": {
+    "description": "Title of the event detail screen"
+  },
+  "hubEventsEmptyPast": "Geçmiş etkinlik yok.",
+  "@hubEventsEmptyPast": {
+    "description": "Empty past events"
+  },
+  "hubEventsEmptyUpcoming": "Yaklaşan etkinlik yok.",
+  "@hubEventsEmptyUpcoming": {
+    "description": "Empty upcoming events"
+  },
+  "hubEventsPast": "Geçmiş",
+  "@hubEventsPast": {
+    "description": "Events segment: past"
+  },
+  "hubEventsUpcoming": "Yaklaşan",
+  "@hubEventsUpcoming": {
+    "description": "Events segment: upcoming"
+  },
+  "hubFinalized": "Sonuçlar açıklandı",
+  "@hubFinalized": {
+    "description": "Finished contest with final results"
+  },
+  "hubFinalizing": "Sonuçlar hesaplanıyor",
+  "@hubFinalizing": {
+    "description": "Finished contest without final results"
+  },
+  "hubGalleryTitle": "Arşiv galerisi",
+  "@hubGalleryTitle": {
+    "description": "Event gallery title"
+  },
+  "hubHiddenParticipant": "Gizli katılımcı",
+  "@hubHiddenParticipant": {
+    "description": "Leaderboard row of a hidden participant"
+  },
+  "hubHoursLeft": "{count} saat kaldı",
+  "@hubHoursLeft": {
+    "description": "Coarse time left of an active contest in hours",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "hubJoin": "Katıl",
+  "@hubJoin": {
+    "description": "Join a contest"
+  },
+  "hubJoined": "Katıldın! Yarışma süresince doğrulanan herkese açık gözlemlerin otomatik olarak sayılır.",
+  "@hubJoined": {
+    "description": "Text after joining a contest"
+  },
+  "hubLeaderboard": "Liderlik tablosu",
+  "@hubLeaderboard": {
+    "description": "Link to the leaderboard"
+  },
+  "hubLeaderboardEmpty": "Henüz sıralamada kimse yok.",
+  "@hubLeaderboardEmpty": {
+    "description": "Empty leaderboard"
+  },
+  "hubLeaderboardFinal": "Kesin sonuçlar",
+  "@hubLeaderboardFinal": {
+    "description": "Leaderboard header when finalized"
+  },
+  "hubLeaderboardLive": "Canlı",
+  "@hubLeaderboardLive": {
+    "description": "Leaderboard header while not finalized"
+  },
+  "hubLinkFailed": "Bağlantı açılamadı.",
+  "@hubLinkFailed": {
+    "description": "A tapped link could not be opened"
+  },
+  "hubLinkedContest": "Bağlı yarışma",
+  "@hubLinkedContest": {
+    "description": "Linked contest card title"
+  },
+  "hubMaxEntries": "Kişi başı en fazla {count} gözlem sayılır",
+  "@hubMaxEntries": {
+    "description": "Per-user entry limit",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "hubMeSummary": "Puanın {score} · Sıran {rank} · {count} gözlem",
+  "@hubMeSummary": {
+    "description": "The user's standing in a contest",
+    "placeholders": {
+      "score": {
+        "type": "String"
+      },
+      "rank": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "hubMyEntries": "Gözlemlerim",
+  "@hubMyEntries": {
+    "description": "Link to my contest entries"
+  },
+  "hubObservedOn": "Gözlem: {date}",
+  "@hubObservedOn": {
+    "description": "Observation date of an entry",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "hubOpenContest": "Yarışmaya git",
+  "@hubOpenContest": {
+    "description": "Button to the linked contest"
+  },
+  "hubOpenEvent": "Etkinliğe git",
+  "@hubOpenEvent": {
+    "description": "Button to the linked event"
+  },
+  "hubParticipants": "{count} katılımcı",
+  "@hubParticipants": {
+    "description": "Number of contest participants",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "hubPinned": "Sabitlendi",
+  "@hubPinned": {
+    "description": "Semantics label of the pin icon"
+  },
+  "hubPoints": "{score} puan",
+  "@hubPoints": {
+    "description": "Score of a leaderboard row",
+    "placeholders": {
+      "score": {
+        "type": "String"
+      }
+    }
+  },
+  "hubPrizeTitle": "Ödül rozeti",
+  "@hubPrizeTitle": {
+    "description": "Prize badge card title"
+  },
+  "hubRegionLabel": "Bölge: {name}",
+  "@hubRegionLabel": {
+    "description": "Contest region line",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "hubRulesTitle": "Katılım şartları",
+  "@hubRulesTitle": {
+    "description": "Expandable contest rules"
+  },
+  "hubScoringEndemicCount": "Endemik tür sayısı",
+  "@hubScoringEndemicCount": {
+    "description": "Contest scoring endemic_count"
+  },
+  "hubScoringLabel": "Puanlama: {rule}",
+  "@hubScoringLabel": {
+    "description": "Scoring rule line",
+    "placeholders": {
+      "rule": {
+        "type": "String"
+      }
+    }
+  },
+  "hubScoringOther": "Puanlama",
+  "@hubScoringOther": {
+    "description": "Unknown contest scoring"
+  },
+  "hubScoringRarityWeighted": "Nadirlik ağırlıklı puan",
+  "@hubScoringRarityWeighted": {
+    "description": "Contest scoring rarity_weighted"
+  },
+  "hubScoringUniqueSpecies": "Farklı tür sayısı",
+  "@hubScoringUniqueSpecies": {
+    "description": "Contest scoring unique_species"
+  },
+  "hubScoringVerifiedCount": "Doğrulanmış gözlem sayısı",
+  "@hubScoringVerifiedCount": {
+    "description": "Contest scoring verified_count"
+  },
+  "hubStartsInDays": "{count} gün sonra başlıyor",
+  "@hubStartsInDays": {
+    "description": "Coarse time until an upcoming contest starts",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "hubStartsInHours": "{count} saat sonra başlıyor",
+  "@hubStartsInHours": {
+    "description": "Coarse time until an upcoming contest starts in hours",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "hubStartsSoon": "Birazdan başlıyor",
+  "@hubStartsSoon": {
+    "description": "Upcoming contest starts within an hour"
+  },
+  "hubTabAnnouncements": "Duyurular",
+  "@hubTabAnnouncements": {
+    "description": "Hub tab: announcements"
+  },
+  "hubTabContests": "Yarışmalar",
+  "@hubTabContests": {
+    "description": "Hub tab: contests"
+  },
+  "hubTabEvents": "Etkinlikler",
+  "@hubTabEvents": {
+    "description": "Hub tab: community events"
+  },
+  "hubTitle": "Etkinlikler",
+  "@hubTitle": {
+    "description": "Title of the events hub"
+  },
+  "hubUnknownSpecies": "Tür belirlenmedi",
+  "@hubUnknownSpecies": {
+    "description": "Entry without species"
+  },
+  "hubValidUntil": "{date} tarihine kadar geçerli",
+  "@hubValidUntil": {
+    "description": "Announcement expiry",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "hubWinner": "Kazandın!",
+  "@hubWinner": {
+    "description": "Winner label"
+  },
+  "hubWinnersTitle": "Kazananlar",
+  "@hubWinnersTitle": {
+    "description": "Winners block title"
+  },
+  "hubYourRank": "Senin sıran: {rank}",
+  "@hubYourRank": {
+    "description": "Pinned footer with the user's rank",
+    "placeholders": {
+      "rank": {
+        "type": "String"
+      }
+    }
+  },
+  "mapApproximateArea": "Yaklaşık konum",
+  "@mapApproximateArea": {
+    "description": "Caption of an observation drawn as an area"
+  },
+  "mapAttributionDefault": "© OpenStreetMap katkıcıları",
+  "@mapAttributionDefault": {
+    "description": "Default tile attribution"
+  },
+  "mapCellTooltip": "Bu bölgede {count} doğrulanmış gözlem",
+  "@mapCellTooltip": {
+    "description": "Tooltip of a tapped heatmap cell",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mapClusterSemantics": "{count} gözlemden oluşan küme",
+  "@mapClusterSemantics": {
+    "description": "Semantics label of a cluster marker",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mapEmpty": "Bu alanda henüz doğrulanmış gözlem yok.",
+  "@mapEmpty": {
+    "description": "Empty viewport"
+  },
+  "mapFilterAllCategories": "Tümü",
+  "@mapFilterAllCategories": {
+    "description": "Category chip that clears the category filter"
+  },
+  "mapFilterAllMonths": "Tüm aylar",
+  "@mapFilterAllMonths": {
+    "description": "Month selector value without a month filter"
+  },
+  "mapFilterMonthLabel": "Ay: {month}",
+  "@mapFilterMonthLabel": {
+    "description": "Month selector with a chosen month",
+    "placeholders": {
+      "month": {
+        "type": "String"
+      }
+    }
+  },
+  "mapFilterSpecies": "Tür seç",
+  "@mapFilterSpecies": {
+    "description": "Button that opens the species picker for the map filter"
+  },
+  "mapFilterSpeciesClear": "Tür filtresini kaldır",
+  "@mapFilterSpeciesClear": {
+    "description": "Tooltip of the button that clears the species filter"
+  },
+  "mapLayerHeatmap": "Yoğunluk",
+  "@mapLayerHeatmap": {
+    "description": "Toggle chip of the heatmap layer"
+  },
+  "mapLayerPoints": "Gözlemler",
+  "@mapLayerPoints": {
+    "description": "Toggle chip of the points and clusters layer"
+  },
+  "mapLegendArea": "Yarı saydam alan: yaklaşık konumlu gözlem",
+  "@mapLegendArea": {
+    "description": "Legend row of a generalized observation area"
+  },
+  "mapLegendButton": "Harita açıklaması",
+  "@mapLegendButton": {
+    "description": "Tooltip of the legend button"
+  },
+  "mapLegendCells": "Bölgeler, merkezleri çevresinde yaklaşık büyüklükte daireler olarak çizilir.",
+  "@mapLegendCells": {
+    "description": "Legend note about cell drawing"
+  },
+  "mapLegendCluster": "Sayılı daire: gözlem kümesi, dokununca yakınlaşır",
+  "@mapLegendCluster": {
+    "description": "Legend row of a cluster"
+  },
+  "mapLegendHeatmap": "Yoğunluk katmanı: bölgedeki doğrulanmış gözlem sayısı",
+  "@mapLegendHeatmap": {
+    "description": "Legend row of the heatmap gradient"
+  },
+  "mapLegendHigh": "Çok",
+  "@mapLegendHigh": {
+    "description": "High end of the heatmap gradient"
+  },
+  "mapLegendLow": "Az",
+  "@mapLegendLow": {
+    "description": "Low end of the heatmap gradient"
+  },
+  "mapLegendPoint": "Fotoğraflı daire: tam konumu paylaşılmış gözlem",
+  "@mapLegendPoint": {
+    "description": "Legend row of a point marker"
+  },
+  "mapLegendSensitive": "Endemik, korunan ve hassas türler hiçbir zaman nokta olarak gösterilmez; yalnızca yoğunluk katmanında yer alır.",
+  "@mapLegendSensitive": {
+    "description": "Legend note about sensitive species"
+  },
+  "mapLegendTitle": "Harita açıklaması",
+  "@mapLegendTitle": {
+    "description": "Title of the legend sheet"
+  },
+  "mapListCells": "En yoğun bölgeler",
+  "@mapListCells": {
+    "description": "List section of the busiest heatmap cells"
+  },
+  "mapListClusters": "Kümeler",
+  "@mapListClusters": {
+    "description": "List section of clusters"
+  },
+  "mapListCount": "{count} gözlem",
+  "@mapListCount": {
+    "description": "Row of a cluster or heatmap cell in the list view",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mapListHeatmapSummary": "{cells} bölgede toplam {count} gözlem",
+  "@mapListHeatmapSummary": {
+    "description": "Heatmap summary row of the list view",
+    "placeholders": {
+      "cells": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mapListPoints": "Gözlemler",
+  "@mapListPoints": {
+    "description": "List section of points"
+  },
+  "mapListShow": "Liste görünümü",
+  "@mapListShow": {
+    "description": "App bar action that shows the list alternative"
+  },
+  "mapMapShow": "Harita görünümü",
+  "@mapMapShow": {
+    "description": "App bar action that shows the map again"
+  },
+  "mapPointDetail": "Detay",
+  "@mapPointDetail": {
+    "description": "Button of the point card that opens the observation detail"
+  },
+  "mapPointObservedOn": "Gözlem: {date}",
+  "@mapPointObservedOn": {
+    "description": "Observation date on the point card",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "mapPointSemantics": "{species} gözlemi",
+  "@mapPointSemantics": {
+    "description": "Semantics label of a point marker",
+    "placeholders": {
+      "species": {
+        "type": "String"
+      }
+    }
+  },
+  "mapSensitiveInfo": "Bu tür hassas olduğu için yalnızca yoğunluk haritasında gösterilir.",
+  "@mapSensitiveInfo": {
+    "description": "Info line when the species filter is a location-sensitive species"
+  },
+  "mapZoomIn": "Daha fazla yakınlaştır",
+  "@mapZoomIn": {
+    "description": "Hint when the viewport is too large to load"
+  },
+  "messagesActionArchive": "Arşivle",
+  "@messagesActionArchive": {
+    "description": "Archive a conversation"
+  },
+  "messagesActionClear": "Sohbeti temizle",
+  "@messagesActionClear": {
+    "description": "Clear the conversation history for the viewer"
+  },
+  "messagesActionMute": "Sessize al",
+  "@messagesActionMute": {
+    "description": "Mute a conversation"
+  },
+  "messagesActionOpenProfile": "Profili görüntüle",
+  "@messagesActionOpenProfile": {
+    "description": "Open the counterpart's profile"
+  },
+  "messagesActionUnarchive": "Arşivden çıkar",
+  "@messagesActionUnarchive": {
+    "description": "Move a conversation back to the inbox"
+  },
+  "messagesActionUnmute": "Sesi aç",
+  "@messagesActionUnmute": {
+    "description": "Unmute a conversation"
+  },
+  "messagesArchiveEmptyMessage": "Arşivlediğin sohbetler burada görünür.",
+  "@messagesArchiveEmptyMessage": {
+    "description": "Empty archive hint"
+  },
+  "messagesArchiveEmptyTitle": "Arşivde sohbet yok",
+  "@messagesArchiveEmptyTitle": {
+    "description": "Empty archive title"
+  },
+  "messagesArchivedDone": "Sohbet arşivlendi.",
+  "@messagesArchivedDone": {
+    "description": "Snackbar after archiving"
+  },
+  "messagesAttach": "Fotoğraf veya gözlem ekle",
+  "@messagesAttach": {
+    "description": "Tooltip of the attach button"
+  },
+  "messagesAttachObservation": "Gözlem paylaş",
+  "@messagesAttachObservation": {
+    "description": "Attach sheet: share an own observation"
+  },
+  "messagesAttachPhoto": "Fotoğraf gönder",
+  "@messagesAttachPhoto": {
+    "description": "Attach sheet: send a photo from the gallery"
+  },
+  "messagesAttachmentUnavailable": "Bu içerik artık görüntülenemiyor.",
+  "@messagesAttachmentUnavailable": {
+    "description": "Neutral box for an unavailable attachment"
+  },
+  "messagesCannotMessageSelf": "Kendine mesaj gönderemezsin.",
+  "@messagesCannotMessageSelf": {
+    "description": "422 cannot_message_self"
+  },
+  "messagesCannotSend": "Bu kişiye mesaj gönderemezsin.",
+  "@messagesCannotSend": {
+    "description": "Shown instead of the composer when can_send is false"
+  },
+  "messagesClearConfirm": "Bu sohbetteki mesajlar yalnızca senin için silinecek. Karşı taraf mesajları görmeye devam eder.",
+  "@messagesClearConfirm": {
+    "description": "Confirmation text before clearing a conversation"
+  },
+  "messagesClearedDone": "Sohbet temizlendi.",
+  "@messagesClearedDone": {
+    "description": "Snackbar after clearing"
+  },
+  "messagesComposerHint": "Mesaj yaz",
+  "@messagesComposerHint": {
+    "description": "Hint of the message composer"
+  },
+  "messagesConversationGone": "Bu sohbet artık mevcut değil.",
+  "@messagesConversationGone": {
+    "description": "The conversation is gone"
+  },
+  "messagesDeleteConfirm": "Mesaj sohbetten kaldırılacak; yerinde “Bu mesaj silindi” yazacak.",
+  "@messagesDeleteConfirm": {
+    "description": "Confirmation before deleting an own message"
+  },
+  "messagesDeleteMessage": "Mesajı sil",
+  "@messagesDeleteMessage": {
+    "description": "Delete an own message"
+  },
+  "messagesDeletedBody": "Bu mesaj silindi",
+  "@messagesDeletedBody": {
+    "description": "Body of a deleted message"
+  },
+  "messagesDiscard": "Vazgeç",
+  "@messagesDiscard": {
+    "description": "Drop a failed outgoing message"
+  },
+  "messagesInboxEmptyMessage": "Bir profilden ya da Yeni mesaj düğmesiyle sohbet başlatabilirsin.",
+  "@messagesInboxEmptyMessage": {
+    "description": "Empty inbox hint"
+  },
+  "messagesInboxEmptyTitle": "Henüz mesajın yok",
+  "@messagesInboxEmptyTitle": {
+    "description": "Empty inbox title"
+  },
+  "messagesMoreActions": "Sohbet seçenekleri",
+  "@messagesMoreActions": {
+    "description": "Tooltip of the chat menu"
+  },
+  "messagesMutedDone": "Sohbet sessize alındı.",
+  "@messagesMutedDone": {
+    "description": "Snackbar after muting"
+  },
+  "messagesMutedSemantics": "Sessize alındı",
+  "@messagesMutedSemantics": {
+    "description": "Accessibility label of the muted icon"
+  },
+  "messagesNewMessage": "Yeni mesaj",
+  "@messagesNewMessage": {
+    "description": "Button that starts a conversation by username"
+  },
+  "messagesNewMessageTitle": "Kime yazmak istiyorsun?",
+  "@messagesNewMessageTitle": {
+    "description": "Title of the new message dialog"
+  },
+  "messagesNotAllowed": "Bu kişi şu anda mesaj kabul etmiyor.",
+  "@messagesNotAllowed": {
+    "description": "403 messaging_not_allowed"
+  },
+  "messagesNotSender": "Yalnızca kendi mesajlarını silebilirsin.",
+  "@messagesNotSender": {
+    "description": "403 not_message_sender"
+  },
+  "messagesObservationCard": "Paylaşılan gözlem",
+  "@messagesObservationCard": {
+    "description": "Label of an observation card in a chat"
+  },
+  "messagesObservedOn": "Gözlem tarihi: {date}",
+  "@messagesObservedOn": {
+    "description": "Date line of a shared observation",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "messagesOpening": "Sohbet açılıyor…",
+  "@messagesOpening": {
+    "description": "Loading text while a conversation is opened"
+  },
+  "messagesPhotoSemantics": "Mesajdaki fotoğraf",
+  "@messagesPhotoSemantics": {
+    "description": "Accessibility label of a message photo"
+  },
+  "messagesPreviewDeleted": "Bu mesaj silindi",
+  "@messagesPreviewDeleted": {
+    "description": "Inbox preview of a deleted message"
+  },
+  "messagesPreviewEmpty": "Henüz mesaj yok",
+  "@messagesPreviewEmpty": {
+    "description": "Inbox preview of a conversation without messages"
+  },
+  "messagesPreviewObservation": "Gözlem paylaşıldı",
+  "@messagesPreviewObservation": {
+    "description": "Inbox preview of a shared observation"
+  },
+  "messagesPreviewPhoto": "Fotoğraf",
+  "@messagesPreviewPhoto": {
+    "description": "Inbox preview of a photo message"
+  },
+  "messagesPreviewYou": "Sen: {text}",
+  "@messagesPreviewYou": {
+    "description": "Inbox preview of an own last message",
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "messagesReportMessage": "Mesajı şikayet et",
+  "@messagesReportMessage": {
+    "description": "Action of the long-press sheet of another user's message"
+  },
+  "messagesSeen": "Görüldü",
+  "@messagesSeen": {
+    "description": "Read receipt: the counterpart read it"
+  },
+  "messagesSendConflict": "Bu mesaj gönderilemedi. Lütfen yeniden yaz.",
+  "@messagesSendConflict": {
+    "description": "409 client_message_id_conflict"
+  },
+  "messagesSendFailed": "Gönderilemedi. Tekrar denemek için dokun.",
+  "@messagesSendFailed": {
+    "description": "Status of an outgoing message that failed"
+  },
+  "messagesSending": "Gönderiliyor…",
+  "@messagesSending": {
+    "description": "Status of an outgoing message in flight"
+  },
+  "messagesSent": "Gönderildi",
+  "@messagesSent": {
+    "description": "Read receipt: delivered"
+  },
+  "messagesShareEmpty": "Paylaşılabilecek doğrulanmış bir gözlemin yok.",
+  "@messagesShareEmpty": {
+    "description": "Observation picker is empty"
+  },
+  "messagesShareTitle": "Paylaşmak istediğin gözlemi seç",
+  "@messagesShareTitle": {
+    "description": "Title of the observation picker"
+  },
+  "messagesStartChat": "Sohbeti başlat",
+  "@messagesStartChat": {
+    "description": "Confirm button of the new message dialog"
+  },
+  "messagesTabArchive": "Arşiv",
+  "@messagesTabArchive": {
+    "description": "Archive segment of the messages tab"
+  },
+  "messagesTabInbox": "Gelen kutusu",
+  "@messagesTabInbox": {
+    "description": "Inbox segment of the messages tab"
+  },
+  "messagesTooLong": "Mesaj en fazla 4000 karakter olabilir.",
+  "@messagesTooLong": {
+    "description": "Composer text is too long"
+  },
+  "messagesUnarchivedDone": "Sohbet gelen kutusuna taşındı.",
+  "@messagesUnarchivedDone": {
+    "description": "Snackbar after unarchiving"
+  },
+  "messagesUnknownSpecies": "Tür belirlenmedi",
+  "@messagesUnknownSpecies": {
+    "description": "Species line when a shared observation has no species"
+  },
+  "messagesUnknownUser": "Kullanıcı",
+  "@messagesUnknownUser": {
+    "description": "Name shown when the counterpart is not visible (deleted, frozen, blocked)"
+  },
+  "messagesUnmutedDone": "Sohbetin sesi açıldı.",
+  "@messagesUnmutedDone": {
+    "description": "Snackbar after unmuting"
+  },
+  "messagesUnreadCount": "{count} okunmamış mesaj",
+  "@messagesUnreadCount": {
+    "description": "Accessibility label of an inbox row's unread count",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "messagesUserNotFound": "Bu kullanıcı adıyla bir hesap bulunamadı.",
+  "@messagesUserNotFound": {
+    "description": "Username lookup found nobody"
+  },
+  "messagesUsernameLabel": "Kullanıcı adı",
+  "@messagesUsernameLabel": {
+    "description": "Username field of the new message dialog"
+  },
+  "moderationActionBan": "Kaldır ve hesabı yasakla",
+  "@moderationActionBan": {
+    "description": "Resolve with ban_user"
+  },
+  "moderationActionBanned": "İçerik kaldırıldı, hesap yasaklandı",
+  "@moderationActionBanned": {
+    "description": "Handled action ban_user"
+  },
+  "moderationActionDismiss": "Yok say",
+  "@moderationActionDismiss": {
+    "description": "Resolve with dismiss"
+  },
+  "moderationActionDismissed": "Yok sayıldı",
+  "@moderationActionDismissed": {
+    "description": "Handled action dismiss"
+  },
+  "moderationActionRemove": "İçeriği kaldır",
+  "@moderationActionRemove": {
+    "description": "Resolve with remove_content"
+  },
+  "moderationActionRemoved": "İçerik kaldırıldı",
+  "@moderationActionRemoved": {
+    "description": "Handled action remove_content"
+  },
+  "moderationCommentRemove": "Yorumu kaldır",
+  "@moderationCommentRemove": {
+    "description": "Direct comment removal"
+  },
+  "moderationCommentRestore": "Yorumu yeniden yayımla",
+  "@moderationCommentRestore": {
+    "description": "Direct comment restore"
+  },
+  "moderationConfirmBan": "İçerik kaldırılacak ve @{username} hesabı yasaklanacak; hesabın bütün oturumları hemen kapanır.",
+  "@moderationConfirmBan": {
+    "description": "Ban resolution confirmation",
+    "placeholders": {
+      "username": {
+        "type": "String"
+      }
+    }
+  },
+  "moderationConfirmContentRemove": "İçerik kaldırılacak; açık şikâyetleri işlem yapıldı olarak kapanır.",
+  "@moderationConfirmContentRemove": {
+    "description": "Direct removal confirmation"
+  },
+  "moderationConfirmContentRestore": "İçerik yeniden yayımlanacak; açık şikâyetleri yok sayılır.",
+  "@moderationConfirmContentRestore": {
+    "description": "Direct restore confirmation"
+  },
+  "moderationConfirmDismiss": "Bu içeriğin bütün açık şikâyetleri yok sayılacak. Beklemedeki içerik yayımlanır.",
+  "@moderationConfirmDismiss": {
+    "description": "Dismiss confirmation"
+  },
+  "moderationConfirmRemove": "İçerik kaldırılacak ve bütün açık şikâyetleri kapanacak.",
+  "@moderationConfirmRemove": {
+    "description": "Remove confirmation"
+  },
+  "moderationConfirmRemovePermanent": "İçerik kaldırılacak ve bütün açık şikâyetleri kapanacak. Bu işlem geri alınamaz.",
+  "@moderationConfirmRemovePermanent": {
+    "description": "Remove confirmation for targets without restore"
+  },
+  "moderationConfirmUserBan": "@{username} hesabı yasaklanacak; bütün oturumları hemen kapanır. Doğrudan yasakta gerekçe saklanmaz: gerekçeyi şikâyet kararının notuna yaz.",
+  "@moderationConfirmUserBan": {
+    "description": "Direct ban confirmation",
+    "placeholders": {
+      "username": {
+        "type": "String"
+      }
+    }
+  },
+  "moderationConfirmUserUnban": "@{username} hesabının yasağı kaldırılacak.",
+  "@moderationConfirmUserUnban": {
+    "description": "Unban confirmation",
+    "placeholders": {
+      "username": {
+        "type": "String"
+      }
+    }
+  },
+  "moderationContentHeld": "Beklemede",
+  "@moderationContentHeld": {
+    "description": "Content status held"
+  },
+  "moderationContentPublished": "Yayında",
+  "@moderationContentPublished": {
+    "description": "Content status published"
+  },
+  "moderationContentRemoved": "Kaldırıldı",
+  "@moderationContentRemoved": {
+    "description": "Content status removed"
+  },
+  "moderationCreatedAt": "Şikâyet tarihi: {date}",
+  "@moderationCreatedAt": {
+    "description": "Report time",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "moderationDecisionHint": "Karar, bu içeriğin bütün açık şikâyetlerini birlikte kapatır.",
+  "@moderationDecisionHint": {
+    "description": "Decision hint"
+  },
+  "moderationDeleted": "Silinmiş",
+  "@moderationDeleted": {
+    "description": "Message or observation deleted (by its owner or by a moderator)"
+  },
+  "moderationDeletedByAuthor": "Sahibi sildi",
+  "@moderationDeletedByAuthor": {
+    "description": "Content deleted by its author"
+  },
+  "moderationDone": "İşlem tamamlandı.",
+  "@moderationDone": {
+    "description": "Direct action success"
+  },
+  "moderationEmptyHandled": "Bu süzgece uyan karar yok.",
+  "@moderationEmptyHandled": {
+    "description": "Empty handled history"
+  },
+  "moderationEmptyOpen": "Bekleyen şikâyet yok.",
+  "@moderationEmptyOpen": {
+    "description": "Empty open queue"
+  },
+  "moderationErrorAlreadyResolved": "Bu şikâyet zaten karara bağlanmış.",
+  "@moderationErrorAlreadyResolved": {
+    "description": "409 report_already_resolved"
+  },
+  "moderationErrorNotBanned": "Bu hesap yasaklı değil.",
+  "@moderationErrorNotBanned": {
+    "description": "409 not_banned"
+  },
+  "moderationErrorReportNotFound": "Şikâyet bulunamadı.",
+  "@moderationErrorReportNotFound": {
+    "description": "404 report_not_found"
+  },
+  "moderationErrorSelf": "Kendi içeriğin hakkında karar veremezsin.",
+  "@moderationErrorSelf": {
+    "description": "422 cannot_moderate_self"
+  },
+  "moderationErrorStaff": "Moderatör hesapları yasaklanamaz.",
+  "@moderationErrorStaff": {
+    "description": "403 cannot_target_staff"
+  },
+  "moderationErrorTargetGone": "İçerik ya da hesap artık yok.",
+  "@moderationErrorTargetGone": {
+    "description": "404 on a target"
+  },
+  "moderationFilterAll": "Tümü",
+  "@moderationFilterAll": {
+    "description": "Filter value: no filter"
+  },
+  "moderationFilterReason": "Neden",
+  "@moderationFilterReason": {
+    "description": "Reason filter label"
+  },
+  "moderationFilterSource": "Kaynak",
+  "@moderationFilterSource": {
+    "description": "Source filter label"
+  },
+  "moderationFilterType": "Hedef",
+  "@moderationFilterType": {
+    "description": "Target type filter label"
+  },
+  "moderationHandledAt": "Karar tarihi: {date}",
+  "@moderationHandledAt": {
+    "description": "Handled time",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "moderationHandledBy": "Karar veren: @{username}",
+  "@moderationHandledBy": {
+    "description": "Handling moderator",
+    "placeholders": {
+      "username": {
+        "type": "String"
+      }
+    }
+  },
+  "moderationLocationHidden": "Konum gizli",
+  "@moderationLocationHidden": {
+    "description": "Observation location hidden"
+  },
+  "moderationLocationShown": "Herkese açık konum: {kind}",
+  "@moderationLocationShown": {
+    "description": "Observation public location kind",
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "moderationMemberSince": "Üyelik: {date}",
+  "@moderationMemberSince": {
+    "description": "User created at",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "moderationMenuEntry": "Moderatör paneli",
+  "@moderationMenuEntry": {
+    "description": "Profile menu entry of the moderator panel"
+  },
+  "moderationMessageCard": "Gözlem kartı",
+  "@moderationMessageCard": {
+    "description": "Message kind observation card"
+  },
+  "moderationMessageImage": "Fotoğraflı mesaj",
+  "@moderationMessageImage": {
+    "description": "Message kind image"
+  },
+  "moderationMessageOnly": "Yalnız şikâyet edilen mesaj gösterilir.",
+  "@moderationMessageOnly": {
+    "description": "Message preview note"
+  },
+  "moderationMessageSender": "Gönderen: @{username}",
+  "@moderationMessageSender": {
+    "description": "Message sender",
+    "placeholders": {
+      "username": {
+        "type": "String"
+      }
+    }
+  },
+  "moderationMessageText": "Mesaj",
+  "@moderationMessageText": {
+    "description": "Message kind text"
+  },
+  "moderationNoSpecies": "Tür belirlenmemiş",
+  "@moderationNoSpecies": {
+    "description": "Observation without species"
+  },
+  "moderationNoText": "Metin yok",
+  "@moderationNoText": {
+    "description": "Empty body"
+  },
+  "moderationNoteHelper": "Notu yalnız moderatörler görür.",
+  "@moderationNoteHelper": {
+    "description": "Note field helper"
+  },
+  "moderationNoteLabel": "Gerekçe notu (isteğe bağlı)",
+  "@moderationNoteLabel": {
+    "description": "Note field label"
+  },
+  "moderationObservedAt": "Gözlem tarihi: {date}",
+  "@moderationObservedAt": {
+    "description": "Observation date",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "moderationOpenCount": "{count, plural, =1{Bu içerik için 1 açık şikâyet} other{Bu içerik için {count} açık şikâyet}}",
+  "@moderationOpenCount": {
+    "description": "Open reports on the target",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "moderationOwner": "İçerik sahibi: @{username}",
+  "@moderationOwner": {
+    "description": "Target owner line",
+    "placeholders": {
+      "username": {
+        "type": "String"
+      }
+    }
+  },
+  "moderationOwnerGone": "İçerik sahibi: silinmiş hesap",
+  "@moderationOwnerGone": {
+    "description": "Target owner erased"
+  },
+  "moderationPostKindNote": "Not gönderisi",
+  "@moderationPostKindNote": {
+    "description": "Post kind note"
+  },
+  "moderationPostKindObservation": "Gözlem gönderisi",
+  "@moderationPostKindObservation": {
+    "description": "Post kind observation"
+  },
+  "moderationPostKindPhoto": "Fotoğraf gönderisi",
+  "@moderationPostKindPhoto": {
+    "description": "Post kind photo"
+  },
+  "moderationPostRemove": "Gönderiyi kaldır",
+  "@moderationPostRemove": {
+    "description": "Direct post removal"
+  },
+  "moderationPostRestore": "Gönderiyi yeniden yayımla",
+  "@moderationPostRestore": {
+    "description": "Direct post restore"
+  },
+  "moderationPriority": "Öncelik {value}",
+  "@moderationPriority": {
+    "description": "Priority chip",
+    "placeholders": {
+      "value": {
+        "type": "int"
+      }
+    }
+  },
+  "moderationPriorityUrgent": "Acil",
+  "@moderationPriorityUrgent": {
+    "description": "Priority 0 chip"
+  },
+  "moderationReply": "Yanıt",
+  "@moderationReply": {
+    "description": "Comment is a reply"
+  },
+  "moderationReportTitle": "Şikâyet ayrıntısı",
+  "@moderationReportTitle": {
+    "description": "Report detail title"
+  },
+  "moderationReporter": "Şikâyet eden: @{username}",
+  "@moderationReporter": {
+    "description": "Reporter line",
+    "placeholders": {
+      "username": {
+        "type": "String"
+      }
+    }
+  },
+  "moderationReporterGone": "Şikâyet eden: silinmiş hesap",
+  "@moderationReporterGone": {
+    "description": "Reporter erased"
+  },
+  "moderationResolutionNote": "Moderatör notu: {note}",
+  "@moderationResolutionNote": {
+    "description": "Resolution note",
+    "placeholders": {
+      "note": {
+        "type": "String"
+      }
+    }
+  },
+  "moderationResolved": "{count, plural, =1{Karar kaydedildi, 1 şikâyet kapandı.} other{Karar kaydedildi, {count} şikâyet kapandı.}}",
+  "@moderationResolved": {
+    "description": "Resolution success",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "moderationRoleUser": "Kullanıcı",
+  "@moderationRoleUser": {
+    "description": "Role user"
+  },
+  "moderationRuleBlockedTerms": "Yasaklı ifade",
+  "@moderationRuleBlockedTerms": {
+    "description": "System moderation rule blocked_terms"
+  },
+  "moderationRuleCoordinateDisclosure": "Koordinat paylaşımı",
+  "@moderationRuleCoordinateDisclosure": {
+    "description": "System moderation rule coordinate_disclosure"
+  },
+  "moderationRuleImageLabels": "Görsel denetimi",
+  "@moderationRuleImageLabels": {
+    "description": "System moderation rule image_labels"
+  },
+  "moderationRuleLinkLimit": "Bağlantı sınırı",
+  "@moderationRuleLinkLimit": {
+    "description": "System moderation rule link_limit"
+  },
+  "moderationRuleOther": "Diğer kural",
+  "@moderationRuleOther": {
+    "description": "A system moderation rule the app does not know"
+  },
+  "moderationRuleReservedNames": "Ayrılmış ad",
+  "@moderationRuleReservedNames": {
+    "description": "System moderation rule reserved_names"
+  },
+  "moderationRuleUnavailable": "Denetim hizmetine ulaşılamadı",
+  "@moderationRuleUnavailable": {
+    "description": "System moderation rule moderation_unavailable"
+  },
+  "moderationSectionDecision": "Karar",
+  "@moderationSectionDecision": {
+    "description": "Decision section"
+  },
+  "moderationSectionDirect": "Doğrudan işlemler",
+  "@moderationSectionDirect": {
+    "description": "Direct actions section"
+  },
+  "moderationSectionTarget": "Şikâyet edilen içerik",
+  "@moderationSectionTarget": {
+    "description": "Target preview section"
+  },
+  "moderationSourceSystem": "Otomatik denetim",
+  "@moderationSourceSystem": {
+    "description": "Report source system"
+  },
+  "moderationSourceUser": "Kullanıcı şikâyeti",
+  "@moderationSourceUser": {
+    "description": "Report source user"
+  },
+  "moderationStatusActioned": "İşlem yapılanlar",
+  "@moderationStatusActioned": {
+    "description": "Actioned history chip"
+  },
+  "moderationStatusDismissed": "Yok sayılanlar",
+  "@moderationStatusDismissed": {
+    "description": "Dismissed history chip"
+  },
+  "moderationStatusOpen": "Bekleyenler",
+  "@moderationStatusOpen": {
+    "description": "Open queue chip"
+  },
+  "moderationSystemRule": "Otomatik denetim kuralı: {rule}",
+  "@moderationSystemRule": {
+    "description": "System rule line",
+    "placeholders": {
+      "rule": {
+        "type": "String"
+      }
+    }
+  },
+  "moderationTargetGone": "Bu içerik artık yok.",
+  "@moderationTargetGone": {
+    "description": "Target no longer exists"
+  },
+  "moderationTitle": "Moderatör paneli",
+  "@moderationTitle": {
+    "description": "Moderator panel title"
+  },
+  "moderationUserActive": "Etkin",
+  "@moderationUserActive": {
+    "description": "User status active"
+  },
+  "moderationUserBan": "Hesabı yasakla",
+  "@moderationUserBan": {
+    "description": "Direct ban"
+  },
+  "moderationUserBanned": "Yasaklı",
+  "@moderationUserBanned": {
+    "description": "User status banned"
+  },
+  "moderationUserDeleted": "Silinmiş",
+  "@moderationUserDeleted": {
+    "description": "User status deleted"
+  },
+  "moderationUserFrozen": "Dondurulmuş",
+  "@moderationUserFrozen": {
+    "description": "User status frozen"
+  },
+  "moderationUserUnban": "Yasağı kaldır",
+  "@moderationUserUnban": {
+    "description": "Direct unban"
+  },
+  "nearbyDenied": "Konum izni verilmedi. Yakınındaki içerikler için konum iznini açabilirsin.",
+  "@nearbyDenied": {
+    "description": "The location permission was refused"
+  },
+  "nearbyDeniedForever": "Konum izni kapalı. İzni uygulama ayarlarından açabilirsin.",
+  "@nearbyDeniedForever": {
+    "description": "The location permission was refused for good"
+  },
+  "nearbyDiscoverableEmpty": "Bu bölge için öneri yok.",
+  "@nearbyDiscoverableEmpty": {
+    "description": "Empty discoverable list"
+  },
+  "nearbyDiscoverableHeader": "{month} için öneriler",
+  "@nearbyDiscoverableHeader": {
+    "description": "Header of the discoverable list with the month name",
+    "placeholders": {
+      "month": {
+        "type": "String"
+      }
+    }
+  },
+  "nearbyDiscoverableTab": "Burada keşfedilebilir",
+  "@nearbyDiscoverableTab": {
+    "description": "Sheet tab of species likely to be found here"
+  },
+  "nearbyFeedActive": "Yakınındaki gözlemler öne çıkarılıyor; yalnızca yaklaşık bölgen kullanılıyor.",
+  "@nearbyFeedActive": {
+    "description": "Info line while the near-me feed option is on"
+  },
+  "nearbyFeedChip": "Yakınımda",
+  "@nearbyFeedChip": {
+    "description": "Feed filter chip that ranks posts near the user's coarse cell"
+  },
+  "nearbyInHabitat": "Yaşam alanı uygun",
+  "@nearbyInHabitat": {
+    "description": "Chip when the area is inside the species' habitat"
+  },
+  "nearbyMyLocation": "Konumuma git",
+  "@nearbyMyLocation": {
+    "description": "Map button that moves the camera to the user's resolution-6 cell"
+  },
+  "nearbyNearbyObservations": "{count, plural, =1{Yakında 1 gözlem} other{Yakında {count} gözlem}}",
+  "@nearbyNearbyObservations": {
+    "description": "Number of observations near the cell for a discoverable species",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "nearbyRationaleFeedBody": "Akışta yakınındaki gözlemleri öne çıkarmak için konumun kabaca kullanılır. Konum cihazında yaklaşık 36 km²'lik bir bölgeye çevrilir; tam konumun saklanmaz ve gönderilmez. “Yakınımda” açık kaldıkça akış ve harita isteklerinde yalnızca bu bölge gönderilir. Seçeneği istediğin an kapatabilirsin; izin vermezsen akış konumsuz devam eder.",
+  "@nearbyRationaleFeedBody": {
+    "description": "Body of the location explanation before the system prompt when the user turns on the feed's near-me option"
+  },
+  "nearbyRationaleMapBody": "Haritayı bulunduğun bölgeye götürmek için konumun kabaca kullanılır. Konum cihazında yaklaşık 36 km²'lik bir bölgeye çevrilir; tam konumun saklanmaz ve gönderilmez. Harita bu bölgenin merkezine gider ve o bölgenin gözlemlerini yükler; akıştaki “Yakınımda” seçeneği kapalı kalır.",
+  "@nearbyRationaleMapBody": {
+    "description": "Body of the location explanation before the system prompt when the user taps the map's go-to-my-location button"
+  },
+  "nearbyRecentEmpty": "Yakında son gözlem yok.",
+  "@nearbyRecentEmpty": {
+    "description": "Empty recent list"
+  },
+  "nearbyRecentTab": "Son gözlemler",
+  "@nearbyRecentTab": {
+    "description": "Sheet tab of recently verified observations nearby"
+  },
+  "nearbyServiceDisabled": "Konum servisi kapalı. Cihazın konum ayarından açabilirsin.",
+  "@nearbyServiceDisabled": {
+    "description": "The device location service is off"
+  },
+  "nearbySheetButton": "Yakında neler var?",
+  "@nearbySheetButton": {
+    "description": "Map button that opens the discoverable and recent sheet"
+  },
+  "nearbyUnavailable": "Konumun şu an alınamadı. Biraz sonra yeniden dene.",
+  "@nearbyUnavailable": {
+    "description": "No coarse position could be read"
+  },
+  "nearbyUnsupported": "Bu bölge için öneriler gösterilemiyor.",
+  "@nearbyUnsupported": {
+    "description": "No cell could be computed for the area"
+  },
+  "nearbyUseViewport": "Bu bölge için göster",
+  "@nearbyUseViewport": {
+    "description": "Chip that recomputes near from the map centre"
+  },
+  "nearbyViewportNotice": "Konum izni olmadan harita merkezine göre gösteriliyor.",
+  "@nearbyViewportNotice": {
+    "description": "Shown when the sheet uses the map centre instead of the user's cell"
+  },
+  "panelHelpAutoVerify": "Otomatik doğrulama eşiği",
+  "@panelHelpAutoVerify": {
+    "description": "Auto verify threshold title"
+  },
+  "panelHelpAutoVerifyText": "Toplam güven puanı {value} ve üzerindeyse gözlem otomatik doğrulanır.",
+  "@panelHelpAutoVerifyText": {
+    "description": "Auto verify threshold text",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "panelHelpGuideTab": "Kullanım kılavuzu",
+  "@panelHelpGuideTab": {
+    "description": "Guide tab"
+  },
+  "panelHelpHabitatDistance": "Yayılış alanı mesafesi",
+  "@panelHelpHabitatDistance": {
+    "description": "Habitat distance title"
+  },
+  "panelHelpHabitatDistanceText": "Yayılış alanından {km} km uzaktaki gözlemler habitat puanı almaz.",
+  "@panelHelpHabitatDistanceText": {
+    "description": "Habitat distance text",
+    "placeholders": {
+      "km": {
+        "type": "String"
+      }
+    }
+  },
+  "panelHelpMinConfidence": "En düşük tahmin güveni",
+  "@panelHelpMinConfidence": {
+    "description": "Min prediction confidence title"
+  },
+  "panelHelpMinConfidenceText": "Model tahmini {value} güvenin altındaysa tür belirlenmez.",
+  "@panelHelpMinConfidenceText": {
+    "description": "Min confidence text",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "panelHelpOutcomes": "Gözlem durumları",
+  "@panelHelpOutcomes": {
+    "description": "Outcomes section"
+  },
+  "panelHelpRejectionReasons": "Ret nedenleri",
+  "@panelHelpRejectionReasons": {
+    "description": "Rejection reasons section"
+  },
+  "panelHelpRuleGate": "Ön koşul",
+  "@panelHelpRuleGate": {
+    "description": "Rule without score"
+  },
+  "panelHelpRuleWeight": "Ağırlık {weight}",
+  "@panelHelpRuleWeight": {
+    "description": "Rule weight",
+    "placeholders": {
+      "weight": {
+        "type": "String"
+      }
+    }
+  },
+  "panelHelpRulesSteps": "Doğrulama adımları",
+  "@panelHelpRulesSteps": {
+    "description": "Rules section title"
+  },
+  "panelHelpRulesTab": "Doğrulama kuralları",
+  "@panelHelpRulesTab": {
+    "description": "Verification rules tab"
+  },
+  "panelHelpSupport": "Destek",
+  "@panelHelpSupport": {
+    "description": "Help action to support tickets"
+  },
+  "panelHelpThresholds": "Eşikler",
+  "@panelHelpThresholds": {
+    "description": "Thresholds section"
+  },
+  "panelHelpTitle": "Yardım",
+  "@panelHelpTitle": {
+    "description": "Help title"
+  },
+  "panelNotificationAnnouncement": "Yeni duyuru: {title}",
+  "@panelNotificationAnnouncement": {
+    "description": "Announcement",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "panelNotificationAnnouncementPlain": "Yeni duyuru",
+  "@panelNotificationAnnouncementPlain": {
+    "description": "Announcement without title"
+  },
+  "panelNotificationBadge": "Yeni rozet kazandın: {badge}",
+  "@panelNotificationBadge": {
+    "description": "Badge awarded",
+    "placeholders": {
+      "badge": {
+        "type": "String"
+      }
+    }
+  },
+  "panelNotificationBadgePlain": "Yeni rozet kazandın",
+  "@panelNotificationBadgePlain": {
+    "description": "Badge awarded without name"
+  },
+  "panelNotificationCommentReplied": "{name} yorumuna yanıt verdi",
+  "@panelNotificationCommentReplied": {
+    "description": "Comment replied",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelNotificationCommentRepliedPlain": "Yorumuna yanıt verildi",
+  "@panelNotificationCommentRepliedPlain": {
+    "description": "Comment replied without name"
+  },
+  "panelNotificationContestEnded": "Yarışma sona erdi",
+  "@panelNotificationContestEnded": {
+    "description": "Contest finished without rank"
+  },
+  "panelNotificationContestResult": "Yarışma sona erdi: {rank}. sıra, {score} puan",
+  "@panelNotificationContestResult": {
+    "description": "Contest result",
+    "placeholders": {
+      "rank": {
+        "type": "int"
+      },
+      "score": {
+        "type": "String"
+      }
+    }
+  },
+  "panelNotificationContestWinner": "Tebrikler! Yarışmayı {rank}. sırada bitirdin.",
+  "@panelNotificationContestWinner": {
+    "description": "Contest winner",
+    "placeholders": {
+      "rank": {
+        "type": "int"
+      }
+    }
+  },
+  "panelNotificationFollowAccepted": "{name} takip isteğini kabul etti",
+  "@panelNotificationFollowAccepted": {
+    "description": "Follow accepted",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelNotificationFollowAcceptedPlain": "Takip isteğin kabul edildi",
+  "@panelNotificationFollowAcceptedPlain": {
+    "description": "Follow accepted without name"
+  },
+  "panelNotificationFollowRequest": "{name} seni takip etmek istiyor",
+  "@panelNotificationFollowRequest": {
+    "description": "Follow request",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelNotificationFollowRequestPlain": "Yeni bir takip isteğin var",
+  "@panelNotificationFollowRequestPlain": {
+    "description": "Follow request without name"
+  },
+  "panelNotificationGeneric": "Yeni bildirim",
+  "@panelNotificationGeneric": {
+    "description": "Unknown notification kind"
+  },
+  "panelNotificationInReview": "Gözlemin uzman incelemesine gönderildi",
+  "@panelNotificationInReview": {
+    "description": "Observation in expert review"
+  },
+  "panelNotificationMessage": "{name} sana mesaj gönderdi",
+  "@panelNotificationMessage": {
+    "description": "Message received",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelNotificationMessagePlain": "Yeni bir mesajın var",
+  "@panelNotificationMessagePlain": {
+    "description": "Message received without name"
+  },
+  "panelNotificationNewFollower": "{name} seni takip etmeye başladı",
+  "@panelNotificationNewFollower": {
+    "description": "New follower",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelNotificationNewFollowerPlain": "Yeni bir takipçin var",
+  "@panelNotificationNewFollowerPlain": {
+    "description": "New follower without name"
+  },
+  "panelNotificationPostCommented": "{name} gönderine yorum yaptı",
+  "@panelNotificationPostCommented": {
+    "description": "Post commented",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelNotificationPostCommentedPlain": "Gönderine yorum yapıldı",
+  "@panelNotificationPostCommentedPlain": {
+    "description": "Post commented without name"
+  },
+  "panelNotificationPostLiked": "{name} gönderini beğendi",
+  "@panelNotificationPostLiked": {
+    "description": "Post liked",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "panelNotificationPostLikedPlain": "Gönderin beğenildi",
+  "@panelNotificationPostLikedPlain": {
+    "description": "Post liked without name"
+  },
+  "panelNotificationRejected": "Gözlemin reddedildi: {reason}",
+  "@panelNotificationRejected": {
+    "description": "Observation rejected",
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "panelNotificationRevoked": "Gözleminin doğrulaması kaldırıldı: kopya fotoğraf",
+  "@panelNotificationRevoked": {
+    "description": "Verification revoked as duplicate"
+  },
+  "panelNotificationTicketAnswered": "Destek talebin yanıtlandı",
+  "@panelNotificationTicketAnswered": {
+    "description": "Support ticket answered"
+  },
+  "panelNotificationVerified": "Gözlemin doğrulandı: {species}",
+  "@panelNotificationVerified": {
+    "description": "Observation verified",
+    "placeholders": {
+      "species": {
+        "type": "String"
+      }
+    }
+  },
+  "panelNotificationVerifiedPlain": "Gözlemin doğrulandı",
+  "@panelNotificationVerifiedPlain": {
+    "description": "Observation verified without species"
+  },
+  "panelNotificationsEmpty": "Henüz bildirimin yok.",
+  "@panelNotificationsEmpty": {
+    "description": "S22 empty state"
+  },
+  "panelNotificationsReadAll": "Tümünü okundu işaretle",
+  "@panelNotificationsReadAll": {
+    "description": "S22 read-all action"
+  },
+  "panelNotificationsTitle": "Bildirimler",
+  "@panelNotificationsTitle": {
+    "description": "S22 title"
+  },
+  "panelNotificationsUnreadOnly": "Yalnızca okunmamışlar",
+  "@panelNotificationsUnreadOnly": {
+    "description": "S22 unread filter"
+  },
+  "panelOutcomeError": "Hata",
+  "@panelOutcomeError": {
+    "description": "Step outcome error"
+  },
+  "panelOutcomeFailed": "Başarısız",
+  "@panelOutcomeFailed": {
+    "description": "Step outcome failed"
+  },
+  "panelOutcomeInconclusive": "Belirsiz",
+  "@panelOutcomeInconclusive": {
+    "description": "Step outcome inconclusive"
+  },
+  "panelOutcomePassed": "Geçti",
+  "@panelOutcomePassed": {
+    "description": "Step outcome passed"
+  },
+  "panelOutcomeSkipped": "Atlandı",
+  "@panelOutcomeSkipped": {
+    "description": "Step outcome skipped"
+  },
+  "panelReasonConflict": "Tahmin ile kullanıcı önerisi çelişiyor",
+  "@panelReasonConflict": {
+    "description": "Reason conflict"
+  },
+  "panelReasonDuplicateConflict": "Olası kopya fotoğraf",
+  "@panelReasonDuplicateConflict": {
+    "description": "Reason duplicate_conflict"
+  },
+  "panelReasonExifMismatch": "Fotoğraf konumu uyuşmuyor",
+  "@panelReasonExifMismatch": {
+    "description": "Reason exif_location_mismatch"
+  },
+  "panelReasonLowConfidence": "Düşük güven skoru",
+  "@panelReasonLowConfidence": {
+    "description": "Reason low_confidence"
+  },
+  "panelReasonMediaUnavailable": "Fotoğraf okunamadı",
+  "@panelReasonMediaUnavailable": {
+    "description": "Reason media_unavailable"
+  },
+  "panelReasonMockClassifier": "Test sınıflandırıcısı",
+  "@panelReasonMockClassifier": {
+    "description": "Reason mock_classifier"
+  },
+  "panelReasonNoPrediction": "Model tahmini yok",
+  "@panelReasonNoPrediction": {
+    "description": "Reason no_prediction"
+  },
+  "panelReasonRetriesExhausted": "Otomatik doğrulama tamamlanamadı",
+  "@panelReasonRetriesExhausted": {
+    "description": "Reason retries_exhausted"
+  },
+  "panelReviewAll": "Tümü",
+  "@panelReviewAll": {
+    "description": "All categories chip"
+  },
+  "panelReviewApprove": "Onayla",
+  "@panelReviewApprove": {
+    "description": "Approve button"
+  },
+  "panelReviewApproveConfirm": "Gözlem \"{species}\" olarak onaylanacak.",
+  "@panelReviewApproveConfirm": {
+    "description": "Approve confirm",
+    "placeholders": {
+      "species": {
+        "type": "String"
+      }
+    }
+  },
+  "panelReviewApproveDisabled": "Onaylanacak tür yok; türü düzelt",
+  "@panelReviewApproveDisabled": {
+    "description": "Approve disabled hint"
+  },
+  "panelReviewComment": "Not (isteğe bağlı)",
+  "@panelReviewComment": {
+    "description": "Comment field"
+  },
+  "panelReviewConfirm": "Kararı gönder",
+  "@panelReviewConfirm": {
+    "description": "Confirm dialog button"
+  },
+  "panelReviewConfirmTitle": "Kararı onayla",
+  "@panelReviewConfirmTitle": {
+    "description": "Confirm dialog title"
+  },
+  "panelReviewCorrect": "Türü düzelt",
+  "@panelReviewCorrect": {
+    "description": "Correct button"
+  },
+  "panelReviewCorrectConfirm": "Gözlem \"{species}\" olarak düzeltilip onaylanacak.",
+  "@panelReviewCorrectConfirm": {
+    "description": "Correct confirm",
+    "placeholders": {
+      "species": {
+        "type": "String"
+      }
+    }
+  },
+  "panelReviewCreatedAt": "Yüklenme zamanı: {date}",
+  "@panelReviewCreatedAt": {
+    "description": "Created at",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "panelReviewDecisionSaved": "Karar kaydedildi",
+  "@panelReviewDecisionSaved": {
+    "description": "Decision saved"
+  },
+  "panelReviewDeleted": "silinmiş",
+  "@panelReviewDeleted": {
+    "description": "Deleted observation"
+  },
+  "panelReviewDetailTitle": "Gözlem incelemesi",
+  "@panelReviewDetailTitle": {
+    "description": "S24 title"
+  },
+  "panelReviewDuplicateCopies": "{count} kopya gözlem de reddedildi",
+  "@panelReviewDuplicateCopies": {
+    "description": "Duplicate copies settled",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelReviewDuration": "{ms} ms",
+  "@panelReviewDuration": {
+    "description": "Step duration",
+    "placeholders": {
+      "ms": {
+        "type": "int"
+      }
+    }
+  },
+  "panelReviewEmpty": "İnceleme bekleyen gözlem yok.",
+  "@panelReviewEmpty": {
+    "description": "S23 empty"
+  },
+  "panelReviewExifDistance": "Fotoğraf konumu farkı: {km} km",
+  "@panelReviewExifDistance": {
+    "description": "EXIF distance",
+    "placeholders": {
+      "km": {
+        "type": "int"
+      }
+    }
+  },
+  "panelReviewExternal": "Dış referans",
+  "@panelReviewExternal": {
+    "description": "External reference section"
+  },
+  "panelReviewGone": "Bu gözlem artık incelemede değil.",
+  "@panelReviewGone": {
+    "description": "observation_not_found"
+  },
+  "panelReviewHabitat": "Habitat",
+  "@panelReviewHabitat": {
+    "description": "Habitat section"
+  },
+  "panelReviewInSeason": "Mevsime uygun",
+  "@panelReviewInSeason": {
+    "description": "In season"
+  },
+  "panelReviewInsideRange": "Yayılış alanı içinde",
+  "@panelReviewInsideRange": {
+    "description": "Inside range"
+  },
+  "panelReviewLocation": "Konum",
+  "@panelReviewLocation": {
+    "description": "Location section"
+  },
+  "panelReviewMatched": "Eşleşti",
+  "@panelReviewMatched": {
+    "description": "External matched"
+  },
+  "panelReviewMeta": "Bilgiler",
+  "@panelReviewMeta": {
+    "description": "Meta section"
+  },
+  "panelReviewNoPrediction": "Model tahmini yok",
+  "@panelReviewNoPrediction": {
+    "description": "No predicted species"
+  },
+  "panelReviewNoSpecialties": "Uzmanlık alanın tanımlı değil; yalnızca kategorisiz gözlemleri görürsün.",
+  "@panelReviewNoSpecialties": {
+    "description": "Expert without specialties"
+  },
+  "panelReviewNotMatched": "Eşleşmedi",
+  "@panelReviewNotMatched": {
+    "description": "External not matched"
+  },
+  "panelReviewObservedAt": "Gözlem zamanı: {date}",
+  "@panelReviewObservedAt": {
+    "description": "Observed at",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "panelReviewOutOfSeason": "Mevsim dışı",
+  "@panelReviewOutOfSeason": {
+    "description": "Out of season"
+  },
+  "panelReviewOutsideSpecialty": "Bu tür uzmanlık alanının dışında.",
+  "@panelReviewOutsideSpecialty": {
+    "description": "species_outside_specialty"
+  },
+  "panelReviewOwn": "Kendi gözlemini inceleyemezsin.",
+  "@panelReviewOwn": {
+    "description": "own_observation"
+  },
+  "panelReviewPrediction": "Tahmin",
+  "@panelReviewPrediction": {
+    "description": "Prediction section"
+  },
+  "panelReviewRangeDistance": "Yayılış alanına {km} km",
+  "@panelReviewRangeDistance": {
+    "description": "Distance to range",
+    "placeholders": {
+      "km": {
+        "type": "int"
+      }
+    }
+  },
+  "panelReviewReferenceImage": "Ansiklopedi referans görseli",
+  "@panelReviewReferenceImage": {
+    "description": "Species reference image"
+  },
+  "panelReviewRegion": "Konum bölgesi",
+  "@panelReviewRegion": {
+    "description": "Region caption"
+  },
+  "panelReviewRegionArea": "Konum bölgesi (yaklaşık {area} km²)",
+  "@panelReviewRegionArea": {
+    "description": "Region caption with area",
+    "placeholders": {
+      "area": {
+        "type": "String"
+      }
+    }
+  },
+  "panelReviewReject": "Reddet",
+  "@panelReviewReject": {
+    "description": "Reject button"
+  },
+  "panelReviewRejectConfirm": "Gözlem \"{reason}\" nedeniyle reddedilecek.",
+  "@panelReviewRejectConfirm": {
+    "description": "Reject confirm",
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "panelReviewRejectTitle": "Ret nedeni",
+  "@panelReviewRejectTitle": {
+    "description": "Reject reason sheet title"
+  },
+  "panelReviewSensitive": "Hassas",
+  "@panelReviewSensitive": {
+    "description": "Sensitive chip"
+  },
+  "panelReviewSimilar": "Benzer görseller ({count})",
+  "@panelReviewSimilar": {
+    "description": "Similar images section",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelReviewSimilarUnknown": "Benzerlik bilinmiyor",
+  "@panelReviewSimilarUnknown": {
+    "description": "Similarity unknown"
+  },
+  "panelReviewSimilarity": "Benzerlik {value}",
+  "@panelReviewSimilarity": {
+    "description": "Similarity",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "panelReviewSpeciesRequired": "Onaylanacak tür yok; türü düzelterek onayla.",
+  "@panelReviewSpeciesRequired": {
+    "description": "species_required"
+  },
+  "panelReviewStale": "Gözlem bu sırada değişti; güncel hali yüklendi.",
+  "@panelReviewStale": {
+    "description": "stale_version"
+  },
+  "panelReviewSuggestion": "Kullanıcı önerisi: {species}",
+  "@panelReviewSuggestion": {
+    "description": "User suggestion",
+    "placeholders": {
+      "species": {
+        "type": "String"
+      }
+    }
+  },
+  "panelReviewTaken": "Bu gözlem için başka bir uzman karar verdi.",
+  "@panelReviewTaken": {
+    "description": "not_reviewable"
+  },
+  "panelReviewTitle": "Uzman paneli",
+  "@panelReviewTitle": {
+    "description": "S23 title"
+  },
+  "panelReviewTotalScore": "Toplam skor: {value}",
+  "@panelReviewTotalScore": {
+    "description": "Confidence score",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "panelReviewTrail": "Doğrulama geçmişi",
+  "@panelReviewTrail": {
+    "description": "Trail section"
+  },
+  "panelReviewUndecided": "Belirsiz",
+  "@panelReviewUndecided": {
+    "description": "External undecided"
+  },
+  "panelReviewUnknownSpecies": "Seçilen tür artık geçerli değil.",
+  "@panelReviewUnknownSpecies": {
+    "description": "unknown_species"
+  },
+  "panelReviewWaitingDays": "{count} gündür bekliyor",
+  "@panelReviewWaitingDays": {
+    "description": "Waiting days",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelReviewWaitingHours": "{count} saattir bekliyor",
+  "@panelReviewWaitingHours": {
+    "description": "Waiting hours",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelReviewWaitingMinutes": "{count} dakikadır bekliyor",
+  "@panelReviewWaitingMinutes": {
+    "description": "Waiting minutes",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "panelStepAggregate": "Toplam skor",
+  "@panelStepAggregate": {
+    "description": "Step aggregate"
+  },
+  "panelStepDuplicate": "Kopya kontrolü",
+  "@panelStepDuplicate": {
+    "description": "Step duplicate_check"
+  },
+  "panelStepExpert": "Uzman kararı",
+  "@panelStepExpert": {
+    "description": "Step expert_decision"
+  },
+  "panelStepExternal": "Dış referans",
+  "@panelStepExternal": {
+    "description": "Step external_reference"
+  },
+  "panelStepHabitat": "Habitat uyumu",
+  "@panelStepHabitat": {
+    "description": "Step habitat_match"
+  },
+  "panelStepModeration": "İçerik denetimi",
+  "@panelStepModeration": {
+    "description": "Step content_moderation"
+  },
+  "panelStepVisual": "Görsel tanıma",
+  "@panelStepVisual": {
+    "description": "Step visual_recognition"
+  },
+  "panelSupportAlreadyClosed": "Bu talep zaten kapatılmış.",
+  "@panelSupportAlreadyClosed": {
+    "description": "ticket_closed"
+  },
+  "panelSupportAnswered": "Yanıt geldi",
+  "@panelSupportAnswered": {
+    "description": "Ticket has a staff answer"
+  },
+  "panelSupportBodyInvalid": "Açıklama 10 ile 5000 karakter arasında olmalı.",
+  "@panelSupportBodyInvalid": {
+    "description": "Body invalid"
+  },
+  "panelSupportBodyLabel": "Açıklama",
+  "@panelSupportBodyLabel": {
+    "description": "Body field"
+  },
+  "panelSupportCategoryAbuse": "Kötüye kullanım",
+  "@panelSupportCategoryAbuse": {
+    "description": "Category abuse"
+  },
+  "panelSupportCategoryAccount": "Hesap",
+  "@panelSupportCategoryAccount": {
+    "description": "Category account"
+  },
+  "panelSupportCategoryBug": "Hata bildirimi",
+  "@panelSupportCategoryBug": {
+    "description": "Category bug"
+  },
+  "panelSupportCategoryLabel": "Konu",
+  "@panelSupportCategoryLabel": {
+    "description": "Category picker label"
+  },
+  "panelSupportCategoryOther": "Diğer",
+  "@panelSupportCategoryOther": {
+    "description": "Category other"
+  },
+  "panelSupportCategoryRequired": "Bir konu seç.",
+  "@panelSupportCategoryRequired": {
+    "description": "Category missing"
+  },
+  "panelSupportCategoryVerification": "Doğrulama",
+  "@panelSupportCategoryVerification": {
+    "description": "Category verification"
+  },
+  "panelSupportClose": "Talebi kapat",
+  "@panelSupportClose": {
+    "description": "Close ticket button"
+  },
+  "panelSupportCloseMessage": "Kapatılan talep yeniden açılamaz.",
+  "@panelSupportCloseMessage": {
+    "description": "Close ticket dialog text"
+  },
+  "panelSupportCloseTitle": "Talep kapatılsın mı?",
+  "@panelSupportCloseTitle": {
+    "description": "Close ticket dialog title"
+  },
+  "panelSupportClosed": "Talep kapatıldı.",
+  "@panelSupportClosed": {
+    "description": "Ticket closed snackbar"
+  },
+  "panelSupportCreated": "Destek talebin gönderildi.",
+  "@panelSupportCreated": {
+    "description": "Ticket created snackbar"
+  },
+  "panelSupportCreatedAt": "Oluşturulma: {date}",
+  "@panelSupportCreatedAt": {
+    "description": "Ticket created date",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "panelSupportEmptyMessage": "Bir sorun yaşarsan buradan bize yazabilirsin.",
+  "@panelSupportEmptyMessage": {
+    "description": "Empty support hint"
+  },
+  "panelSupportEmptyTitle": "Henüz destek talebin yok",
+  "@panelSupportEmptyTitle": {
+    "description": "Empty support list"
+  },
+  "panelSupportNew": "Yeni talep",
+  "@panelSupportNew": {
+    "description": "New ticket button"
+  },
+  "panelSupportNewTitle": "Yeni destek talebi",
+  "@panelSupportNewTitle": {
+    "description": "New ticket title"
+  },
+  "panelSupportNoResponse": "Henüz yanıt yok. Ekibimiz en kısa sürede dönecek.",
+  "@panelSupportNoResponse": {
+    "description": "No response yet"
+  },
+  "panelSupportNotFound": "Bu talep bulunamadı.",
+  "@panelSupportNotFound": {
+    "description": "ticket_not_found"
+  },
+  "panelSupportResponseTitle": "Yanıt",
+  "@panelSupportResponseTitle": {
+    "description": "Response heading"
+  },
+  "panelSupportStatusClosed": "Kapatıldı",
+  "@panelSupportStatusClosed": {
+    "description": "Ticket closed"
+  },
+  "panelSupportStatusInProgress": "İşlemde",
+  "@panelSupportStatusInProgress": {
+    "description": "Ticket in progress"
+  },
+  "panelSupportStatusOpen": "Açık",
+  "@panelSupportStatusOpen": {
+    "description": "Ticket open"
+  },
+  "panelSupportStatusResolved": "Çözüldü",
+  "@panelSupportStatusResolved": {
+    "description": "Ticket resolved"
+  },
+  "panelSupportSubjectInvalid": "Başlık 3 ile 200 karakter arasında olmalı.",
+  "@panelSupportSubjectInvalid": {
+    "description": "Subject invalid"
+  },
+  "panelSupportSubjectLabel": "Başlık",
+  "@panelSupportSubjectLabel": {
+    "description": "Subject field"
+  },
+  "panelSupportSubmit": "Gönder",
+  "@panelSupportSubmit": {
+    "description": "Submit ticket"
+  },
+  "panelSupportTicketTitle": "Destek talebi",
+  "@panelSupportTicketTitle": {
+    "description": "Ticket detail title"
+  },
+  "panelSupportTitle": "Destek talepleri",
+  "@panelSupportTitle": {
+    "description": "Support list title"
+  },
+  "panelSupportTooManyOpen": "Çok fazla açık talebin var. Önce birini kapat ya da yanıt bekle.",
+  "@panelSupportTooManyOpen": {
+    "description": "too_many_open_tickets"
+  },
+  "permissionCameraDenied": "Kamera izni kapalı. Fotoğraf çekmek için uygulama ayarlarından kamera iznini açabilir ya da galeriden bir fotoğraf seçebilirsin.",
+  "@permissionCameraDenied": {
+    "description": "Shown when the camera permission was refused"
+  },
+  "permissionCameraRationaleBody": "Gözlemini fotoğrafla kaydetmek için kameraya erişmemiz gerekir. Fotoğraf yalnızca sen gönderdiğinde yüklenir. İstersen kamera yerine galeriden bir fotoğraf seçebilirsin.",
+  "@permissionCameraRationaleBody": {
+    "description": "Body of the camera permission explanation"
+  },
+  "permissionCameraRationaleContinue": "Kamerayı aç",
+  "@permissionCameraRationaleContinue": {
+    "description": "Continues from the camera explanation to the system prompt"
+  },
+  "permissionCameraRationaleTitle": "Neden kamera?",
+  "@permissionCameraRationaleTitle": {
+    "description": "Title of the explanation shown before the camera permission prompt"
+  },
+  "permissionLocationDeniedForever": "Konum izni kapalı. İzni uygulama ayarlarından açabilir ya da konumu haritadan seçebilirsin.",
+  "@permissionLocationDeniedForever": {
+    "description": "Location row text after the location permission was refused for good"
+  },
+  "permissionOpenAppSettings": "Ayarları aç",
+  "@permissionOpenAppSettings": {
+    "description": "Opens the app's page in the system settings after a permission was refused"
+  },
+  "permissionOpenLocationSettings": "Konum ayarlarını aç",
+  "@permissionOpenLocationSettings": {
+    "description": "Opens the device location settings when the location service is off"
+  },
+  "permissionSettingsUnavailable": "Ayarlar açılamadı. İzni cihazın ayarlarından verebilirsin.",
+  "@permissionSettingsUnavailable": {
+    "description": "Snackbar when the system settings could not be opened"
+  },
+  "socialAccept": "Kabul et",
+  "@socialAccept": {
+    "description": "Accept request"
+  },
+  "socialBadgeEarned": "Kazanıldı",
+  "@socialBadgeEarned": {
+    "description": "Earned badge marker"
+  },
+  "socialBadgeEarnedOn": "Kazanıldı: {date}",
+  "@socialBadgeEarnedOn": {
+    "description": "Badge award date",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "socialBadgeRepeat": "x{count}",
+  "@socialBadgeRepeat": {
+    "description": "Badge earned several times",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "socialBadgesEmpty": "İlk doğrulanmış türünü keşfettiğinde ilk rozetini kazanacaksın.",
+  "@socialBadgesEmpty": {
+    "description": "Empty badges"
+  },
+  "socialBadgesEmptyOther": "Henüz rozet kazanılmamış.",
+  "@socialBadgesEmptyOther": {
+    "description": "Empty badges of another user"
+  },
+  "socialBadgesTitle": "Rozetler",
+  "@socialBadgesTitle": {
+    "description": "Badge catalogue title"
+  },
+  "socialBlock": "Engelle",
+  "@socialBlock": {
+    "description": "Block action"
+  },
+  "socialBlockConfirm": "{name} engellensin mi? Birbirinizin içeriğini göremeyeceksiniz ve takip ilişkiniz kalkacak.",
+  "@socialBlockConfirm": {
+    "description": "Block confirmation",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "socialBlockedDone": "Kullanıcı engellendi.",
+  "@socialBlockedDone": {
+    "description": "Blocked snackbar"
+  },
+  "socialBlockedEmpty": "Engellediğin kimse yok.",
+  "@socialBlockedEmpty": {
+    "description": "Empty blocked list"
+  },
+  "socialBlockedProfile": "Bu kullanıcıyı engelledin.",
+  "@socialBlockedProfile": {
+    "description": "Blocked profile notice"
+  },
+  "socialBlockedSince": "Engellenme: {date}",
+  "@socialBlockedSince": {
+    "description": "Blocked date",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "socialBlockedTitle": "Engellenen hesaplar",
+  "@socialBlockedTitle": {
+    "description": "Blocked list title"
+  },
+  "socialCriterionContestTop": "Bir yarışmada ilk {rank} içinde bitir",
+  "@socialCriterionContestTop": {
+    "description": "Badge criterion",
+    "placeholders": {
+      "rank": {
+        "type": "int"
+      }
+    }
+  },
+  "socialCriterionContestWinner": "Bir yarışmayı birinci bitir",
+  "@socialCriterionContestWinner": {
+    "description": "Badge criterion"
+  },
+  "socialCriterionContestWins": "{threshold} yarışma kazan",
+  "@socialCriterionContestWins": {
+    "description": "Badge criterion",
+    "placeholders": {
+      "threshold": {
+        "type": "int"
+      }
+    }
+  },
+  "socialCriterionEndemic": "{threshold} endemik tür keşfet",
+  "@socialCriterionEndemic": {
+    "description": "Badge criterion",
+    "placeholders": {
+      "threshold": {
+        "type": "int"
+      }
+    }
+  },
+  "socialCriterionUniqueSpecies": "{threshold} farklı tür keşfet",
+  "@socialCriterionUniqueSpecies": {
+    "description": "Badge criterion",
+    "placeholders": {
+      "threshold": {
+        "type": "int"
+      }
+    }
+  },
+  "socialCriterionUniqueSpeciesCategory": "{category} kategorisinde {threshold} farklı tür",
+  "@socialCriterionUniqueSpeciesCategory": {
+    "description": "Badge criterion",
+    "placeholders": {
+      "category": {
+        "type": "String"
+      },
+      "threshold": {
+        "type": "int"
+      }
+    }
+  },
+  "socialCriterionVerified": "{threshold} doğrulanmış gözlem",
+  "@socialCriterionVerified": {
+    "description": "Badge criterion",
+    "placeholders": {
+      "threshold": {
+        "type": "int"
+      }
+    }
+  },
+  "socialDecline": "Reddet",
+  "@socialDecline": {
+    "description": "Decline request"
+  },
+  "socialEditProfile": "Profili düzenle",
+  "@socialEditProfile": {
+    "description": "Button to edit profile"
+  },
+  "socialFollow": "Takip et",
+  "@socialFollow": {
+    "description": "Follow button"
+  },
+  "socialFollowerRemoved": "Takipçi çıkarıldı.",
+  "@socialFollowerRemoved": {
+    "description": "Follower removed snackbar"
+  },
+  "socialFollowersEmpty": "Henüz takipçi yok.",
+  "@socialFollowersEmpty": {
+    "description": "Empty followers"
+  },
+  "socialFollowersTitle": "Takipçiler",
+  "@socialFollowersTitle": {
+    "description": "Followers title"
+  },
+  "socialFollowingEmpty": "Henüz kimse takip edilmiyor.",
+  "@socialFollowingEmpty": {
+    "description": "Empty following"
+  },
+  "socialFollowingState": "Takip ediliyor",
+  "@socialFollowingState": {
+    "description": "Following state button"
+  },
+  "socialFollowingTitle": "Takip edilenler",
+  "@socialFollowingTitle": {
+    "description": "Following title"
+  },
+  "socialFollowsYou": "Seni takip ediyor",
+  "@socialFollowsYou": {
+    "description": "Follows you label"
+  },
+  "socialInventoryCategoryCounts": "{species} tür · {observations} gözlem",
+  "@socialInventoryCategoryCounts": {
+    "description": "Inventory category section subtitle",
+    "placeholders": {
+      "species": {
+        "type": "int"
+      },
+      "observations": {
+        "type": "int"
+      }
+    }
+  },
+  "socialInventoryCategoryOther": "Diğer",
+  "@socialInventoryCategoryOther": {
+    "description": "Inventory category whose names the API returns as null (no longer active)"
+  },
+  "socialInventoryEmpty": "Doğrulanan gözlemlerindeki türler burada kategori kategori listelenecek.",
+  "@socialInventoryEmpty": {
+    "description": "Own empty inventory"
+  },
+  "socialInventoryEmptyOther": "Görüntülenebilecek doğrulanmış tür yok.",
+  "@socialInventoryEmptyOther": {
+    "description": "Another user's empty inventory (as far as the viewer may see)"
+  },
+  "socialInventoryFirstSeen": "İlk: {date}",
+  "@socialInventoryFirstSeen": {
+    "description": "First observation date of one inventory species row",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "socialInventoryMore": "ve {count} tür daha",
+  "@socialInventoryMore": {
+    "description": "Species of a category the inventory does not list (the API lists at most 500)",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "socialInventorySpeciesCount": "{count} gözlem",
+  "@socialInventorySpeciesCount": {
+    "description": "Observation count of one inventory species row",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "socialInventoryUnavailable": "Bu kullanıcının envanteri görüntülenemiyor.",
+  "@socialInventoryUnavailable": {
+    "description": "404 user_not_found on another user's inventory; the reason is not guessed"
+  },
+  "socialIucn": "IUCN: {code}",
+  "@socialIucn": {
+    "description": "IUCN status chip",
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "socialJournalEmpty": "Doğrulanan gözlemlerin burada kronolojik olarak listelenecek.",
+  "@socialJournalEmpty": {
+    "description": "Empty own journal"
+  },
+  "socialJournalEmptyOther": "Henüz doğrulanmış gözlem yok.",
+  "@socialJournalEmptyOther": {
+    "description": "Empty journal of another user"
+  },
+  "socialJournalFirst": "İlk keşif",
+  "@socialJournalFirst": {
+    "description": "First of species chip"
+  },
+  "socialJournalUnavailable": "Bu kullanıcının ajandası görüntülenemiyor.",
+  "@socialJournalUnavailable": {
+    "description": "404 user_not_found on another user's journal; the reason is not guessed"
+  },
+  "socialMenuAppSettings": "Uygulama ayarları",
+  "@socialMenuAppSettings": {
+    "description": "Menu: app settings"
+  },
+  "socialMenuBadges": "Tüm rozetler",
+  "@socialMenuBadges": {
+    "description": "Menu: badge catalogue"
+  },
+  "socialMenuBlocked": "Engellenen hesaplar",
+  "@socialMenuBlocked": {
+    "description": "Menu: blocked users"
+  },
+  "socialMenuFollowRequests": "Takip istekleri",
+  "@socialMenuFollowRequests": {
+    "description": "Menu: follow requests"
+  },
+  "socialMenuHelp": "Yardım",
+  "@socialMenuHelp": {
+    "description": "Menu: help"
+  },
+  "socialMenuHub": "Etkinlikler",
+  "@socialMenuHub": {
+    "description": "Menu: events hub"
+  },
+  "socialMenuNotifications": "Bildirimler",
+  "@socialMenuNotifications": {
+    "description": "Menu: notifications"
+  },
+  "socialMenuReports": "Şikayetlerim",
+  "@socialMenuReports": {
+    "description": "Menu: my reports"
+  },
+  "socialMenuReviewPanel": "Uzman Paneli",
+  "@socialMenuReviewPanel": {
+    "description": "Menu: expert panel"
+  },
+  "socialMenuSettings": "Ayarlar",
+  "@socialMenuSettings": {
+    "description": "Menu: settings"
+  },
+  "socialMenuSpecies": "Tür ansiklopedisi",
+  "@socialMenuSpecies": {
+    "description": "Menu: encyclopedia"
+  },
+  "socialMenuSupport": "Destek",
+  "@socialMenuSupport": {
+    "description": "Menu: support"
+  },
+  "socialMenuTooltip": "Menü",
+  "@socialMenuTooltip": {
+    "description": "Profile menu tooltip"
+  },
+  "socialMessage": "Mesaj",
+  "@socialMessage": {
+    "description": "Message button"
+  },
+  "socialMyObservations": "Gözlemlerim",
+  "@socialMyObservations": {
+    "description": "Button to own observations"
+  },
+  "socialPostsEmpty": "Henüz gönderi yok.",
+  "@socialPostsEmpty": {
+    "description": "Empty posts tab"
+  },
+  "socialPostsUnavailable": "Bu kullanıcının gönderileri görüntülenemiyor.",
+  "@socialPostsUnavailable": {
+    "description": "404 user_not_found on another user's posts; the reason is not guessed"
+  },
+  "socialPrivateProfile": "Bu hesap gizli. Gönderilerini ve gözlemlerini görmek için takip et.",
+  "@socialPrivateProfile": {
+    "description": "Private profile notice"
+  },
+  "socialProfileFollowers": "Takipçi",
+  "@socialProfileFollowers": {
+    "description": "Followers count label"
+  },
+  "socialProfileFollowing": "Takip",
+  "@socialProfileFollowing": {
+    "description": "Following count label"
+  },
+  "socialProfilePosts": "Gönderi",
+  "@socialProfilePosts": {
+    "description": "Posts count label"
+  },
+  "socialProfileUnavailable": "Bu profil görüntülenemiyor.",
+  "@socialProfileUnavailable": {
+    "description": "Profile not available"
+  },
+  "socialReasonCopyright": "Telif hakkı ihlali",
+  "@socialReasonCopyright": {
+    "description": "Report reason"
+  },
+  "socialReasonHarassment": "Taciz veya zorbalık",
+  "@socialReasonHarassment": {
+    "description": "Report reason"
+  },
+  "socialReasonInappropriate": "Uygunsuz içerik",
+  "@socialReasonInappropriate": {
+    "description": "Report reason"
+  },
+  "socialReasonMisinformation": "Yanlış bilgi",
+  "@socialReasonMisinformation": {
+    "description": "Report reason"
+  },
+  "socialReasonOther": "Diğer",
+  "@socialReasonOther": {
+    "description": "Report reason"
+  },
+  "socialReasonSensitiveLocation": "Hassas bir türün konumu paylaşılmış",
+  "@socialReasonSensitiveLocation": {
+    "description": "Report reason"
+  },
+  "socialReasonSpam": "İstenmeyen içerik (spam)",
+  "@socialReasonSpam": {
+    "description": "Report reason"
+  },
+  "socialRemoveFollower": "Çıkar",
+  "@socialRemoveFollower": {
+    "description": "Remove follower button"
+  },
+  "socialRemoveFollowerConfirm": "{name} takipçilerinden çıkarılsın mı?",
+  "@socialRemoveFollowerConfirm": {
+    "description": "Remove follower confirmation",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "socialReport": "Şikayet et",
+  "@socialReport": {
+    "description": "Report action"
+  },
+  "socialReportCreated": "Gönderildi: {date}",
+  "@socialReportCreated": {
+    "description": "Report date",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "socialReportDetails": "Açıklama (isteğe bağlı)",
+  "@socialReportDetails": {
+    "description": "Report details field"
+  },
+  "socialReportHandled": "Sonuçlandı: {date}",
+  "@socialReportHandled": {
+    "description": "Report handled date",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "socialReportReason": "Neden şikayet ediyorsun?",
+  "@socialReportReason": {
+    "description": "Report reason heading"
+  },
+  "socialReportSent": "Şikayetin alındı. Moderatörler inceleyecek.",
+  "@socialReportSent": {
+    "description": "Report sent snackbar"
+  },
+  "socialReportStatusActioned": "İşlem yapıldı",
+  "@socialReportStatusActioned": {
+    "description": "Report status"
+  },
+  "socialReportStatusDismissed": "Sonuçlandı, işlem gerekmedi",
+  "@socialReportStatusDismissed": {
+    "description": "Report status"
+  },
+  "socialReportStatusOpen": "Açık",
+  "@socialReportStatusOpen": {
+    "description": "Report status"
+  },
+  "socialReportStatusReviewing": "İnceleniyor",
+  "@socialReportStatusReviewing": {
+    "description": "Report status"
+  },
+  "socialReportSubmit": "Şikayeti gönder",
+  "@socialReportSubmit": {
+    "description": "Report submit"
+  },
+  "socialReportTitle": "Şikayet et",
+  "@socialReportTitle": {
+    "description": "Report sheet title"
+  },
+  "socialReportsEmpty": "Henüz şikayette bulunmadın.",
+  "@socialReportsEmpty": {
+    "description": "Empty my reports"
+  },
+  "socialReportsTitle": "Şikayetlerim",
+  "@socialReportsTitle": {
+    "description": "My reports title"
+  },
+  "socialRequestAccepted": "İstek kabul edildi.",
+  "@socialRequestAccepted": {
+    "description": "Request accepted snackbar"
+  },
+  "socialRequestDeclined": "İstek reddedildi.",
+  "@socialRequestDeclined": {
+    "description": "Request declined snackbar"
+  },
+  "socialRequested": "İstek gönderildi",
+  "@socialRequested": {
+    "description": "Pending follow request button"
+  },
+  "socialRequestsEmpty": "Bekleyen takip isteği yok.",
+  "@socialRequestsEmpty": {
+    "description": "No follow requests"
+  },
+  "socialRequestsTitle": "Takip istekleri",
+  "@socialRequestsTitle": {
+    "description": "Follow requests title"
+  },
+  "socialSpeciesActiveMonths": "Görülebildiği aylar",
+  "@socialSpeciesActiveMonths": {
+    "description": "Active months heading"
+  },
+  "socialSpeciesAll": "Tümü",
+  "@socialSpeciesAll": {
+    "description": "All categories chip"
+  },
+  "socialSpeciesBookmark": "Türü kaydet",
+  "@socialSpeciesBookmark": {
+    "description": "Bookmark species tooltip"
+  },
+  "socialSpeciesBookmarked": "Tür kaydedildi.",
+  "@socialSpeciesBookmarked": {
+    "description": "Species bookmarked snackbar"
+  },
+  "socialSpeciesEmptyBrowse": "Bu kategoride henüz tür yok.",
+  "@socialSpeciesEmptyBrowse": {
+    "description": "Empty browse"
+  },
+  "socialSpeciesEmptySearch": "\"{query}\" için sonuç bulunamadı.",
+  "@socialSpeciesEmptySearch": {
+    "description": "Empty search",
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "socialSpeciesEndemic": "Endemik",
+  "@socialSpeciesEndemic": {
+    "description": "Endemic filter chip"
+  },
+  "socialSpeciesEndemicRegion": "Endemik bölge: {region}",
+  "@socialSpeciesEndemicRegion": {
+    "description": "Endemic region",
+    "placeholders": {
+      "region": {
+        "type": "String"
+      }
+    }
+  },
+  "socialSpeciesGbif": "GBIF kaydı",
+  "@socialSpeciesGbif": {
+    "description": "GBIF link"
+  },
+  "socialSpeciesNotFound": "Tür bulunamadı.",
+  "@socialSpeciesNotFound": {
+    "description": "Species 404"
+  },
+  "socialSpeciesObservations": "Herkese açık gözlemler",
+  "@socialSpeciesObservations": {
+    "description": "Public observations heading"
+  },
+  "socialSpeciesObservationsEmpty": "Bu türün henüz herkese açık gözlemi yok.",
+  "@socialSpeciesObservationsEmpty": {
+    "description": "No public observations"
+  },
+  "socialSpeciesObserve": "Bunu gözlemledim",
+  "@socialSpeciesObserve": {
+    "description": "S11 action opening capture with the species preselected"
+  },
+  "socialSpeciesPhotoCredit": "Fotoğraf: {attribution} ({license})",
+  "@socialSpeciesPhotoCredit": {
+    "description": "Photo credit",
+    "placeholders": {
+      "attribution": {
+        "type": "String"
+      },
+      "license": {
+        "type": "String"
+      }
+    }
+  },
+  "socialSpeciesPhotoCreditShort": "Fotoğraf: {attribution}",
+  "@socialSpeciesPhotoCreditShort": {
+    "description": "Photo credit without licence",
+    "placeholders": {
+      "attribution": {
+        "type": "String"
+      }
+    }
+  },
+  "socialSpeciesPhotoSource": "Kaynağı aç",
+  "@socialSpeciesPhotoSource": {
+    "description": "Opens the photo source"
+  },
+  "socialSpeciesProtected": "Koruma altında",
+  "@socialSpeciesProtected": {
+    "description": "Protected filter chip"
+  },
+  "socialSpeciesRarity": "Nadirlik",
+  "@socialSpeciesRarity": {
+    "description": "Rarity heading"
+  },
+  "socialSpeciesSearchHint": "Tür ara",
+  "@socialSpeciesSearchHint": {
+    "description": "Encyclopedia search hint"
+  },
+  "socialSpeciesSearchMin": "Aramak için en az 2 harf yaz",
+  "@socialSpeciesSearchMin": {
+    "description": "Search needs two characters"
+  },
+  "socialSpeciesSensitive": "Hassas tür: konumu genelleştirilir",
+  "@socialSpeciesSensitive": {
+    "description": "Sensitive species note"
+  },
+  "socialSpeciesShowOnMap": "Haritada göster",
+  "@socialSpeciesShowOnMap": {
+    "description": "S11 action opening the map filtered to the species"
+  },
+  "socialSpeciesTaxonomy": "Sınıflandırma",
+  "@socialSpeciesTaxonomy": {
+    "description": "Taxonomy heading"
+  },
+  "socialSpeciesTitle": "Tür ansiklopedisi",
+  "@socialSpeciesTitle": {
+    "description": "Encyclopedia title"
+  },
+  "socialSpeciesUnbookmark": "Kayıtlı türlerden çıkar",
+  "@socialSpeciesUnbookmark": {
+    "description": "Remove species bookmark tooltip"
+  },
+  "socialSpeciesUnbookmarked": "Tür kaydedilenlerden çıkarıldı.",
+  "@socialSpeciesUnbookmarked": {
+    "description": "Species bookmark removed snackbar"
+  },
+  "socialTabBadges": "Rozetler",
+  "@socialTabBadges": {
+    "description": "Badges tab"
+  },
+  "socialTabInventory": "Envanter",
+  "@socialTabInventory": {
+    "description": "S12/S13 tab with the per-category species breakdown"
+  },
+  "socialTabJournal": "Ajanda",
+  "@socialTabJournal": {
+    "description": "Journal tab"
+  },
+  "socialTabPosts": "Gönderiler",
+  "@socialTabPosts": {
+    "description": "Posts tab"
+  },
+  "socialTabSaved": "Kaydedilenler",
+  "@socialTabSaved": {
+    "description": "Saved tab"
+  },
+  "socialTargetComment": "Yorum",
+  "@socialTargetComment": {
+    "description": "Report target"
+  },
+  "socialTargetMessage": "Mesaj",
+  "@socialTargetMessage": {
+    "description": "Report target"
+  },
+  "socialTargetObservation": "Gözlem",
+  "@socialTargetObservation": {
+    "description": "Report target"
+  },
+  "socialTargetPost": "Gönderi",
+  "@socialTargetPost": {
+    "description": "Report target"
+  },
+  "socialTargetUser": "Kullanıcı",
+  "@socialTargetUser": {
+    "description": "Report target"
+  },
+  "socialTaxonClass": "Sınıf",
+  "@socialTaxonClass": {
+    "description": "Class"
+  },
+  "socialTaxonFamily": "Familya",
+  "@socialTaxonFamily": {
+    "description": "Family"
+  },
+  "socialTaxonGenus": "Cins",
+  "@socialTaxonGenus": {
+    "description": "Genus"
+  },
+  "socialTaxonKingdom": "Âlem",
+  "@socialTaxonKingdom": {
+    "description": "Kingdom"
+  },
+  "socialTaxonOrder": "Takım",
+  "@socialTaxonOrder": {
+    "description": "Order"
+  },
+  "socialTaxonPhylum": "Şube",
+  "@socialTaxonPhylum": {
+    "description": "Phylum"
+  },
+  "socialTaxonRank": "Basamak",
+  "@socialTaxonRank": {
+    "description": "Taxon rank"
+  },
+  "socialTaxonRankClass": "Sınıf",
+  "@socialTaxonRankClass": {
+    "description": "S11 taxonomy: value of the rank row for taxon_rank 'class'"
+  },
+  "socialTaxonRankFamily": "Familya",
+  "@socialTaxonRankFamily": {
+    "description": "S11 taxonomy: value of the rank row for taxon_rank 'family'"
+  },
+  "socialTaxonRankForm": "Form",
+  "@socialTaxonRankForm": {
+    "description": "S11 taxonomy: value of the rank row for taxon_rank 'form'"
+  },
+  "socialTaxonRankGenus": "Cins",
+  "@socialTaxonRankGenus": {
+    "description": "S11 taxonomy: value of the rank row for taxon_rank 'genus'"
+  },
+  "socialTaxonRankKingdom": "Âlem",
+  "@socialTaxonRankKingdom": {
+    "description": "S11 taxonomy: value of the rank row for taxon_rank 'kingdom'"
+  },
+  "socialTaxonRankOrder": "Takım",
+  "@socialTaxonRankOrder": {
+    "description": "S11 taxonomy: value of the rank row for taxon_rank 'order'"
+  },
+  "socialTaxonRankPhylum": "Şube",
+  "@socialTaxonRankPhylum": {
+    "description": "S11 taxonomy: value of the rank row for taxon_rank 'phylum'"
+  },
+  "socialTaxonRankSpecies": "Tür",
+  "@socialTaxonRankSpecies": {
+    "description": "S11 taxonomy: value of the rank row for taxon_rank 'species'"
+  },
+  "socialTaxonRankSubspecies": "Alttür",
+  "@socialTaxonRankSubspecies": {
+    "description": "S11 taxonomy: value of the rank row for taxon_rank 'subspecies'"
+  },
+  "socialTaxonRankVariety": "Varyete",
+  "@socialTaxonRankVariety": {
+    "description": "S11 taxonomy: value of the rank row for taxon_rank 'variety'"
+  },
+  "socialTierBronze": "Bronz",
+  "@socialTierBronze": {
+    "description": "Badge tier"
+  },
+  "socialTierGold": "Altın",
+  "@socialTierGold": {
+    "description": "Badge tier"
+  },
+  "socialTierPlatinum": "Platin",
+  "@socialTierPlatinum": {
+    "description": "Badge tier"
+  },
+  "socialTierSilver": "Gümüş",
+  "@socialTierSilver": {
+    "description": "Badge tier"
+  },
+  "socialTierSpecial": "Özel",
+  "@socialTierSpecial": {
+    "description": "Badge tier"
+  },
+  "socialTotalsEndemic": "{count} endemik",
+  "@socialTotalsEndemic": {
+    "description": "Journal endemic species",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "socialTotalsFirst": "{count} ilk keşif",
+  "@socialTotalsFirst": {
+    "description": "Journal first sightings",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "socialTotalsObservations": "{count} gözlem",
+  "@socialTotalsObservations": {
+    "description": "Journal total observations",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "socialTotalsSpecies": "{count} tür",
+  "@socialTotalsSpecies": {
+    "description": "Journal unique species",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "socialUnblock": "Engeli kaldır",
+  "@socialUnblock": {
+    "description": "Unblock action"
+  },
+  "socialUnblockedDone": "Engel kaldırıldı.",
+  "@socialUnblockedDone": {
+    "description": "Unblocked snackbar"
+  },
+  "socialUnfollow": "Takibi bırak",
+  "@socialUnfollow": {
+    "description": "Unfollow confirm button"
+  },
+  "socialUnfollowConfirm": "{name} takipten çıkarılsın mı?",
+  "@socialUnfollowConfirm": {
+    "description": "Unfollow confirmation",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "uploadBusySemantics": "Gözlem gönderiliyor",
+  "@uploadBusySemantics": {
+    "description": "Semantics of the progress ring on the Ekle tab without a percentage"
+  },
+  "uploadDoneInBackground": "Gözlemin alındı, doğrulanıyor.",
+  "@uploadDoneInBackground": {
+    "description": "Snackbar when an upload finished while another tab was shown"
+  },
+  "uploadFailedInBackground": "Gözlemin gönderilemedi.",
+  "@uploadFailedInBackground": {
+    "description": "Snackbar when an upload failed while another tab was shown"
+  },
+  "uploadFailedSemantics": "Gözlem gönderilemedi",
+  "@uploadFailedSemantics": {
+    "description": "Semantics of the error mark on the Ekle tab"
+  },
+  "uploadInProgressSemantics": "Gözlem yükleniyor, yüzde {percent}",
+  "@uploadInProgressSemantics": {
+    "description": "Semantics of the progress ring on the Ekle tab with a known percentage",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "uploadMinimize": "Arka planda sürdür",
+  "@uploadMinimize": {
+    "description": "Minimises the upload progress sheet; the upload goes on while the user uses other tabs"
+  },
+  "uploadShowCapture": "Aç",
+  "@uploadShowCapture": {
+    "description": "Snackbar action opening the Ekle tab after a failed upload"
+  },
+  "uploadShowObservation": "Göster",
+  "@uploadShowObservation": {
+    "description": "Snackbar action opening the observation just sent"
+  }
+}

@@ -93,13 +93,15 @@ RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
 # Numeric, so runtimes can verify the user is not root (runAsNonRoot).
 USER ${APP_UID}:${APP_GID}
 EXPOSE 8000
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--ws-max-size", "65536", "--reload"]
 
 # ---------------------------------------------------------------------------
 # runtime: production image (last stage, hence the default build target).
 # Source files stay root-owned, i.e. read-only for the application user.
 # uvicorn reads WEB_CONCURRENCY (worker processes) and FORWARDED_ALLOW_IPS
 # (trusted reverse proxies) from the environment.
+# --ws-max-size: the direct-message WebSocket accepts small client frames only
+# (the upper bound of CIRCUIF_MESSAGES__WS_MAX_FRAME_BYTES).
 # ---------------------------------------------------------------------------
 FROM base AS runtime
 ARG APP_UID
@@ -116,4 +118,4 @@ RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
     uv sync --frozen --no-dev
 USER ${APP_UID}:${APP_GID}
 EXPOSE 8000
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--ws-max-size", "65536"]

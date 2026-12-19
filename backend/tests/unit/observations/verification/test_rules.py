@@ -8,11 +8,11 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any, cast
 
-import orjson
 import pytest
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import jsoncodec
 from app.core.config import Settings
 from app.core.enums import LocationVisibility
 from app.modules.observations.enums import RejectionReason, StepOutcome, VerificationStep
@@ -199,7 +199,7 @@ def test_rule_result_accepts_a_complete_result() -> None:
     )
 
     assert result.hard_failure is None
-    assert orjson.loads(orjson.dumps(result.details)) == result.details
+    assert jsoncodec.loads(jsoncodec.dumps(result.details)) == result.details
 
 
 @pytest.mark.parametrize("score", [-0.1, 1.5, math.nan, math.inf, True])

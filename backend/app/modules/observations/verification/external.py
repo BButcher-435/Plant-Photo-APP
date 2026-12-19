@@ -42,7 +42,6 @@ from typing import Any, Final, Protocol, cast, runtime_checkable
 
 import h3
 import httpx
-import orjson
 import shapely
 import structlog
 from shapely.affinity import translate
@@ -50,6 +49,7 @@ from shapely.geometry import MultiPolygon, Polygon, box
 from shapely.geometry.base import BaseGeometry
 from shapely.geometry.polygon import orient
 
+from app.core import jsoncodec
 from app.core.config import Settings
 from app.core.geo import MAX_SENSITIVE_H3_RESOLUTION
 from app.modules.observations.enums import StepOutcome
@@ -327,8 +327,8 @@ async def _read_capped(response: httpx.Response, limit: int) -> bytes:
 
 def _parse_count(body: bytes) -> int:
     try:
-        document = orjson.loads(body)
-    except orjson.JSONDecodeError:
+        document = jsoncodec.loads(body)
+    except jsoncodec.JSONDecodeError:
         document = None
     count = document.get("count") if isinstance(document, dict) else None
     if isinstance(count, bool) or not isinstance(count, int) or count < 0:

@@ -4,7 +4,10 @@ Three calls decide an observation (FOG-7): queue -> open -> decide.
 
 * ``GET /review/queue?category=&limit=&cursor=`` - observations waiting for
   an expert in the caller's scope, oldest first (``created_at, id``), the
-  caller's own observations excluded; keyset cursor.
+  caller's own observations excluded; keyset cursor. Each item carries the
+  review reasons and the rounded distance between the photo's EXIF GPS
+  position and the submitted point (the ``location_consistency`` rule; never
+  a coordinate).
 * ``GET /review/observations/{id}`` - the decision screen: the EXIF-free
   display image (presigned while private), the predictions, the habitat and
   external reference results, the location region, ``observed_at``, the
@@ -12,10 +15,13 @@ Three calls decide an observation (FOG-7): queue -> open -> decide.
   the three most similar images with their observations, the suggested
   species and the ``version_id`` to decide with.
 * ``POST /review/observations/{id}/decision`` - ``approve``,
-  ``correct_and_approve`` or ``reject``. After the commit a relay kick is
-  scheduled and the photo's derivatives move to the bucket the new state
-  calls for (public for a verified public observation, private otherwise);
-  a failed move is logged and repaired by the reconcile task.
+  ``correct_and_approve`` or ``reject``. An approval also rejects the
+  observation's conflicting later copies as duplicates in the same
+  transaction (verified ones are revoked; listed in ``duplicate_copies``).
+  After the commit a relay kick is scheduled and the photo's derivatives
+  move to the bucket the new state calls for (public for a verified public
+  observation, private otherwise), then those of every settled copy (back
+  to private); a failed move is logged and repaired by the reconcile task.
 
 Scope, location and decision rules: :mod:`app.modules.observations.review_service`.
 Outside the scope: 404 ``observation_not_found``; the caller's own
@@ -52,6 +58,7 @@ from app.modules.observations.review_schemas import (
     ReviewDecisionOut,
     ReviewDecisionRequest,
     ReviewDetailOut,
+    ReviewDuplicateCopyOut,
     ReviewLocationOut,
     ReviewPointOut,
     ReviewPredictionOut,
@@ -63,6 +70,10 @@ from app.modules.observations.schemas import (
     H3CellOut,
     ObservationLocationOut,
     ObservationSpeciesOut,
+)
+from app.modules.observations.verification.builtin_rules import (
+    HABITAT_MATCH_RULE,
+    LOCATION_CONSISTENCY_RULE,
 )
 from app.modules.observations.verification.pipeline import sync_media_visibility
 from app.modules.species import service as species_service
@@ -98,6 +109,7 @@ def _species_out(
         category_code=brief.category_code,
         is_endemic=brief.is_endemic,
         is_protected=brief.is_protected,
+        is_location_sensitive=brief.is_location_sensitive,
     )
 
 
@@ -109,6 +121,7 @@ def _queue_fields(
     observation: Observation,
     *,
     results: Mapping[VerificationStep, VerificationLog],
+    location_check: VerificationLog | None,
     species: SpeciesBriefs,
     thumb_url: str | None,
 ) -> dict[str, object]:
@@ -124,6 +137,7 @@ def _queue_fields(
         "suggested_species": _species_out(species, observation.user_suggested_species_id),
         "confidence_score": observation.confidence_score,
         "reasons": service.review_reasons(results.get(VerificationStep.AGGREGATE)),
+        "exif_distance_km": service.exif_distance_of(location_check),
         "is_location_sensitive": observation.is_location_sensitive,
     }
 
@@ -212,7 +226,24 @@ def _decision_out(outcome: service.DecisionOutcome) -> ReviewDecisionOut:
         verified_at=observation.verified_at,
         is_location_sensitive=observation.is_location_sensitive,
         version_id=observation.version_id,
+        duplicate_copies=[
+            ReviewDuplicateCopyOut(observation_id=copy.observation_id, action=copy.action)
+            for copy in outcome.copies
+        ],
     )
+
+
+async def _sync_photo(observation_id: uuid.UUID) -> None:
+    """Move one decided observation's photo derivatives; a failure is only logged."""
+    try:
+        await sync_media_visibility(db.sessionmaker, observation_id)
+    except Exception as exc:
+        # The decision is committed; the reconcile task repairs the photo's bucket.
+        logger.warning(
+            "review_media_visibility_failed",
+            observation_id=str(observation_id),
+            error_type=type(exc).__name__,
+        )
 
 
 # --- Routes ---------------------------------------------------------------------
@@ -238,8 +269,10 @@ async def review_queue(
     observations, next_cursor = await service.list_queue(
         session, scope, category=category, limit=page.limit, codec=codec, cursor=page.cursor
     )
-    results = await service.latest_results_of(
-        session, [observation.id for observation in observations], service.QUEUE_SUMMARY_STEPS
+    observation_ids = [observation.id for observation in observations]
+    results = await service.latest_results_of(session, observation_ids, service.QUEUE_SUMMARY_STEPS)
+    location_checks = await service.latest_rule_results_of(
+        session, observation_ids, LOCATION_CONSISTENCY_RULE
     )
     species = await species_service.get_species_briefs(
         session,
@@ -261,6 +294,7 @@ async def review_queue(
             _queue_fields(
                 observation,
                 results=results.get(observation.id, {}),
+                location_check=location_checks.get(observation.id),
                 species=species,
                 thumb_url=await _variant_url(
                     media.get(observation.media_id), media_service.THUMBNAIL_VARIANT
@@ -301,6 +335,7 @@ async def review_detail(
             **_queue_fields(
                 observation,
                 results=results,
+                location_check=service.latest_rule_result(trail, LOCATION_CONSISTENCY_RULE),
                 species=species,
                 thumb_url=await _variant_url(media, media_service.THUMBNAIL_VARIANT),
             ),
@@ -310,7 +345,7 @@ async def review_detail(
             "display_url": await _variant_url(media, media_service.DISPLAY_VARIANT),
             "predictions": [_prediction_out(prediction, species) for prediction in predictions],
             # The view dataclasses carry exactly the response fields.
-            "habitat": service.habitat_of(results.get(VerificationStep.HABITAT_MATCH)),
+            "habitat": service.habitat_of(service.latest_rule_result(trail, HABITAT_MATCH_RULE)),
             "external_reference": service.external_reference_of(
                 results.get(VerificationStep.EXTERNAL_REFERENCE)
             ),
@@ -352,15 +387,19 @@ async def decide_observation(
         status=observation.status.value,
         location_visibility=observation.location_visibility.value,
         is_location_sensitive=observation.is_location_sensitive,
+        duplicate_copies=len(outcome.copies),
     )
-    schedule_relay(background_tasks, settings)
-    try:
-        await sync_media_visibility(db.sessionmaker, observation.id)
-    except Exception as exc:
-        # The decision is committed; the reconcile task repairs the photo's bucket.
-        logger.warning(
-            "review_media_visibility_failed",
-            observation_id=str(observation.id),
-            error_type=type(exc).__name__,
+    for copy in outcome.copies:
+        logger.info(
+            "duplicate_copy_settled",
+            observation_id=str(copy.observation_id),
+            original_observation_id=str(observation.id),
+            expert_id=str(principal.user_id),
+            action=copy.action.value,
         )
+    schedule_relay(background_tasks, settings)
+    # The decided observation first, then every settled copy (back to private).
+    await _sync_photo(observation.id)
+    for copy in outcome.copies:
+        await _sync_photo(copy.observation_id)
     return _decision_out(outcome)
